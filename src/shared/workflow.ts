@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { PersonalProfile } from './personal-profile.ts'
 import { workflowGraphError, workflowGraphSchema, workflowNodeLimit, type WorkflowGraph } from './workflow-graph.ts'
 
 const nameSchema = z.string().trim().min(1).max(100)
@@ -215,7 +216,10 @@ export interface WorkflowApi {
 }
 
 export interface DesktopApi extends WorkflowApi {
+  readonly platform: NodeJS.Platform
   load(): Promise<Dashboard>
+  loadPersonalProfile(): Promise<PersonalProfile>
+  savePersonalProfile(input: PersonalProfile): Promise<PersonalProfile>
   previewTaskFile(taskId: string, path: string): Promise<TaskFilePreview>
   chooseWorkspace(): Promise<string | null>
   chooseAgentExecutable(agent?: AgentId): Promise<string | null>

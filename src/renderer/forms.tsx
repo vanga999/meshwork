@@ -18,12 +18,13 @@ export function Modal({ title, children, close, className }: { title: string; ch
   </dialog>
 }
 
-export function DialogForm({ title, action, close, submit, children, destructive = false, className }: { title: string; action: ReactNode; close(): void; submit(): Promise<void>; children: ReactNode; destructive?: boolean; className?: string }) {
+export function DialogForm({ title, action, close, submit, children, destructive = false, submitDisabled = false, className }: { title: string; action: ReactNode; close(): void; submit(): Promise<void>; children: ReactNode; destructive?: boolean; submitDisabled?: boolean; className?: string }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
+    if (busy || submitDisabled) return
     setBusy(true)
     setError('')
     try { await submit() }
@@ -34,7 +35,7 @@ export function DialogForm({ title, action, close, submit, children, destructive
     <form className="form" onSubmit={handleSubmit}>
       {children}
       {error && <p className="form-error" role="alert">{error}</p>}
-      <footer className="form-footer"><button type="button" className="button secondary" onClick={close} disabled={destructive && busy} autoFocus={destructive}>Cancel</button><button type="submit" className={`button ${destructive ? 'danger' : 'primary'}`} disabled={busy}>{action}</button></footer>
+      <footer className="form-footer"><button type="button" className="button secondary" onClick={close} disabled={destructive && busy} autoFocus={destructive}>Cancel</button><button type="submit" className={`button ${destructive ? 'danger' : 'primary'}`} disabled={busy || submitDisabled}>{action}</button></footer>
     </form>
   </Modal>
 }
