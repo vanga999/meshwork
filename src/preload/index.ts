@@ -3,7 +3,10 @@ import { channels } from '../shared/channels.ts'
 import type { DesktopApi } from '../shared/workflow.ts'
 
 const api: DesktopApi = {
+  platform: process.platform,
   load: () => ipcRenderer.invoke(channels.load),
+  loadPersonalProfile: () => ipcRenderer.invoke(channels.loadPersonalProfile),
+  savePersonalProfile: (input) => ipcRenderer.invoke(channels.savePersonalProfile, input),
   saveBot: (input, id) => ipcRenderer.invoke(channels.saveBot, input, id),
   saveWorkflow: (input, id) => ipcRenderer.invoke(channels.saveWorkflow, input, id),
   saveProject: (input, id) => ipcRenderer.invoke(channels.saveProject, input, id),

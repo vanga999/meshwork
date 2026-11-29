@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto'
 import { statSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, dialog, ipcMain, safeStorage } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, safeStorage } from 'electron'
 import { z } from 'zod'
 import { channels } from '../shared/channels.ts'
+import { avatarSize, defaultPersonalProfile, personalProfileSchema } from '../shared/personal-profile.ts'
 import { agentDriver, agentIdSchema, botSchema, projectSchema, resolveWorkflowSteps, snapshotProject, taskInputSchema, taskMessageLimit, workflowSchema, type Bot, type Project, type Workflow } from '../shared/workflow.ts'
 import { withAgentEndpoint } from '../runtime/agent-endpoint.ts'
 import { AgentSettingsStore } from '../runtime/agent-settings.ts'
@@ -17,6 +18,7 @@ import { WorkflowEngine } from '../runtime/workflow-engine.ts'
 
 const entry = join(__dirname, '../renderer/index.html')
 const entryUrl = pathToFileURL(entry).href
+const personalProfileSetting = 'personal-profile'
 let window: BrowserWindow | undefined
 
 function showWindow() {
@@ -27,6 +29,11 @@ function showWindow() {
   }
   window = new BrowserWindow({
     width: 1320, height: 860, minWidth: 840, minHeight: 620, show: false, backgroundColor: '#171b22',
+    ...(process.platform === 'darwin' && {
+      titleBarStyle: 'hidden',
+      titleBarOverlay: true,
+      trafficLightPosition: { x: 15, y: 25 },
+    }),
     webPreferences: { preload: join(__dirname, '../preload/index.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false },
   })
   window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
@@ -83,6 +90,22 @@ else {
       bots: store.listBots(), workflows: store.listWorkflows(), projects: store.listProjects(), tasks: store.listTasks(),
       defaultAgent: settings.defaultAgent, agents: settings.list(),
     }))
+    register(channels.loadPersonalProfile, () => {
+      const saved = store.getSetting(personalProfileSetting)
+      return saved ? personalProfileSchema.parse(JSON.parse(saved)) : defaultPersonalProfile
+    })
+    register(channels.savePersonalProfile, (raw) => {
+      const parsed = personalProfileSchema.safeParse(raw)
+      if (!parsed.success) throw new Error(parsed.error.issues[0].message)
+      const profile = parsed.data
+      if (profile.avatar) {
+        const image = nativeImage.createFromDataURL(profile.avatar)
+        const { width, height } = image.getSize()
+        if (width !== avatarSize || height !== avatarSize) throw new Error('Choose a valid profile image.')
+      }
+      store.setSetting(personalProfileSetting, JSON.stringify(profile))
+      return profile
+    })
     register(channels.saveBot, (raw, id) => {
       const input = botSchema.parse(raw)
       const existing = id === undefined ? undefined : store.getBot(uuid.parse(id))

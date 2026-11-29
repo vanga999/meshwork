@@ -1,15 +1,17 @@
-import { Bot as BotIcon, ChevronRight, CircleDot, Folder, Inbox, Layers3, Network, PanelLeftClose, PanelLeftOpen, Play, Plus, Settings, Terminal, X } from 'lucide-react'
+import { Bot as BotIcon, ChevronRight, Folder, Inbox, Layers3, Network, PanelLeftClose, PanelLeftOpen, Play, Plus, Settings, Terminal, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
+import { defaultPersonalProfile, type PersonalProfile } from '../shared/personal-profile.ts'
 import { agentDriverNames, agentIdSchema, canReviewTask, defaultAgentLabel, type AgentId, type Dashboard, type Task } from '../shared/workflow.ts'
 import { AgentConnectionEditor, AgentProfileEditor, BotEditor, DeleteTaskDialog, errorMessage, ProjectEditor, TaskEditor } from './forms.tsx'
+import { PersonalSettingsDialog, ProfileAvatar } from './personal-settings.tsx'
 import { TaskDetail, TaskInfoDialog, TaskRow } from './task.tsx'
 import { WorkflowEditor } from './workflow-editor.tsx'
 
 type Page = 'tasks' | 'projects' | 'bots' | 'settings'
-type Modal = { kind: 'bot' | 'project' | 'workflow'; id?: string } | { kind: 'task'; projectId?: string } | { kind: 'task-info' | 'delete-task'; taskId: string } | { kind: 'agent-connection'; agent: AgentId } | { kind: 'agent-profile'; agent?: AgentId }
+type Modal = { kind: 'bot' | 'project' | 'workflow'; id?: string } | { kind: 'task'; projectId?: string } | { kind: 'task-info' | 'delete-task'; taskId: string } | { kind: 'agent-connection'; agent: AgentId } | { kind: 'agent-profile'; agent?: AgentId } | { kind: 'personal-settings' }
 type Filter = 'all' | 'active' | 'done'
-const pageLabels: Record<Page, string> = { tasks: 'Tasks', projects: 'Projects', bots: 'Bots', settings: 'Settings' }
-const navItems = [{ page: 'tasks', Icon: Inbox }, { page: 'projects', Icon: Folder }, { page: 'bots', Icon: BotIcon }, { page: 'settings', Icon: Settings }] as const
+const pageLabels: Record<Page, string> = { tasks: 'Tasks', projects: 'Projects', bots: 'Bots', settings: 'Agents' }
+const navItems = [{ page: 'tasks', Icon: Inbox }, { page: 'projects', Icon: Folder }, { page: 'bots', Icon: BotIcon }, { page: 'settings', Icon: Terminal }] as const
 const sidebarStorageKey = 'meshwork.sidebar-collapsed'
 const filters = [{ value: 'all', label: 'All' }, { value: 'active', label: 'In progress' }, { value: 'done', label: 'Finished' }] as const
 const active = (task: Task) => canReviewTask(task) || ['queued', 'running', 'waiting'].includes(task.status)
@@ -22,6 +24,7 @@ export function App() {
   const [selected, setSelected] = useState<string>()
   const [error, setError] = useState('')
   const [loaded, setLoaded] = useState(false)
+  const [personalProfile, setPersonalProfile] = useState<PersonalProfile>()
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem(sidebarStorageKey) === 'true')
 
   useEffect(() => {
@@ -38,6 +41,13 @@ export function App() {
     }
     const unsubscribe = window.meshwork.subscribe(() => void refresh())
     void refresh()
+    void window.meshwork.loadPersonalProfile().then((profile) => {
+      if (alive) setPersonalProfile(profile)
+    }, (error) => {
+      if (!alive) return
+      setError(errorMessage(error))
+      setPersonalProfile(defaultPersonalProfile)
+    })
     return () => { alive = false; unsubscribe() }
   }, [])
 
@@ -59,8 +69,9 @@ export function App() {
     else setPage('projects')
   }
   const sidebarAction = sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'
+  const { nickname, avatar } = personalProfile ?? defaultPersonalProfile
 
-  return <div className={`app${sidebarCollapsed ? ' sidebar-collapsed' : ''}`}>
+  return <div className={`app${sidebarCollapsed ? ' sidebar-collapsed' : ''}`} data-platform={window.meshwork.platform}>
     <aside className="sidebar" id="workspace-sidebar">
       <div className="brand" title="Meshwork"><span className="brand-icon"><Network size={22} strokeWidth={1.8} /></span><span className="sidebar-label">Meshwork</span></div>
       <nav aria-label="Workspace navigation">
@@ -68,7 +79,9 @@ export function App() {
           <Icon size={18} /><span className="sidebar-label">{pageLabels[target]}</span>
         </button>)}
       </nav>
-      <div className="local" title="Local workspace"><CircleDot size={13} /><span className="sidebar-label">Local workspace</span></div>
+      <button className="sidebar-profile" type="button" aria-haspopup="dialog" aria-label={`${nickname}, personal settings`} title={`${nickname} · Personal settings`} disabled={!personalProfile} onClick={() => setModal({ kind: 'personal-settings' })}>
+        <ProfileAvatar avatar={avatar} /><span className="sidebar-label sidebar-profile-name">{nickname}</span><Settings size={14} aria-hidden="true" />
+      </button>
     </aside>
 
     <main className="main">
@@ -174,6 +187,10 @@ export function App() {
       </section>}
     </main>
 
+    {modal?.kind === 'personal-settings' && personalProfile && <PersonalSettingsDialog profile={personalProfile} close={() => setModal(undefined)} save={async (profile) => {
+      setPersonalProfile(await window.meshwork.savePersonalProfile(profile))
+      setModal((current) => current === modal ? undefined : current)
+    }} />}
     {modal?.kind === 'bot' && <BotEditor bot={data.bots.find((bot) => bot.id === modal.id)} close={() => setModal(undefined)} save={async (input) => {
       await window.meshwork.saveBot(input, modal.id)
       setModal(undefined)

@@ -82,7 +82,7 @@ export class AgentSettingsStore {
 
   executable(agent: AgentId) {
     const { name, path, available } = this.get(agent)
-    if (!path || !available) throw new Error(`${name} was not found. Configure its executable in Settings.`)
+    if (!path || !available) throw new Error(`${name} was not found. Configure its executable under Agents.`)
     return path
   }
 
@@ -111,7 +111,7 @@ export class AgentSettingsStore {
     if (!selection.baseUrl) return undefined
     const { baseUrl, encryptedKey } = this.connection(selection.id)
     if (selection.baseUrl === baseUrl && encryptedKey) return this.secrets.decrypt(encryptedKey)
-    if (selection.keyed) throw new Error('Restore the API key for this task’s original endpoint in Settings.')
+    if (selection.keyed) throw new Error('Restore the API key for this task’s original endpoint under Agents.')
     return undefined
   }
 

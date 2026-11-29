@@ -1,5 +1,7 @@
 export const channels = {
   load: 'meshwork:load',
+  loadPersonalProfile: 'meshwork:load-personal-profile',
+  savePersonalProfile: 'meshwork:save-personal-profile',
   saveBot: 'meshwork:save-bot',
   saveWorkflow: 'meshwork:save-workflow',
   saveProject: 'meshwork:save-project',

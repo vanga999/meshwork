@@ -17,7 +17,7 @@ pnpm dev
 2. 在项目卡上选择 **Run task**，选定 Coding Agent 并输入目标。工作流结束后，任务进入 **Awaiting review**。在任务详情的 **Conversation** 里发返工意见，确认结果后点击 **Mark complete** 结束任务。
 3. 需要编排时，在 **Bots → New workflow** 中用 **+** 添加任务所选 Agent、自定义 Bot 或人工决策节点。拖动节点调整布局，从输出端口拖到输入端口连线。保存后在 **Edit project** 中选择这套工作流。需要自定义角色和权限时，在 **Bots → New bot** 中定义 Bot。
 
-在 **Settings → Coding agents** 可设置新任务的默认 Agent，并分别选择各 CLI 的可执行文件。进入 **Configure LLM**，可以填写 Base URL、模型和可选 API Key。Codex 使用 Responses API 基础地址，例如 `https://gateway.example.com/v1`。Claude Code 使用 Anthropic Messages API 基础地址，例如 `https://gateway.example.com`。Base URL 留空时使用对应 CLI 的原生连接。任务重试和返工沿用启动时记录的 Agent、模型和接口地址。自定义接口的 API Key 由系统凭据存储加密，并与对应地址绑定。
+在 **Agents** 可设置新任务的默认 Agent，并分别选择各 CLI 的可执行文件。进入 **Configure LLM**，可以填写 Base URL、模型和可选 API Key。Codex 使用 Responses API 基础地址，例如 `https://gateway.example.com/v1`。Claude Code 使用 Anthropic Messages API 基础地址，例如 `https://gateway.example.com`。Base URL 留空时使用对应 CLI 的原生连接。任务重试和返工沿用启动时记录的 Agent、模型和接口地址。自定义接口的 API Key 由系统凭据存储加密，并与对应地址绑定。
 
 点击 **Add agent** 可以新增独立命名的 Codex 或 Claude Code 配置，也可以选择 **Custom command** 接入自己的可执行文件。命令参数每行一个，直接传给程序。程序以当前账户权限在任务工作目录运行，并负责按请求的权限访问工作区。
 
