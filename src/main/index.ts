@@ -55,6 +55,8 @@ else {
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
 
   void app.whenReady().then(() => {
+    if (app.dock) app.dock.setIcon(join(app.getAppPath(), 'assets', 'dock-icon.png'))
+
     const store = new SqliteStore(join(app.getPath('userData'), 'meshwork.sqlite'))
     const settings = new AgentSettingsStore(store, {
       encrypt(value) {
