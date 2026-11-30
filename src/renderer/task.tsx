@@ -75,7 +75,7 @@ export function TaskRow({ task, selected, select, showInfo, remove }: { task: Ta
 
   return <div className={`task-row${selected ? ' selected' : ''}`}>
     <button type="button" className="task-select" aria-current={selected ? 'true' : undefined} onClick={select}>
-      <span className="task-row-content"><strong>{title}</strong><span>{task.project.name}</span></span>
+      <strong title={title}>{title}</strong>
       <Status status={task.approvals.length ? 'waiting' : task.status} />
     </button>
     <button type="button" className="icon-button task-menu-trigger" aria-label={`Task actions for ${title}`} title="Task actions" popoverTarget={menuId} ref={trigger} onClick={(event) => {
