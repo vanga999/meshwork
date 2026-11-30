@@ -4,7 +4,8 @@ import { defaultPersonalProfile, type PersonalProfile } from '../shared/personal
 import { agentDriverNames, agentIdSchema, canReviewTask, defaultAgentLabel, type AgentId, type Dashboard, type Task } from '../shared/workflow.ts'
 import { AgentConnectionEditor, AgentProfileEditor, BotEditor, DeleteTaskDialog, errorMessage, ProjectEditor, TaskEditor } from './forms.tsx'
 import { PersonalSettingsDialog, ProfileAvatar } from './personal-settings.tsx'
-import { TaskDetail, TaskInfoDialog, TaskRow } from './task.tsx'
+import { TaskProjects } from './task-projects.tsx'
+import { TaskDetail, TaskInfoDialog } from './task.tsx'
 import { WorkflowEditor } from './workflow-editor.tsx'
 
 type Page = 'tasks' | 'projects' | 'bots' | 'settings'
@@ -22,6 +23,7 @@ export function App() {
   const [modal, setModal] = useState<Modal>()
   const [filter, setFilter] = useState<Filter>('all')
   const [selected, setSelected] = useState<string>()
+  const [expandedProjects, setExpandedProjects] = useState<Record<string, boolean>>({})
   const [error, setError] = useState('')
   const [loaded, setLoaded] = useState(false)
   const [personalProfile, setPersonalProfile] = useState<PersonalProfile>()
@@ -59,6 +61,7 @@ export function App() {
 
   const visible = data.tasks.filter((task) => filter === 'all' || (filter === 'active' ? active(task) : !active(task)))
   const current = visible.find((task) => task.id === selected) ?? visible[0]
+  const noMatchingTasks = !current && filter !== 'all'
   const menuTask = modal?.kind === 'task-info' || modal?.kind === 'delete-task' ? data.tasks.find((task) => task.id === modal.taskId) : undefined
   const configuredAgent = modal?.kind === 'agent-connection' || modal?.kind === 'agent-profile' ? data.agents.find(({ id }) => id === modal.agent) : undefined
   const hasProjects = data.projects.length > 0
@@ -67,6 +70,9 @@ export function App() {
   const openTask = (projectId?: string) => {
     if (hasProjects) setModal({ kind: 'task', projectId })
     else setPage('projects')
+  }
+  const setProjectExpanded = (id: string, expanded: boolean) => {
+    setExpandedProjects((previous) => ({ ...previous, [id]: expanded }))
   }
   const sidebarAction = sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'
   const { nickname, avatar } = personalProfile ?? defaultPersonalProfile
@@ -107,16 +113,17 @@ export function App() {
       {page === 'tasks' && <div className="task-layout">
         <section className="task-list" aria-label="Tasks">
           <div className="segment" aria-label="Filter tasks">{filters.map(({ value, label }) => <button key={value} className={value === filter ? 'selected' : ''} aria-pressed={value === filter} onClick={() => setFilter(value)}>{label}</button>)}</div>
-          {visible.length === 0 && <p className="empty-list">{loaded ? 'No tasks to show.' : 'Loading tasks…'}</p>}
-          {visible.map((task) => <TaskRow key={task.id} task={task} selected={task.id === current?.id} select={() => setSelected(task.id)}
-            showInfo={() => setModal({ kind: 'task-info', taskId: task.id })} remove={() => setModal({ kind: 'delete-task', taskId: task.id })} />)}
+          {hasProjects || data.tasks.length > 0 ? <TaskProjects projects={data.projects} tasks={data.tasks} visibleTasks={visible} current={current} expandedProjects={expandedProjects} setExpanded={setProjectExpanded} openTask={openTask}
+            selectTask={setSelected} showInfo={(taskId) => setModal({ kind: 'task-info', taskId })} removeTask={(taskId) => setModal({ kind: 'delete-task', taskId })} /> : <p className="empty-list">{loaded ? 'No projects to show.' : 'Loading tasks…'}</p>}
         </section>
         <div className="task-pane">
           {current ? <TaskDetail key={current.id} task={current} perform={perform} /> : <div className="empty-state">
             <span className="empty-icon"><Layers3 size={28} strokeWidth={1.55} /></span>
-            <h1>{hasProjects ? 'Start a task' : 'Set up a project'}</h1>
-            <p>{hasProjects ? 'Choose a project and describe what you want to accomplish.' : 'Create a project with a workspace folder to start running tasks.'}</p>
-            <button className="button primary" onClick={() => openTask()}>{hasProjects ? <Plus size={17} /> : <Folder size={17} />} {hasProjects ? 'New task' : 'Go to Projects'}</button>
+            {noMatchingTasks ? <h1>No tasks match this filter</h1> : <>
+              <h1>{hasProjects ? 'Start a task' : 'Set up a project'}</h1>
+              <p>{hasProjects ? 'Choose a project and describe what you want to accomplish.' : 'Create a project with a workspace folder to start running tasks.'}</p>
+              <button className="button primary" onClick={() => openTask()}>{hasProjects ? <Plus size={17} /> : <Folder size={17} />} {hasProjects ? 'New task' : 'Go to Projects'}</button>
+            </>}
           </div>}
         </div>
       </div>}
@@ -205,6 +212,7 @@ export function App() {
     }} />}
     {modal?.kind === 'task' && <TaskEditor projects={data.projects} projectId={modal.projectId} defaultAgent={data.defaultAgent} agents={data.agents} close={() => setModal(undefined)} start={async (input) => {
       const task = await window.meshwork.startTask(input)
+      setProjectExpanded(task.project.id, true)
       setSelected(task.id)
       setFilter('all')
       setModal(undefined)
