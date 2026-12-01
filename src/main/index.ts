@@ -129,15 +129,30 @@ else {
       changed()
       return workflow
     })
-    register(channels.saveProject, (raw, id) => {
+    register(channels.saveProject, async (raw, id) => {
       const input = projectSchema.parse(raw)
       verifyDirectory(input.workspace)
       const existing = id === undefined ? undefined : store.getProject(uuid.parse(id))
       if (id !== undefined && !existing) throw new Error('Project could not be found.')
+      if (input.workflowId && !store.getWorkflow(input.workflowId)) throw new Error('The project workflow could not be found.')
+      if (input.workspace !== existing?.workspace) {
+        const { response } = await dialog.showMessageBox(window!, {
+          type: 'question',
+          message: 'Authorize workspace access?',
+          detail: `${input.workspace}\n\nCoding agents can read files in this folder and may modify them according to the workflow’s permissions.`,
+          buttons: ['Cancel', 'Authorize and save'],
+          defaultId: 0,
+          cancelId: 0,
+        })
+        if (response !== 1) return null
+        verifyDirectory(input.workspace)
+        if (existing && store.getProject(existing.id)?.version !== existing.version) {
+          throw new Error('The project changed while authorization was pending. Reopen the project and try again.')
+        }
+      }
       const project: Project = {
         ...input, id: existing?.id ?? randomUUID(), version: (existing?.version ?? 0) + 1, updatedAt: new Date().toISOString(),
       }
-      if (project.workflowId && !store.getWorkflow(project.workflowId)) throw new Error('The project workflow could not be found.')
       store.saveProject(project)
       changed()
       return project

@@ -203,7 +203,7 @@ export interface WorkflowApi {
   load(): Promise<WorkflowSnapshot>
   saveBot(input: BotInput, id?: string): Promise<Bot>
   saveWorkflow(input: WorkflowInput, id?: string): Promise<Workflow>
-  saveProject(input: ProjectInput, id?: string): Promise<Project>
+  saveProject(input: ProjectInput, id?: string): Promise<Project | null>
   startTask(input: TaskInput): Promise<Task>
   sendFollowUp(id: string, text: string): Promise<void>
   completeTask(id: string): Promise<void>

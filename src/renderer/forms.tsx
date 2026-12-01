@@ -28,7 +28,8 @@ export function DialogForm({ title, action, close, submit, children, destructive
     setBusy(true)
     setError('')
     try { await submit() }
-    catch (error) { setError(errorMessage(error)); setBusy(false) }
+    catch (error) { setError(errorMessage(error)) }
+    finally { setBusy(false) }
   }
 
   return <Modal title={title} className={className} close={() => { if (!destructive || !busy) close() }}>
