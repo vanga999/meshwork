@@ -207,8 +207,8 @@ export function App() {
       setModal(undefined)
     }} />}
     {modal?.kind === 'project' && <ProjectEditor project={data.projects.find((project) => project.id === modal.id)} workflows={data.workflows} close={() => setModal(undefined)} save={async (input) => {
-      await window.meshwork.saveProject(input, modal.id)
-      setModal(undefined)
+      const project = await window.meshwork.saveProject(input, modal.id)
+      if (project) setModal((current) => current === modal ? undefined : current)
     }} />}
     {modal?.kind === 'task' && <TaskEditor projects={data.projects} projectId={modal.projectId} defaultAgent={data.defaultAgent} agents={data.agents} close={() => setModal(undefined)} start={async (input) => {
       const task = await window.meshwork.startTask(input)
