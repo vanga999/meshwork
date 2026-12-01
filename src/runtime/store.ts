@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { DatabaseSync } from 'node:sqlite'
+import type { ChatConversation, ChatListItem, ChatMessage } from '../shared/chat.ts'
 import type { Bot, Project, ProjectSnapshot, Task, Workflow } from '../shared/workflow.ts'
 
 export interface WorkflowStore {
@@ -18,7 +19,7 @@ export interface WorkflowStore {
   deleteTask(id: string): void
 }
 
-type Table = 'bots' | 'workflows' | 'projects' | 'tasks'
+type Table = 'bots' | 'workflows' | 'projects' | 'tasks' | 'chats'
 type LegacyProject = Project & Pick<Workflow, 'steps'>
 type LegacyTask = Omit<Task, 'project'> & { bot: ProjectSnapshot }
 
@@ -34,6 +35,11 @@ export class SqliteStore implements WorkflowStore {
       CREATE TABLE IF NOT EXISTS projects (id TEXT PRIMARY KEY, updated_at TEXT NOT NULL, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS tasks (id TEXT PRIMARY KEY, updated_at TEXT NOT NULL, data TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS chats (id TEXT PRIMARY KEY, updated_at TEXT NOT NULL, data TEXT NOT NULL);
+      CREATE TABLE IF NOT EXISTS chat_messages (
+        id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL REFERENCES chats(id), data TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS chat_messages_conversation ON chat_messages(conversation_id);
     `)
     this.migrateLegacyWorkflows()
   }
@@ -51,6 +57,59 @@ export class SqliteStore implements WorkflowStore {
   getTask(id: string) { return this.get<Task>('tasks', id) }
   saveTask(task: Task) { this.save('tasks', task) }
   deleteTask(id: string) { this.db.prepare('DELETE FROM tasks WHERE id = ?').run(id) }
+
+  listChats(): ChatListItem[] {
+    return this.db.prepare(`
+      SELECT c.data AS conversation, (
+        SELECT m.data FROM chat_messages m
+        WHERE m.conversation_id = c.id AND json_extract(m.data, '$.status') IS NOT 'pending'
+          AND json_extract(m.data, '$.status') IS NOT 'failed'
+        ORDER BY m.rowid DESC LIMIT 1
+      ) AS latest
+      FROM chats c ORDER BY c.updated_at DESC, c.id
+    `).all().map(({ conversation, latest }) => ({
+      conversation: JSON.parse(String(conversation)) as ChatConversation,
+      latest: latest ? JSON.parse(String(latest)) as ChatMessage : undefined,
+    }))
+  }
+
+  getChat(id: string) { return this.get<ChatConversation>('chats', id) }
+  saveChat(chat: ChatConversation) { this.save('chats', chat) }
+
+  listChatMessages(id: string, limit = -1): ChatMessage[] {
+    return this.db.prepare('SELECT data FROM chat_messages WHERE conversation_id = ? ORDER BY rowid DESC LIMIT ?')
+      .all(id, limit).reverse().map(({ data }) => JSON.parse(String(data)) as ChatMessage)
+  }
+
+  getChatMessage(conversationId: string, id: string): ChatMessage | undefined {
+    const row = this.db.prepare('SELECT data FROM chat_messages WHERE conversation_id = ? AND id = ?').get(conversationId, id)
+    return row ? JSON.parse(String(row.data)) as ChatMessage : undefined
+  }
+
+  clearChatMessages(id: string) { this.db.prepare('DELETE FROM chat_messages WHERE conversation_id = ?').run(id) }
+
+  appendChatTurn(chat: ChatConversation, messages: ChatMessage[]) {
+    const insert = this.db.prepare('INSERT INTO chat_messages (id, conversation_id, data) VALUES (?, ?, ?)')
+    this.db.exec('BEGIN IMMEDIATE')
+    try {
+      this.saveChat(chat)
+      for (const message of messages) insert.run(message.id, chat.id, JSON.stringify(message))
+      this.db.exec('COMMIT')
+    } catch (error) {
+      this.db.exec('ROLLBACK')
+      throw error
+    }
+  }
+
+  finishChatReply(message: ChatMessage) {
+    this.db.prepare('UPDATE chat_messages SET data = ? WHERE conversation_id = ? AND id = ?')
+      .run(JSON.stringify(message), message.conversationId, message.id)
+  }
+
+  interruptChatReplies(error: string) {
+    this.db.prepare(`UPDATE chat_messages SET data = json_set(data, '$.status', 'failed', '$.error', ?)
+      WHERE json_extract(data, '$.status') = 'pending'`).run(error)
+  }
 
   getSetting(key: string) {
     const row = this.db.prepare('SELECT value FROM settings WHERE key = ?').get(key)

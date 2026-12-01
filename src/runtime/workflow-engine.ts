@@ -9,6 +9,7 @@ export type Execution = {
   agent: AgentSelection
   step: AgentStep
   handoffs: { role: string; result: StepResult }[]
+  chatPrompt?: string
   followUp?: { text: string; threadId?: string }
   signal: AbortSignal
   onActivity(activity: Omit<Activity, 'at'>): void
