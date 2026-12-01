@@ -80,7 +80,8 @@ export class CodexExecutor implements StepExecutor {
       signal.throwIfAborted()
       rpc.notify('initialized')
       const settings = {
-        cwd: workspace, sandbox: step.access, approvalPolicy: 'on-request', approvalsReviewer: 'user',
+        cwd: workspace, sandbox: step.access,
+        ...(execution.chatPrompt !== undefined ? { approvalPolicy: 'never', ephemeral: true } : { approvalPolicy: 'on-request', approvalsReviewer: 'user' }),
         model: execution.agent.model, modelProvider: endpoint ? endpointProvider : undefined,
       }
       const resumeId = execution.followUp?.threadId

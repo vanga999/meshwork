@@ -1,18 +1,19 @@
-import { Bot as BotIcon, ChevronRight, Folder, Inbox, Layers3, Network, PanelLeftClose, PanelLeftOpen, Play, Plus, Settings, Terminal, X } from 'lucide-react'
+import { Bot as BotIcon, ChevronRight, Folder, Inbox, Layers3, MessageCircle, Network, PanelLeftClose, PanelLeftOpen, Play, Plus, Settings, Terminal, Users, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { defaultPersonalProfile, type PersonalProfile } from '../shared/personal-profile.ts'
 import { agentDriverNames, agentIdSchema, canReviewTask, defaultAgentLabel, type AgentId, type Dashboard, type Task } from '../shared/workflow.ts'
+import { ChatGroupDialog, ChatWorkspace } from './chat.tsx'
 import { AgentConnectionEditor, AgentProfileEditor, BotEditor, DeleteTaskDialog, errorMessage, ProjectEditor, TaskEditor } from './forms.tsx'
 import { PersonalSettingsDialog, ProfileAvatar } from './personal-settings.tsx'
 import { TaskProjects } from './task-projects.tsx'
 import { TaskDetail, TaskInfoDialog } from './task.tsx'
 import { WorkflowEditor } from './workflow-editor.tsx'
 
-type Page = 'tasks' | 'projects' | 'bots' | 'settings'
-type Modal = { kind: 'bot' | 'project' | 'workflow'; id?: string } | { kind: 'task'; projectId?: string } | { kind: 'task-info' | 'delete-task'; taskId: string } | { kind: 'agent-connection'; agent: AgentId } | { kind: 'agent-profile'; agent?: AgentId } | { kind: 'personal-settings' }
+type Page = 'tasks' | 'chat' | 'projects' | 'bots' | 'settings'
+type Modal = { kind: 'bot' | 'project' | 'workflow'; id?: string } | { kind: 'task'; projectId?: string } | { kind: 'task-info' | 'delete-task'; taskId: string } | { kind: 'agent-connection'; agent: AgentId } | { kind: 'agent-profile'; agent?: AgentId } | { kind: 'personal-settings' | 'chat-group' }
 type Filter = 'all' | 'active' | 'done'
-const pageLabels: Record<Page, string> = { tasks: 'Tasks', projects: 'Projects', bots: 'Bots', settings: 'Agents' }
-const navItems = [{ page: 'tasks', Icon: Inbox }, { page: 'projects', Icon: Folder }, { page: 'bots', Icon: BotIcon }, { page: 'settings', Icon: Terminal }] as const
+const pageLabels: Record<Page, string> = { tasks: 'Tasks', chat: 'Chat', projects: 'Projects', bots: 'Bots', settings: 'Agents' }
+const navItems = [{ page: 'tasks', Icon: Inbox }, { page: 'chat', Icon: MessageCircle }, { page: 'projects', Icon: Folder }, { page: 'bots', Icon: BotIcon }, { page: 'settings', Icon: Terminal }] as const
 const sidebarStorageKey = 'meshwork.sidebar-collapsed'
 const filters = [{ value: 'all', label: 'All' }, { value: 'active', label: 'In progress' }, { value: 'done', label: 'Finished' }] as const
 const active = (task: Task) => canReviewTask(task) || ['queued', 'running', 'waiting'].includes(task.status)
@@ -23,6 +24,7 @@ export function App() {
   const [modal, setModal] = useState<Modal>()
   const [filter, setFilter] = useState<Filter>('all')
   const [selected, setSelected] = useState<string>()
+  const [selectedChat, setSelectedChat] = useState<string>()
   const [expandedProjects, setExpandedProjects] = useState<Record<string, boolean>>({})
   const [error, setError] = useState('')
   const [loaded, setLoaded] = useState(false)
@@ -101,6 +103,7 @@ export function App() {
           <div className="page-label">{pageLabels[page]}</div>
         </div>
         {page === 'tasks' && hasProjects && <button className="button primary" onClick={() => openTask()}><Plus size={17} /> New task</button>}
+        {page === 'chat' && <button className="button primary" type="button" disabled={data.bots.length < 2} title={data.bots.length < 2 ? 'Create two bots to start a group chat.' : undefined} onClick={() => setModal({ kind: 'chat-group' })}><Users size={17} /> New group</button>}
         {page === 'projects' && <button className="button primary" onClick={() => setModal({ kind: 'project' })}><Plus size={17} /> New project</button>}
         {page === 'bots' && <div className="actions">
           <button className="button secondary" onClick={() => setModal({ kind: 'bot' })}><Plus size={17} /> New bot</button>
@@ -109,6 +112,8 @@ export function App() {
         {page === 'settings' && <button className="button primary" type="button" onClick={() => setModal({ kind: 'agent-profile' })}><Plus size={17} /> Add agent</button>}
       </header>
       {error && <div className="error-banner" role="alert"><span>{error}</span><button className="icon-button" aria-label="Dismiss error" onClick={() => setError('')}><X size={17} /></button></div>}
+
+      {page === 'chat' && <ChatWorkspace bots={data.bots} profile={personalProfile ?? defaultPersonalProfile} loaded={loaded} selected={selectedChat} select={setSelectedChat} newBot={() => setModal({ kind: 'bot' })} />}
 
       {page === 'tasks' && <div className="task-layout">
         <section className="task-list" aria-label="Tasks">
@@ -156,14 +161,15 @@ export function App() {
             <div className="bot-card-heading"><span className="bot-icon"><BotIcon size={19} /></span><h2>{bot.name}</h2><span className="muted">v{bot.version}</span></div>
             <p className="bot-description">{bot.instructions}</p>
             <p className="muted">{bot.access === 'read-only' ? 'Read only' : 'Workspace writes'}</p>
-            <div className="actions"><button className="button secondary" onClick={() => setModal({ kind: 'bot', id: bot.id })}>Edit bot</button></div>
+            <div className="actions"><button className="button secondary" onClick={() => setModal({ kind: 'bot', id: bot.id })}>Edit bot</button>
+              <button className="button primary" onClick={() => { setSelectedChat(bot.id); setPage('chat') }}><MessageCircle size={15} /> Chat</button></div>
           </article>)}</div>}
         </section>
       </div>}
 
       {page === 'settings' && <section className="content-page agent-settings" aria-label="Coding agents">
         <h1>Coding agents</h1>
-        <label className="default-agent-setting">Default for new tasks<select value={data.defaultAgent} onChange={(event) => {
+        <label className="default-agent-setting">Default for tasks and chats<select value={data.defaultAgent} onChange={(event) => {
           const agent = agentIdSchema.parse(event.target.value)
           void perform(() => window.meshwork.setDefaultAgent(agent))
         }}>{data.agents.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</select></label>
@@ -197,6 +203,11 @@ export function App() {
     {modal?.kind === 'personal-settings' && personalProfile && <PersonalSettingsDialog profile={personalProfile} close={() => setModal(undefined)} save={async (profile) => {
       setPersonalProfile(await window.meshwork.savePersonalProfile(profile))
       setModal((current) => current === modal ? undefined : current)
+    }} />}
+    {modal?.kind === 'chat-group' && <ChatGroupDialog bots={data.bots} close={() => setModal(undefined)} save={async ({ name, botIds }) => {
+      const chat = await window.meshwork.createChatGroup({ name, botIds })
+      setSelectedChat(chat.id)
+      setModal(undefined)
     }} />}
     {modal?.kind === 'bot' && <BotEditor bot={data.bots.find((bot) => bot.id === modal.id)} close={() => setModal(undefined)} save={async (input) => {
       await window.meshwork.saveBot(input, modal.id)

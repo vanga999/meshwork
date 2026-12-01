@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import type { ChatApi } from './chat.ts'
 import type { PersonalProfile } from './personal-profile.ts'
 import { workflowGraphError, workflowGraphSchema, workflowNodeLimit, type WorkflowGraph } from './workflow-graph.ts'
 
@@ -215,7 +216,7 @@ export interface WorkflowApi {
   subscribe(listener: () => void): () => void
 }
 
-export interface DesktopApi extends WorkflowApi {
+export interface DesktopApi extends WorkflowApi, ChatApi {
   readonly platform: NodeJS.Platform
   load(): Promise<Dashboard>
   loadPersonalProfile(): Promise<PersonalProfile>

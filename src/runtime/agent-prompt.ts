@@ -5,6 +5,7 @@ import type { Execution } from './workflow-engine.ts'
 export const agentResultSchema = z.toJSONSchema(resultSchema, { target: 'draft-7' })
 
 export function agentPrompt(execution: Execution) {
+  if (execution.chatPrompt !== undefined) return execution.chatPrompt
   return [
     `You are executing the ${execution.step.role} step of a Meshwork workflow.`,
     `Task objective:\n${execution.objective}`,

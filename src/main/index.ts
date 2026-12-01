@@ -5,16 +5,18 @@ import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, safeStorage } from 'electron'
 import { z } from 'zod'
 import { channels } from '../shared/channels.ts'
+import { chatGroupEditSchema, chatGroupSchema, chatMessageSchema } from '../shared/chat.ts'
 import { avatarSize, defaultPersonalProfile, personalProfileSchema } from '../shared/personal-profile.ts'
 import { agentDriver, agentIdSchema, botSchema, projectSchema, resolveWorkflowSteps, snapshotProject, taskInputSchema, taskMessageLimit, workflowSchema, type Bot, type Project, type Workflow } from '../shared/workflow.ts'
 import { withAgentEndpoint } from '../runtime/agent-endpoint.ts'
 import { AgentSettingsStore } from '../runtime/agent-settings.ts'
+import { ChatEngine } from '../runtime/chat-engine.ts'
 import { ClaudeExecutor } from '../runtime/claude.ts'
 import { CodexExecutor } from '../runtime/codex.ts'
 import { CommandExecutor } from '../runtime/command-agent.ts'
 import { readWorkspacePreview } from '../runtime/file-preview.ts'
 import { SqliteStore } from '../runtime/store.ts'
-import { WorkflowEngine } from '../runtime/workflow-engine.ts'
+import { WorkflowEngine, type StepExecutor } from '../runtime/workflow-engine.ts'
 
 const entry = join(__dirname, '../renderer/index.html')
 const entryUrl = pathToFileURL(entry).href
@@ -78,18 +80,29 @@ else {
     const changed = () => {
       if (window && !window.isDestroyed()) window.webContents.send(channels.changed)
     }
-    const engine = new WorkflowEngine(store, {
+    const executor: StepExecutor = {
       execute: (execution) => {
         const Executor = executors[agentDriver(execution.agent)]
         const executor = new Executor(() => settings.executable(execution.agent.id))
         return withAgentEndpoint(execution.agent, settings.apiKey(execution.agent), (endpoint) => executor.execute(execution, endpoint))
       },
-    }, changed)
+    }
+    const engine = new WorkflowEngine(store, executor, changed)
+    const chat = new ChatEngine(store, executor, () => settings.select(settings.defaultAgent), (id) => {
+      if (window && !window.isDestroyed()) window.webContents.send(channels.chatChanged, id)
+    })
     const uuid = z.uuid()
     register(channels.load, () => ({
       bots: store.listBots(), workflows: store.listWorkflows(), projects: store.listProjects(), tasks: store.listTasks(),
       defaultAgent: settings.defaultAgent, agents: settings.list(),
     }))
+    register(channels.listChats, () => store.listChats())
+    register(channels.loadChat, (id) => chat.load(uuid.parse(id)))
+    register(channels.createChatGroup, (raw) => chat.createGroup(chatGroupSchema.parse(raw)))
+    register(channels.updateChatGroup, (id, raw) => chat.updateGroup(uuid.parse(id), chatGroupEditSchema.parse(raw)))
+    register(channels.clearChatGroupHistory, (id) => { chat.clearGroupHistory(uuid.parse(id)) })
+    register(channels.sendChatMessage, (id, raw) => chat.send(uuid.parse(id), chatMessageSchema.parse(raw)))
+    register(channels.stopChatDiscussion, (id, discussionId) => chat.stopDiscussion(uuid.parse(id), uuid.parse(discussionId)))
     register(channels.loadPersonalProfile, () => {
       const saved = store.getSetting(personalProfileSetting)
       return saved ? personalProfileSchema.parse(JSON.parse(saved)) : defaultPersonalProfile
@@ -220,9 +233,10 @@ else {
       if (closing) return
       event.preventDefault()
       closing = true
-      void Promise.resolve(engine.stop()).finally(() => { store.close(); app.quit() })
+      void Promise.all([engine.stop(), chat.stop()]).finally(() => { store.close(); app.quit() })
     })
     engine.start()
+    chat.start()
     app.on('activate', showWindow)
     showWindow()
   }).catch((error: unknown) => {

@@ -21,13 +21,14 @@ export class ClaudeExecutor implements StepExecutor {
     const { signal, workspace, step, onActivity, onSession } = execution
     signal.throwIfAborted()
     const executable = this.executable()
-    const tools = ['Read', 'Glob', 'Grep']
+    const tools = execution.chatPrompt !== undefined ? [] : ['Read', 'Glob', 'Grep']
     const shell = step.access === 'workspace-write' && process.platform !== 'win32'
     if (step.access === 'workspace-write') tools.push('Edit', 'Write')
     if (shell) tools.push('Bash')
     const args = [
       '--print', '--output-format', 'stream-json', '--verbose', '--json-schema', JSON.stringify(agentResultSchema),
-      '--restricted', '--strict-mcp-config', '--tools', tools.join(','), '--allowedTools', tools.filter((tool) => tool !== 'Bash').join(','),
+      '--restricted', '--strict-mcp-config', '--tools', tools.join(','),
+      ...(tools.length ? ['--allowedTools', tools.filter((tool) => tool !== 'Bash').join(',')] : []),
       '--permission-mode', 'dontAsk', '--permission-prompts', 'none',
     ]
     if (shell) args.push('--settings', JSON.stringify({ sandbox: { enabled: true, failIfUnavailable: true, autoAllowBashIfSandboxed: true, allowUnsandboxedCommands: false } }))
