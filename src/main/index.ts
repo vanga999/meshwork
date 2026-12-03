@@ -4,9 +4,10 @@ import { isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, dialog, ipcMain, nativeImage, safeStorage } from 'electron'
 import { z } from 'zod'
+import { avatarSize } from '../shared/avatar.ts'
 import { channels } from '../shared/channels.ts'
 import { chatGroupEditSchema, chatGroupSchema, chatMessageSchema } from '../shared/chat.ts'
-import { avatarSize, defaultPersonalProfile, personalProfileSchema } from '../shared/personal-profile.ts'
+import { defaultPersonalProfile, personalProfileSchema } from '../shared/personal-profile.ts'
 import { agentDriver, agentIdSchema, botSchema, projectSchema, resolveWorkflowSteps, snapshotProject, taskInputSchema, taskMessageLimit, workflowSchema, type Bot, type Project, type Workflow } from '../shared/workflow.ts'
 import { withAgentEndpoint } from '../runtime/agent-endpoint.ts'
 import { AgentSettingsStore } from '../runtime/agent-settings.ts'
@@ -58,6 +59,12 @@ function verifyDirectory(path: string) {
   }
 }
 
+function verifyAvatar(avatar: string | null | undefined, label: string) {
+  if (!avatar) return
+  const { width, height } = nativeImage.createFromDataURL(avatar).getSize()
+  if (width !== avatarSize || height !== avatarSize) throw new Error(`Choose a valid ${label} image.`)
+}
+
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
   app.on('second-instance', () => { if (app.isReady()) showWindow() })
@@ -99,7 +106,11 @@ else {
     register(channels.listChats, () => store.listChats())
     register(channels.loadChat, (id) => chat.load(uuid.parse(id)))
     register(channels.createChatGroup, (raw) => chat.createGroup(chatGroupSchema.parse(raw)))
-    register(channels.updateChatGroup, (id, raw) => chat.updateGroup(uuid.parse(id), chatGroupEditSchema.parse(raw)))
+    register(channels.updateChatGroup, (id, raw) => {
+      const input = chatGroupEditSchema.parse(raw)
+      verifyAvatar(input.avatar, 'group avatar')
+      return chat.updateGroup(uuid.parse(id), input)
+    })
     register(channels.clearChatGroupHistory, (id) => { chat.clearGroupHistory(uuid.parse(id)) })
     register(channels.sendChatMessage, (id, raw) => chat.send(uuid.parse(id), chatMessageSchema.parse(raw)))
     register(channels.stopChatDiscussion, (id, discussionId) => chat.stopDiscussion(uuid.parse(id), uuid.parse(discussionId)))
@@ -111,11 +122,7 @@ else {
       const parsed = personalProfileSchema.safeParse(raw)
       if (!parsed.success) throw new Error(parsed.error.issues[0].message)
       const profile = parsed.data
-      if (profile.avatar) {
-        const image = nativeImage.createFromDataURL(profile.avatar)
-        const { width, height } = image.getSize()
-        if (width !== avatarSize || height !== avatarSize) throw new Error('Choose a valid profile image.')
-      }
+      verifyAvatar(profile.avatar, 'profile')
       store.setSetting(personalProfileSetting, JSON.stringify(profile))
       return profile
     })

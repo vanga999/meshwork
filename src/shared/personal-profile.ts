@@ -1,11 +1,11 @@
 import { z } from 'zod'
+import { avatarSchema } from './avatar.ts'
 
 export const nicknameLimit = 48
-export const avatarSize = 160
 
 export const personalProfileSchema = z.object({
   nickname: z.string().trim().min(1, 'Enter a nickname.').max(nicknameLimit),
-  avatar: z.string().max(150_000).startsWith('data:image/png;base64,').nullable(),
+  avatar: avatarSchema,
 })
 
 export type PersonalProfile = z.infer<typeof personalProfileSchema>
