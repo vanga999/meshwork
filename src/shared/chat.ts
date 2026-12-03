@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { avatarSchema } from './avatar.ts'
 
 export const chatMessageLimit = 12_000
 export const chatMemberLimit = 30
@@ -15,6 +16,7 @@ export const chatGroupEditSchema = z.object({
   name: groupName,
   botIds: groupMembers,
   pinned: z.boolean(),
+  avatar: avatarSchema.optional(),
 }).refine(uniqueMembers, 'Choose each bot once.')
 
 export const chatMessageSchema = z.object({
@@ -30,7 +32,7 @@ export type ChatMessageInput = z.input<typeof chatMessageSchema>
 export type ChatConversation = {
   id: string
   updatedAt: string
-} & ({ kind: 'direct'; botId: string } | { kind: 'group'; name: string; botIds: string[]; pinned?: boolean })
+} & ({ kind: 'direct'; botId: string } | { kind: 'group'; name: string; botIds: string[]; pinned?: boolean; avatar?: ChatGroupEditInput['avatar'] })
 
 export type ChatMessage = {
   id: string

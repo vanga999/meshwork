@@ -21,7 +21,8 @@
 .chat-pin { display: inline-flex; flex: none; color: var(--accent); }
 .chat-conversation-preview, .chat-list-empty { color: var(--muted); font-size: 12px; }
 .chat-list-empty { padding: 4px 16px; }
-.chat-avatar { display: grid; flex: none; place-items: center; width: 39px; height: 39px; border-radius: 11px; background: #30394e; color: #c6d4fb; }
+.chat-avatar { display: grid; flex: none; place-items: center; width: 39px; height: 39px; overflow: hidden; border-radius: 11px; background: #30394e; color: #c6d4fb; }
+.chat-avatar img { width: 100%; height: 100%; object-fit: cover; }
 .chat-avatar[data-color='1'] { background: #3b304d; color: #dfc9f7; }
 .chat-avatar[data-color='2'] { background: #263e3a; color: #a8e0d3; }
 .chat-avatar[data-color='group'] { background: #463328; color: var(--accent); }
@@ -98,3 +99,7 @@ button.chat-quote:hover { background: #16191fcc; color: var(--ink); }
 .chat-group-account > strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .chat-group-account > small { color: var(--muted); }
 .chat-group-history .button { color: var(--danger); }
+.chat-group-avatar-editor { display: grid; gap: 7px; }
+.chat-group-avatar-editor h3 { font-size: 13px; }
+.chat-group-avatar-editor .chat-avatar { width: 56px; height: 56px; }
+.chat-group-avatar-editor .avatar-crop-preview { border-radius: 11px; }

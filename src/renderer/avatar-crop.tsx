@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef } from 'react'
-import { avatarSize } from '../shared/personal-profile.ts'
+import { avatarSize } from '../shared/avatar.ts'
 
 export const avatarFormats = ['image/png', 'image/jpeg', 'image/webp']
 const avatarUploadLimit = 10 * 1024 * 1024

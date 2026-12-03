@@ -226,9 +226,10 @@ textarea { resize: vertical; }
 .input-group { display: flex; gap: 7px; }
 .personal-settings-dialog { width: 420px; }
 .personal-settings-profile { display: grid; gap: 14px; }
-.profile-avatar-picker { display: flex; align-items: center; gap: 12px; }
-.profile-avatar-picker .profile-avatar { width: 56px; height: 56px; }
-.profile-avatar-hint { margin-top: 5px; font-size: 12px; }
+.avatar-editor { display: grid; gap: 10px; }
+.avatar-picker { display: flex; align-items: center; gap: 12px; }
+.avatar-picker > .profile-avatar { width: 56px; height: 56px; }
+.avatar-picker-hint { margin-top: 5px; font-size: 12px; }
 .avatar-crop { display: grid; grid-template-columns: minmax(80px, 142px) minmax(0, 1fr); align-items: center; gap: 16px; padding: 12px; border: 1px solid var(--line); border-radius: 8px; background: #15191e; }
 .avatar-crop-preview { display: block; width: 100%; height: auto; border-radius: 50%; outline: 1px solid var(--line); outline-offset: 3px; background: var(--surface); cursor: grab; touch-action: none; }
 .avatar-crop-preview:active { cursor: grabbing; }

@@ -82,11 +82,11 @@ export class ChatEngine {
     return chat
   }
 
-  updateGroup(id: string, input: ChatGroupEditInput) {
+  updateGroup(id: string, { avatar, ...input }: ChatGroupEditInput) {
     const group = this.group(id)
     for (const botId of input.botIds) this.bot(botId)
     const membersChanged = group.botIds.length !== input.botIds.length || group.botIds.some((botId) => !input.botIds.includes(botId))
-    const updated = { ...group, ...input }
+    const updated = { ...group, ...input, ...(avatar !== undefined && { avatar }) }
     this.store.saveChat(updated)
     if (membersChanged) {
       this.cancelDiscussion(id)

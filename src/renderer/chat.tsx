@@ -3,10 +3,11 @@ import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type Keyb
 import { chatMemberLimit, chatMessageLimit, type ChatGroupEditInput, type ChatListItem, type ChatMessage, type ChatThreadSnapshot } from '../shared/chat.ts'
 import type { PersonalProfile } from '../shared/personal-profile.ts'
 import type { Bot } from '../shared/workflow.ts'
+import { AvatarPicker, useAvatarPicker } from './avatar-picker.tsx'
 import { DialogForm, errorMessage } from './forms.tsx'
 import { ProfileAvatar } from './personal-settings.tsx'
 
-type Conversation = { id: string; name: string; group: boolean; botIds: string[]; updatedAt: string; latest?: ChatMessage; pinned?: boolean }
+type Conversation = { id: string; name: string; group: boolean; botIds: string[]; updatedAt: string; latest?: ChatMessage; pinned?: boolean; avatar?: string | null }
 const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
 const dateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
 const botName = (bots: Map<string, Bot>, id: string) => bots.get(id)?.name ?? 'Unavailable bot'
@@ -16,9 +17,9 @@ function chatTime(value: string) {
   return date.toDateString() === new Date().toDateString() ? timeFormat.format(date) : dateFormat.format(date)
 }
 
-function ChatAvatar({ group = false, id, small = false }: { group?: boolean; id: string; small?: boolean }) {
+function ChatAvatar({ group = false, id, small = false, avatar }: { group?: boolean; id: string; small?: boolean; avatar?: string | null }) {
   return <span className={`chat-avatar${small ? ' chat-avatar-small' : ''}`} data-color={group ? 'group' : parseInt(id[0], 16) % 3} aria-hidden="true">
-    {group ? <Users size={small ? 15 : 19} /> : <BotIcon size={small ? 16 : 20} />}
+    {avatar ? <img src={avatar} alt="" /> : group ? <Users size={small ? 15 : 19} /> : <BotIcon size={small ? 16 : 20} />}
   </span>
 }
 
@@ -30,6 +31,7 @@ export function ChatGroupDialog({ bots, close, save, edit }: {
   const [botIds, setBotIds] = useState(edit?.group.botIds ?? [])
   const [pinned, setPinned] = useState(edit?.group.pinned ?? false)
   const [confirmClear, setConfirmClear] = useState(false)
+  const avatar = useAvatarPicker(edit?.group.avatar ?? null)
 
   if (edit && confirmClear) return <DialogForm key="clear" title="Clear chat history?" action={<><Trash2 size={15} /> Clear history</>}
     close={() => setConfirmClear(false)} submit={async () => { await edit.clearHistory(); close() }} destructive>
@@ -37,8 +39,13 @@ export function ChatGroupDialog({ bots, close, save, edit }: {
   </DialogForm>
 
   return <DialogForm key="settings" title={edit ? 'Group settings' : 'New group chat'} action={edit ? 'Save changes' : 'Create group'}
-    close={close} submitDisabled={!name.trim() || (!edit && botIds.length < 2)} submit={() => save({ name, botIds, pinned })}>
+    close={close} submitDisabled={!name.trim() || (!edit && botIds.length < 2) || avatar.pending}
+    submit={() => save({ name, botIds, pinned, ...(edit && { avatar: avatar.value() }) })}>
     <label>Group name<input value={name} required maxLength={100} autoFocus onChange={(event) => setName(event.target.value)} /></label>
+    {edit && <section className="chat-group-avatar-editor" aria-labelledby="chat-group-avatar-heading">
+      <h3 id="chat-group-avatar-heading">Group avatar</h3>
+      <AvatarPicker picker={avatar} fileLabel="Group avatar image" preview={<ChatAvatar id={edit.group.id} group avatar={avatar.avatar} />} />
+    </section>}
     {edit && <label className="checkbox-label"><input type="checkbox" checked={pinned} onChange={(event) => setPinned(event.target.checked)} /> Pin conversation</label>}
     <fieldset className="chat-group-bots">
       <legend>{edit ? 'Group members' : 'Choose at least two bots'}</legend>
@@ -85,7 +92,8 @@ export function ChatWorkspace({ bots, profile, selected, select, loaded, newBot 
   const directs = new Map(items.flatMap((item) => item.conversation.kind === 'direct' ? [[item.conversation.botId, item] as const] : []))
   const conversations: Conversation[] = [
     ...items.flatMap(({ conversation, latest }) => conversation.kind === 'group' ? [{
-      id: conversation.id, name: conversation.name, group: true, botIds: conversation.botIds, updatedAt: conversation.updatedAt, latest, pinned: conversation.pinned,
+      id: conversation.id, name: conversation.name, group: true, botIds: conversation.botIds,
+      updatedAt: conversation.updatedAt, latest, pinned: conversation.pinned, avatar: conversation.avatar,
     }] : []),
     ...bots.map((bot) => ({
       id: bot.id, name: bot.name, group: false, botIds: [bot.id],
@@ -105,9 +113,9 @@ export function ChatWorkspace({ bots, profile, selected, select, loaded, newBot 
         <label className="chat-search"><Search size={15} aria-hidden="true" /><input type="search" aria-label="Search conversations" placeholder="Search conversations" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
       </div>
       {error && <p className="chat-list-empty form-error" role="alert">{error}</p>}
-      <ul className="chat-conversations">{visible.map(({ id, name, group, botIds, latest, pinned }) => <li key={id}>
+      <ul className="chat-conversations">{visible.map(({ id, name, group, botIds, latest, pinned, avatar }) => <li key={id}>
         <button type="button" className="chat-conversation" aria-current={current?.id === id || undefined} onClick={() => select(id)}>
-          <ChatAvatar group={group} id={id} />
+          <ChatAvatar group={group} id={id} avatar={avatar} />
           <span className="chat-conversation-info">
             <span className="chat-conversation-title"><strong>{name}</strong>{pinned && <span className="chat-pin" title="Pinned" aria-label="Pinned"><Pin size={12} aria-hidden="true" /></span>}{latest && <time dateTime={latest.createdAt}>{chatTime(latest.createdAt)}</time>}</span>
             <span className="chat-conversation-preview">{latest ? <>{latest.sender === 'user' ? 'You: ' : group ? `${botName(botsById, latest.botId)}: ` : ''}{latest.text}</> : group ? `You and ${botIds.length} bots` : 'Direct message'}</span>
@@ -136,7 +144,7 @@ function ChatThread({ conversation, bots, profile }: { conversation: Conversatio
   const history = useRef<HTMLDivElement>(null)
   const input = useRef<HTMLTextAreaElement>(null)
   const follow = useRef(true)
-  const { id, name, group, botIds } = conversation
+  const { id, name, group, botIds, avatar } = conversation
   const messagesById = new Map(messages.map((message) => [message.id, message]))
   const quote = quoteId ? messagesById.get(quoteId) : undefined
   const members = botIds.flatMap((id) => { const bot = bots.get(id); return bot ? [bot] : [] })
@@ -183,7 +191,7 @@ function ChatThread({ conversation, bots, profile }: { conversation: Conversatio
     : stopped && stopped === latestUserId ? 'Discussion stopped' : ''
   return <section className="chat-thread" aria-label={name}>
     <header className="chat-thread-heading">
-      <ChatAvatar group={group} id={id} />
+      <ChatAvatar group={group} id={id} avatar={avatar} />
       <div className="chat-thread-name"><h1>{name}</h1><p title={memberNames}>{memberNames}</p></div>
       {group && <div className="chat-discussion-controls">
         <span role="status" title={discussionStatus}>{discussionStatus}</span>
@@ -198,7 +206,7 @@ function ChatThread({ conversation, bots, profile }: { conversation: Conversatio
       {error && <p className="form-error" role="alert">{error}</p>}
       {stopError && <p className="form-error" role="alert">{stopError}</p>}
       {!messages.length && !error && <div className="chat-start">
-        <ChatAvatar group={group} id={id} />
+        <ChatAvatar group={group} id={id} avatar={avatar} />
         <h2>{loaded ? name : 'Loading messages…'}</h2>
         {loaded && <p>{!group ? `Send a message to ${name}.` : members.length ? 'Send a message to start a discussion. Use @ to invite a bot to speak first.' : 'Add bots in group settings to start a discussion.'}</p>}
       </div>}
