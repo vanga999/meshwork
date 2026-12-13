@@ -1,3 +1,5 @@
+import { boardPreview, loadBoard, saveBoard } from '../src/runtime/library.ts'
+import { boardLink, emptyBoard, linkedBoard } from '../src/shared/boards.ts'
 import assert from 'node:assert/strict'
 import { mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -91,4 +93,57 @@ test('trash rejects stale roots, traversal, links and missing revisions; failed 
   assert.equal(prompts,0)
   await assert.rejects(trashNote(root,input,async () => true,async () => { throw Error('Trash unavailable') }),/Trash unavailable/)
   assert.equal(await readFile(join(root,note.path),'utf8'),'data')
+})
+
+test('drawing scenes stay outside the Markdown index and detect competing edits', async t => {
+  const root = await library(t)
+  const path = '生产线/流程 (A).excalidraw'
+  const draft = {root,path,body:emptyBoard,revision:null}
+  const board = await saveBoard(root,draft)
+  await assert.rejects(saveBoard(root,draft),/already exists/)
+  const {boards,notes} = await scanLibrary(root)
+  assert.deepEqual(notes,[])
+  assert.deepEqual(boards.map(b => b.path),[path])
+  assert.ok(!('body' in boards[0]))
+  const href = boardLink('流程 (A).excalidraw').split('](').at(-1)!.trim().slice(0,-1)
+  assert.equal(linkedBoard('生产线/方案.md',href,boards)?.path,path)
+  assert.equal(linkedBoard('方案.md','../'+path,boards),undefined)
+  const body = JSON.stringify({...JSON.parse(emptyBoard),files:{image:'x'.repeat(maxNoteBytes)}})
+  const saved = await saveBoard(root,{root,...board,body})
+  assert.deepEqual(await loadBoard(root,{root,path}).then(b=>b.body),body)
+  await assert.rejects(saveBoard(root,{root,...board}),/changed outside/)
+  assert.equal((await loadBoard(root,{root,path})).revision,saved.revision)
+})
+
+test('drawing attachment previews track revisions and preserve unrelated PNGs', async t => {
+  const root = await library(t)
+  const path = '附件/assets/'+crypto.randomUUID()+'.excalidraw'
+  const target = {root,path}
+  const preview = 'iVBORw0KGgo='
+  const board = await saveBoard(root,{...target,revision:null,body:emptyBoard,preview})
+  assert.equal(await boardPreview(root,target),preview)
+  const body = JSON.stringify({...JSON.parse(emptyBoard),elements:[{type:'rectangle',id:'r'}]})
+  const next = await saveBoard(root,{root,...board,body,preview})
+  await assert.rejects(saveBoard(root,{root,...board,preview}),/changed outside/)
+  await writeFile(join(root,path+'.png'),'personal')
+  const result = await saveBoard(root,{root,...next,body:emptyBoard,preview})
+  assert.ok(result.previewError)
+  assert.equal((await loadBoard(root,target)).body,emptyBoard)
+  assert.equal(await readFile(join(root,path+'.png'),'utf8'),'personal')
+  await assert.rejects(boardPreview(root,target))
+})
+
+test('drawing APIs reject stale roots, traversal, symlinks and malformed scenes', async t => {
+  const root = await library(t)
+  const other = await library(t)
+  await symlink(other,join(root,'linked'))
+  const input = {root,path:'a.excalidraw',body:emptyBoard,revision:null}
+  for (const bad of [{root:other},{path:'../a.excalidraw'},{path:'linked/a.excalidraw'},{path:'a.md'},{path:'.private/a.excalidraw'}]) {
+    await assert.rejects(saveBoard(root,{...input,...bad}))
+    await assert.rejects(loadBoard(root,{...input,...bad}))
+  }
+  for (const body of ['null','{}','invalid',emptyBoard.replace('[]','[null]')]) {
+    await assert.rejects(saveBoard(root,{...input,body}))
+  }
+  await assert.rejects(writeNote(root,input))
 })

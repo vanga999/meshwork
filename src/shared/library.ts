@@ -1,3 +1,4 @@
+import type { Board, BoardInfo, BoardTarget, BoardWrite } from './boards.ts'
 import { parseItem, type Action } from './planner.ts'
 import { z } from 'zod'
 
@@ -13,8 +14,11 @@ export const noteWrite = noteTarget.extend({
 })
 export type NoteWrite = z.infer<typeof noteWrite>
 export type Note = { path: string; revision: string; body: string; modified: number }
-export type Library = { root: string; notes: Note[]; skipped: string[] }
+export type Library = { root: string; notes: Note[]; boards: BoardInfo[]; skipped: string[] }
 export interface LibraryApi {
+  loadBoard(input: BoardTarget): Promise<Board>
+  saveBoard(input: BoardWrite): Promise<Board>
+  boardPreview(input: BoardTarget): Promise<string>
   loadLibrary(): Promise<Library>
   chooseLibrary(): Promise<Library | null>
   trashNote(input: z.infer<typeof noteTarget>): Promise<boolean>

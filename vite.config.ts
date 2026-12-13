@@ -1,8 +1,17 @@
+import { cpSync } from 'node:fs'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vite'
 
 export default defineConfig({
   base: './',
-  plugins: [react()],
-  build: { outDir: 'dist/renderer' },
+  plugins: [react(), {
+    name: 'offline-drawing-fonts',
+    writeBundle() {
+      cpSync('node_modules/@excalidraw/excalidraw/dist/prod/fonts', 'dist/renderer/fonts', { recursive:true })
+    },
+  }],
+  build: {
+    outDir: 'dist/renderer',
+    rollupOptions: { input: { index:'index.html', board:'board.html' } },
+  },
 })

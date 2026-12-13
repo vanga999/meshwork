@@ -1,5 +1,8 @@
 export const channels = {
   apple: 'meshwork:apple',
+  loadBoard: 'meshwork:load-board',
+  saveBoard: 'meshwork:save-board',
+  boardPreview: 'meshwork:board-preview',
   loadLibrary: 'meshwork:load-library',
   chooseLibrary: 'meshwork:choose-library',
   trashNote: 'meshwork:trash-note',

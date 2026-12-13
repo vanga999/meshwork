@@ -53,7 +53,9 @@ The initial release focuses on local personal workflows. Team collaboration, ext
 
 ## Documents
 
-Open **Documents → Choose library** to select a dedicated local or iCloud Drive folder. The default is Documents inside the app data directory. Switching libraries does not move files. Use **New note** with a name like `Meetings/Review`, or open today's daily note with the calendar icon. Search titles and text, filter by folder or `#tag`, and use **Open items** to find notes with unfinished Markdown checkboxes. **New task** copies just that item's text into the task form for review. Completion remains manual.
+Open **Documents → Choose library** to select a dedicated local or iCloud Drive folder. The default is Documents inside the app data directory. Switching libraries does not move files. Use **New note** with a name like `Meetings/Review`, or open today's note with **… → Daily note**. Search titles and text, filter by folder or `#tag`, and use **Open items** to find notes with unfinished Markdown checkboxes. **New task** copies just that item's text into the task form for review. Completion remains manual.
+
+Use **Drawing** for a standalone board or **Insert drawing** inside a note. Click the preview to edit again. Keep the adjacent assets folder with your note when moving it. Removing the note leaves its drawing files intact. **… → Import drawing** imports a copy of an Excalidraw v2 file. Drawings autosave and export to PNG, SVG or .excalidraw. Export the editable file before discarding conflicted edits. The library indexes up to 2,000 drawings of up to 32 MiB each and loads scenes on demand.
 
 Notes autosave locally. Refresh to read external changes. Save a copy if a revision conflict is detected. Check Finder for download and sync status and avoid editing the same note simultaneously on multiple devices. Libraries load up to 2,000 UTF-8 Markdown files of at most 1 MiB each (about 32 MiB total). The app database stays local.
 
