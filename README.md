@@ -61,7 +61,7 @@ Notes autosave locally. Refresh to read external changes. Save a copy if a revis
 
 ## Personal planner
 
-**Today** opens by default with today's plans, due and outstanding items, active runs and tasks requiring attention. **Inbox** collects unscheduled Markdown actions. Quick capture creates one file per item under Inbox in the current library. Use the clock to set a planned day, local start time and separate deadline. **Calendar** displays these dates by month and day, without accessing Apple Calendar or automatically running tasks.
+**Today** opens by default with today's plans, due and outstanding items, active runs and tasks requiring attention. **Inbox** collects unscheduled Markdown actions. Quick capture creates one file per item under Inbox in the current library. Use the clock to set a planned day, local start time and separate deadline. **Calendar** displays these dates by month and day, without automatically running tasks.
 
 Scheduling or delegating adds a Markdown comment with the item ID and dates. Remove this comment when duplicating an item. After **Mark complete**, choose **Source item → Add reviewed summary** to preview the latest successful summary. **Append and complete** writes it into the original note and checks the item. This content syncs with the library. Execution history remains local. Moving or changing the source or duplicating its ID can prevent writeback.
 
@@ -71,6 +71,6 @@ Choose Calendar → Week. Drag an open local plan to an hourly slot or the Any r
 
 On macOS 14+ with Xcode Command Line Tools and Node-API headers, quit other Meshwork instances and run `pnpm dev:apple`. This builds the EventKit module and an ad hoc signed development copy of Electron under dist/native. Standard development mode supports local planning without Apple services.
 
-On Today or Calendar, connect Calendar and Reminders separately. macOS requests full access. Meshwork reads only the selected day's events and incomplete reminders due that day from the chosen sources. Check one or more calendars or lists and click Apply. Entries are sorted together by time and cannot be dragged or edited. Refresh to reload. Disconnect clears a local selection. Revoke OS access in Privacy & Security.
+Click your profile at the bottom of the sidebar and open Calendar & Reminders in Settings to manage each connection. macOS requests full access. Meshwork reads only the selected day's events and incomplete reminders due that day from the chosen sources. Check one or more calendars or lists and click Save changes to display them in Today and Calendar. Entries are sorted together by time and cannot be dragged or edited. Refresh to reload. Disconnect clears a local selection. Revoke OS access in Privacy & Security.
 
 Meeting note asks before writing the event title and time to your library, which may sync via iCloud Drive. The same calendar and occurrence identifiers reopen the note. Account or identifier changes can break the association. Calendar changes do not modify existing notes.

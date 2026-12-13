@@ -270,8 +270,29 @@ input, select, textarea { width: 100%; min-width: 0; border: 1px solid light-dar
 input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 textarea { resize: vertical; }
 .input-group { display: flex; gap: 7px; }
-.personal-settings-dialog { width: 420px; }
-.appearance-options.segment { margin:10px 0 3px }
+.sidebar .sidebar-profile[aria-current] { background:#252527; color:white }
+.sidebar .sidebar-profile[aria-current] > svg { color:#fa7057 }
+.content-page.personal-settings { container-type:inline-size; padding-block:0 }
+.form.preferences { max-width:740px; margin:auto; padding:36px 0 0; gap:0; grid-template-columns:minmax(0,1fr) }
+.preferences section { padding:24px 0; border-bottom:1px solid var(--line) }
+.preferences h1 { font-size:26px; margin-bottom:4px }
+.preferences h3 { font-size:16px }
+.preferences .button { font-size:13px; min-height:32px }
+.profile-fields { display:grid; grid-template-columns:1fr minmax(180px,40%); align-items:center; gap:24px }
+.profile-fields:has(.avatar-crop) { grid-template-columns:1fr }
+.profile-fields .profile-avatar { width:64px; height:64px }
+.profile-fields input { border-color:var(--line); border-radius:10px; background:var(--canvas); padding:9px 12px; font-weight:400 }
+.theme-row { display:flex; align-items:center; justify-content:space-between; gap:14px }
+.preferences .appearance-options { width:min(100%,336px); margin:0 }
+.preferences .form-footer { position:sticky; bottom:0; background:var(--surface); padding:18px 0; align-items:center; flex-wrap:wrap; box-shadow:0 -1px var(--line) }
+.preferences .form-error { margin-right:auto; overflow-wrap:anywhere }
+.preferences .form-footer .button { padding:8px 17px }
+@container (max-width:560px) {
+  .profile-fields { grid-template-columns:1fr; gap:14px }
+  .theme-row { flex-direction:column; align-items:stretch }
+  .preferences .appearance-options { width:100% }
+}
+
 .appearance-options button { display:flex; align-items:center; justify-content:center; gap:6px; min-height:34px; font-weight:600 }
 .appearance-options button.selected { color:var(--accent); box-shadow:0 1px 3px light-dark(#26324819,#0003) }
 .personal-settings-profile { display: grid; gap: 14px; }
