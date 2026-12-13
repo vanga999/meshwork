@@ -7,7 +7,7 @@ export const appleQuery = z.discriminatedUnion('connect',[
   z.object({kind,connect:z.literal(false),calendar:identifier,day:z.iso.date()}),
 ])
 export const appleSources = z.array(z.object({id:identifier,title:z.string(),account:z.string()}))
-export const appleEntries = z.array(z.object({id:z.string().min(1),title:z.string(),time:z.string()}))
+export const appleEntries = z.array(z.object({id:z.string().min(1),title:z.string(),time:z.string(),source:z.string().optional()}))
 
 export type AppleKind = z.infer<typeof kind>
 export type AppleEntry = z.infer<typeof appleEntries>[number]
@@ -26,4 +26,25 @@ export async function meetingPath(calendar:string, entry:AppleEntry) {
 
 export function meetingBody(entry:AppleEntry, day:string) {
   return '# '+entry.title.replace(/[\r\n]+/g,' ')+'\n\n'+day+' · '+entry.time+'\n\n## Notes\n\n## Action items\n\n- [ ] \n'
+}
+
+// Legacy versions stored one unquoted identifier under the same preference key.
+export function selectedSources(raw:string | null):string[] {
+  if (!raw) return []
+  if (!raw.startsWith('[')) return [raw]
+  try {
+    return [...new Set(z.array(identifier).parse(JSON.parse(raw)))]
+  } catch { return [] }
+}
+
+export type AgendaEntry = AppleEntry & { calendar:string }
+
+export async function readAgenda(ids:string[], read:(id:string) => Promise<AppleEntry[]>) {
+  const results = await Promise.allSettled(ids.map(async calendar =>
+    (await read(calendar)).map(entry => ({...entry,calendar}))))
+  const entries = results.flatMap(result => result.status === 'fulfilled' ? result.value : [])
+  const failures = results.flatMap(result => result.status === 'rejected' ? [result.reason] : [])
+  const time = (entry:AppleEntry) => entry.time === 'All day' ? '' : entry.time
+  entries.sort((a,b) => time(a).localeCompare(time(b)))
+  return {entries, failures}
 }

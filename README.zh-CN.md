@@ -76,7 +76,7 @@ SQLite 数据库保存在 Electron 用户数据目录。步骤中断后可从任
 
 macOS 14 及以上可安装 Xcode Command Line Tools 并使用带 Node-API 头文件的 Node.js。退出其他 Meshwork 实例后，在仓库执行 `pnpm dev:apple`。脚本编译 EventKit 模块，在 dist/native 生成独立的本机临时签名开发包，不修改安装的 Electron。普通 `pnpm dev` 仍可使用本地计划与周视图。
 
-- 在 Today 或 Calendar 中分别选择 Apple Calendar 和 Apple Reminders 的 Connect。系统会请求完整访问，应用只读取数据。授权后选择一个日历或提醒列表，侧栏显示选定日期的事件和当天到期的未完成提醒。点击刷新可重新读取。
+- 在 Today 或 Calendar 中分别选择 Apple Calendar 和 Apple Reminders 的 Connect。系统会请求完整访问，应用只读取数据。授权后可分别勾选多个日历和提醒列表，点击 Apply 后按时间合并显示。Change sources 可调整已选来源，Disconnect 可全部断开。点击刷新可重新读取。
 - 只有来源标识保存在本机。Disconnect 停止该来源的读取。需要撤销系统权限时，在 macOS 的「隐私与安全性」中操作。拒绝访问不影响本地计划。
 - 点击 Meeting note 并确认后，会议标题和时间将写到当前文档库的 Meetings 目录，可能经 iCloud 同步。同一来源和事件实例复用同一文件。换设备、重建账户或来源标识变化可能导致无法自动匹配。已生成的纪要不随日程更新或断开而修改。
 - 系统事项只显示在当天侧栏，不进入本地计划计数或拖拽范围。集成尚不支持向 Apple 写入事件、勾选提醒或双向同步。

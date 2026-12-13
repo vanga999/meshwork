@@ -4,7 +4,7 @@
 .docs-results { flex:1; overflow:auto; min-height:80px }
 .docs-results button { display:grid; gap:4px; padding:12px; width:100%; text-align:left; background:none; border:1px solid transparent; border-radius:8px; color:var(--ink) }
 .docs-results button:hover, .docs-results .current { background:var(--raised) }
-.docs-results .current { border-color:light-dark(#b75c1c91, #ffc38965) }
+.docs-results .current { background:light-dark(#fff0eb,#3b2926) }
 .docs-results .current b { color:var(--accent) }
 .docs-results button > *,.docs-location small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; direction:ltr }
 .docs span:not(.empty-icon), .docs small, .docs-location { color:var(--muted); font-size:12px }
@@ -12,9 +12,9 @@
 .docs-location small { direction:rtl; text-align:left }
 .docs-pane { padding:24px clamp(16px,3vw,44px) }
 .docs-head, .docs-items > div { display:flex; justify-content:space-between; align-items:center; gap:12px; overflow-wrap:anywhere }
-.docs-head h2 { font-size:23px }
+.docs-head h2 { font-size:29px; letter-spacing:-.03em }
 .docs-head .segment { width:136px; margin:0; flex-shrink:0 }
-.docs-pane textarea, .docs-preview { flex:1; min-height:140px; resize:none; line-height:1.8; overflow:auto; padding:18px; background:var(--surface); border-radius:8px; overflow-wrap:anywhere }
+.docs-pane textarea, .docs-preview { flex:1; min-height:140px; resize:none; line-height:1.8; overflow:auto; padding:18px 2px; background:var(--surface); border:0; border-top:1px solid var(--line); border-radius:0; font-size:15px; overflow-wrap:anywhere }
 .docs-preview > * { margin:0 0 14px }
 .docs-preview pre { overflow:auto; padding:12px; background:var(--sidebar) }
 .docs-preview table { border-collapse:collapse }
@@ -27,4 +27,13 @@
 .docs-items .button { font-size:12px; min-height:28px; padding:4px 9px }
 .docs-warning { color:var(--danger); overflow-wrap:anywhere }
 .docs-filter.segment { margin:0 }
-.docs-delete { margin-left:auto; color:var(--danger) }
+.docs-pane textarea:focus { border-color:var(--accent) }
+.docs .button { border-radius:20px; font-size:12px; font-weight:540; min-height:30px }
+.docs .secondary { border-color:transparent; background:var(--raised) }
+.docs .docs-delete { margin-left:auto; color:var(--danger); background:transparent }
+.docs .docs-delete:hover:enabled { background:light-dark(#ffebe7,#422727) }
+.docs-index input,.docs-index select { border-color:transparent; border-radius:18px; background:var(--raised); padding-inline:12px }
+.docs-index :is(input,select):focus { border-color:var(--accent) }
+.docs-head .segment,.docs-filter.segment { background:var(--raised); border-color:transparent }
+.docs-items input { width:17px; height:17px }
+.docs-results .current b { font-weight:600 }

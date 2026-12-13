@@ -61,6 +61,7 @@ static NSArray *readItems(NSDictionary *args, NSString **failure) {
   date.dateFormat = @"yyyy-MM-dd";
   NSDate *start = [date dateFromString:args[@"day"]];
   if (!start) { *failure = @"Invalid date."; return nil; }
+  NSString *source = [NSString stringWithFormat:@"%@ · %@",cal.source.title ?: @"Apple",cal.title ?: @"Untitled"];
   NSDate *end = [local dateByAddingUnit:NSCalendarUnitDay value:1 toDate:start options:0];
   date.dateFormat = @"HH:mm";
   if (events) {
@@ -74,7 +75,7 @@ static NSArray *readItems(NSDictionary *args, NSString **failure) {
       NSString *from = [event.startDate compare:start] == NSOrderedAscending ? @"00:00" : [date stringFromDate:event.startDate];
       NSString *to = [event.endDate compare:end] == NSOrderedAscending ? [date stringFromDate:event.endDate] : @"24:00";
       [result addObject:@{@"id":key,@"title":event.title ?: @"Untitled",
-                          @"time":event.allDay ? @"All day" : [NSString stringWithFormat:@"%@ – %@",from,to]}];
+                          @"source":source,@"time":event.allDay ? @"All day" : [NSString stringWithFormat:@"%@ – %@",from,to]}];
     }
   } else {
     NSPredicate *predicate = [store predicateForIncompleteRemindersWithDueDateStarting:start ending:end calendars:@[cal]];
@@ -94,7 +95,7 @@ static NSArray *readItems(NSDictionary *args, NSString **failure) {
       NSDate *due = [local dateFromComponents:parts];
       if (!due || [due compare:start] == NSOrderedAscending || [due compare:end] != NSOrderedAscending) continue;
       [result addObject:@{@"id":item.calendarItemIdentifier,@"title":item.title ?: @"Untitled",
-                          @"time":parts.hour == NSDateComponentUndefined ? @"All day" : [date stringFromDate:due]}];
+                          @"source":source,@"time":parts.hour == NSDateComponentUndefined ? @"All day" : [date stringFromDate:due]}];
     }
   }
   return result;

@@ -3,6 +3,7 @@ import { BookOpen, CalendarDays, FolderOpen, ListChecks, Plus, RefreshCw, Play, 
 import { actions, toggleAction, type Library, type Note } from '../shared/library.ts'
 import { dayKey, reschedule, type Action, type ItemSource, type PlannerPage } from '../shared/planner.ts'
 import type { Task } from '../shared/workflow.ts'
+import { LibraryTools, type ToolSlots } from './library-tools.tsx'
 import { Planner } from './planner.tsx'
 import { DialogForm, errorMessage } from './forms.tsx'
 import './documents.css'
@@ -12,11 +13,13 @@ const folder = (path: string) => path.slice(0, path.lastIndexOf('/') + 1)
 const title = (path: string) => path.slice(folder(path).length, -3)
 const tags = (body: string) => Array.from(body.matchAll(/(?:^|\s)(#[\p{L}\p{N}_-]+)/gu), m => m[1])
 
-export function Documents({ visible, hasProjects, delegate, planner, tasks, openTask, showDocuments, source, clearSource }: {
+export function Documents({ slots, openInbox, visible, hasProjects, delegate, planner, tasks, openTask, showDocuments, source, clearSource }: {
+  slots: ToolSlots; openInbox(): void
   visible: boolean; hasProjects: boolean; delegate(objective: string, item: ItemSource): void
   source?: ItemSource; clearSource(): void
   planner?: PlannerPage; tasks: Task[]; openTask(task: Task): void; showDocuments(): void
 }) {
+  const [quick,setQuick] = useState('')
   const [draft,setDraft] = useState('')
   const [library, setLibrary] = useState<Library>()
   const [note, setNote] = useState<Note>()
@@ -53,14 +56,14 @@ export function Documents({ visible, hasProjects, delegate, planner, tasks, open
       const next = await (choose ? window.meshwork.chooseLibrary() : window.meshwork.loadLibrary())
       if (!next) return
       setLibrary(next)
-      if (choose) { setDraft(''); setSearch(''); setScope(''); setOpenOnly(false) }
+      if (choose) { setQuick(''); setDraft(''); setSearch(''); setScope(''); setOpenOnly(false) }
       select(next.notes.find(n => !choose && n.path === note?.path) ?? next.notes[0])
     } catch (e) { setError(errorMessage(e)) }
     finally { setBusy(false) }
   }
 
   useEffect(() => {
-    if ((visible || planner) && !locked) void refresh()
+    if ((visible || planner) && !locked && !creating) void refresh()
   }, [visible, !!planner])
 
   useEffect(() => {
@@ -169,14 +172,17 @@ export function Documents({ visible, hasProjects, delegate, planner, tasks, open
     delegate(item.text, { id, text: item.text, root: library.root, path: source.path })
   }
 
-  if (planner) return <Planner page={planner} source={source} clearSource={clearSource} draft={draft} setDraft={setDraft} library={library} locked={locked} error={error}
+  function openNote(target?: Note, scope = '') {
+    if (target && !locked) { setOpenOnly(false); setScope(scope); setSearch(''); select(target) }
+    showDocuments()
+  }
+
+  return <>
+    <LibraryTools slots={slots} entries={index} tasks={tasks} locked={locked || !library} open={openNote} openTask={openTask}
+      create={() => { showDocuments(); setName(''); setCreating('new') }}/>
+    {planner ? <Planner quick={quick} setQuick={setQuick} openInbox={openInbox} page={planner} source={source} clearSource={clearSource} draft={draft} setDraft={setDraft} library={library} locked={locked} error={error}
     refresh={() => void refresh()} write={write} tasks={tasks} openTask={openTask}
-    delegate={hasProjects ? send : undefined} openNote={source => {
-      if (source && !locked) { setOpenOnly(false); setScope(''); setSearch(''); select(source) }
-      showDocuments()
-    }}/>
-  if (!visible) return null
-  return <div className="task-layout docs">
+    delegate={hasProjects ? send : undefined} openNote={openNote}/> : visible && <div className="task-layout docs">
     <section className="docs-index">
       <div className="actions">
         <button className="button primary" disabled={!library || locked} onClick={() => {
@@ -188,7 +194,7 @@ export function Documents({ visible, hasProjects, delegate, planner, tasks, open
       <input type="search" placeholder="Search titles and text" aria-label="Search documents" value={search} onChange={e => setSearch(e.target.value)}/>
       <select value={scope} aria-label="Folder or tag" onChange={e => setScope(e.target.value)}>
         <option value="">All notes ({index.length})</option>
-        <optgroup label="Folders">{[...new Set(index.map(n => folder(n.note.path)).filter(Boolean))].sort().map(f => <option key={f}>{f}</option>)}</optgroup>
+        <optgroup label="Folders">{[...new Set(index.map(n => folder(n.note.path)).flatMap(path => path ? [path,path.split('/')[0]+'/'] : []))].sort().map(f => <option key={f}>{f}</option>)}</optgroup>
         <optgroup label="Tags">{[...new Set(index.flatMap(n => n.tags))].sort().map(t => <option key={t}>{t}</option>)}</optgroup>
       </select>
       <div className="segment docs-filter">
@@ -198,7 +204,7 @@ export function Documents({ visible, hasProjects, delegate, planner, tasks, open
       <div className="docs-results">
         {results.map(({note:n, pending}) => <button disabled={locked} className={n.path === note?.path ? 'current' : ''} key={n.path} onClick={() => select(n)}>
           <b>{title(n.path)}</b><span>{folder(n.path)} {new Date(n.modified).toLocaleDateString()}</span>
-          <span>{openOnly ? pending.map(i => i.text).join(" · ") : n.body.replace(/^# .*\n/, '').trim().slice(0,100)}</span>
+          <span>{openOnly ? pending.map(i => i.text).join(" · ") : n.body.replace(/^# .*\n/, '').replace(/ <!--mw:.*?-->/g,'').trim().slice(0,100)}</span>
         </button>)}
         {!busy && !results.length && <p className="muted">{index.length ? 'No matching notes.' : 'No notes yet.'}</p>}
       </div>
@@ -252,5 +258,6 @@ export function Documents({ visible, hasProjects, delegate, planner, tasks, open
       <label>Note name or folder/name<input autoFocus required value={name} onChange={e => setName(e.target.value)} placeholder="Meetings/Weekly review"/></label>
       <small>Folders are created automatically. Files use the .md extension.</small>
     </DialogForm>}
-  </div>
+  </div>}
+  </>
 }
