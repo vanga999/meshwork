@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { CalendarClock, ChevronLeft, ChevronRight, FileText, Play, Plus, RefreshCw } from 'lucide-react'
 import { actions, toggleAction, type Library, type Note } from '../shared/library.ts'
-import { capture, dayKey, inboxPath, type ItemSource, monthGrid, onDate, outstanding, reschedule, reviewedBody, type Action, type PlannerPage } from '../shared/planner.ts'
+import { AppleAgenda } from './apple-agenda.tsx'
+import { movePlan, shiftDay, weekGrid, capture, dayKey, inboxPath, type ItemSource, monthGrid, onDate, outstanding, reschedule, reviewedBody, type Action, type PlannerPage } from '../shared/planner.ts'
 import { canReviewTask, type Task } from '../shared/workflow.ts'
 import { DialogForm, errorMessage } from './forms.tsx'
 import './planner.css'
@@ -47,6 +48,51 @@ function Month({ day, today, rows, select }: { day: string; today: string; rows:
   </section>
 }
 
+function Week({day,rows,select,move,locked}: {
+  day:string; rows:Row[]; select(day:string):void; move(row:Row,day:string,time:string):void; locked:boolean
+}) {
+  const days = weekGrid(day)
+  const [drag,setDrag] = useState<Row>()
+  const slots = new Map<string,Row[]>()
+  for (const row of rows) {
+    const plan = row.item.schedule?.plan
+    if (!plan || !days.includes(plan) || row.item.done) continue
+    const key = plan+'-'+(row.item.schedule?.time?.slice(0,2) ?? 'any')
+    const list = slots.get(key) ?? []
+    list.push(row)
+    slots.set(key,list)
+  }
+  return <section className="plan-month">
+    <div className="actions"><h2>{days[0]} – {days[6]}</h2>
+      <button className="icon-button" aria-label="Previous week" onClick={() => select(shiftDay(day,-7))}><ChevronLeft size={17}/></button>
+      <button className="button secondary" onClick={() => select(dayKey())}>Today</button>
+      <button className="icon-button" aria-label="Next week" onClick={() => select(shiftDay(day,7))}><ChevronRight size={17}/></button>
+    </div>
+    <p className="muted">Drag a plan to an hour or use Schedule in the agenda. Deadlines stay fixed.</p>
+    <div className="plan-week">
+      <div className="week-line"><span/>{days.map(d => <button key={d} aria-pressed={day === d} onClick={() => select(d)}>
+        {new Date(d+'T12:00:00').toLocaleDateString(undefined,{weekday:'short',day:'numeric'})}</button>)}</div>
+      {['any',...Array.from({length:24},(_,i) => String(i).padStart(2,'0'))].map(hour =>
+        <div className="week-line" key={hour}>
+          <small>{hour === 'any' ? 'Any' : hour+':00'}</small>
+          {days.map(d => <div key={d} className="week-cell" onDragOver={e => {
+            if (drag && !locked) e.preventDefault()
+          }} onDrop={e => {
+            e.preventDefault()
+            if (!drag || locked) return
+            move(drag,d,hour === 'any' ? '' : hour+':00')
+            setDrag(undefined)
+          }}>
+            {slots.get(d+'-'+hour)?.map(row => <button key={row.note.path+':'+row.item.index} draggable={!locked}
+              title={row.item.text} onClick={() => select(d)}
+              onDragStart={e => { e.dataTransfer.setData('application/x-meshwork-plan','move'); setDrag(row) }}
+              onDragEnd={() => setDrag(undefined)}>{row.item.schedule?.time} {row.item.text}</button>)}
+          </div>)}
+        </div>)}
+    </div>
+  </section>
+}
+
 function ScheduleDialog({ row: {note,item}, day, close, write }: { row: Row; day: string; close(): void; write: Props['write'] }) {
   const [plan, setPlan] = useState(item.schedule?.plan ?? (item.schedule?.due ? '' : day))
   const [due, setDue] = useState(item.schedule?.due ?? '')
@@ -66,6 +112,8 @@ function ScheduleDialog({ row: {note,item}, day, close, write }: { row: Row; day
 
 export function Planner({ page, source, clearSource, draft, setDraft, library, tasks, openTask, openNote, delegate, write, error, refresh, locked }: Props) {
   const [today,setToday] = useState(() => dayKey())
+  const [week,setWeek] = useState(false)
+  const [refreshKey,setRefreshKey] = useState(0)
   const [selected,setSelected] = useState(today)
   const [failure,setFailure] = useState('')
   const [editing,setEditing] = useState<Row>()
@@ -143,13 +191,20 @@ export function Planner({ page, source, clearSource, draft, setDraft, library, t
     <div className="plan-heading">
       <div><small>{inbox ? 'Personal actions' : day.slice(0,4)}</small><h1>{inbox ? 'Inbox' : dateLabel(day)}</h1></div>
       <div className="actions">
-        <button className="icon-button" disabled={locked} title="Refresh" aria-label="Refresh" onClick={() => {setFailure('');refresh()}}><RefreshCw size={16}/></button>
+        <button className="icon-button" disabled={locked} title="Refresh" aria-label="Refresh" onClick={() => {setFailure('');setRefreshKey(value=>value+1);refresh()}}><RefreshCw size={16}/></button>
         <button className="button secondary" onClick={() => openNote()}><FileText size={15}/>Documents</button>
       </div>
     </div>
     {(failure || error) && <p role="alert" className="docs-warning">{failure || error}</p>}
     {!!library?.skipped.length && <p className="muted">{library.skipped.length} files skipped. See Documents for details.</p>}
-    {page === 'calendar' && <Month day={day} today={today} rows={rows} select={setSelected}/>}
+    {page === 'calendar' && <>
+      <div className="segment plan-mode"><button className={!week ? 'selected' : ''} onClick={() => setWeek(false)}>Month</button>
+        <button className={week ? 'selected' : ''} onClick={() => setWeek(true)}>Week</button></div>
+      {week ? <Week day={day} rows={rows} select={setSelected} locked={locked} move={({note,item},next,time) => void run(async () => {
+        await write(note.path,note.revision,movePlan(note.body,item,next,time))
+        setSelected(next)
+      })}/> : <Month day={day} today={today} rows={rows} select={setSelected}/>}
+    </>}
     <div className="plan-columns">
       <section>
         {source ? <div className="actions">
@@ -191,7 +246,11 @@ export function Planner({ page, source, clearSource, draft, setDraft, library, t
         <section className="plan-group"><h3>{source ? 'Review and save' : inbox ? 'Organize your inbox' : 'Personal calendar'}</h3>
           <p className="muted">{source ? 'After marking the task complete, you can save the latest reviewed summary to the original item here.' : inbox ? 'Schedule an item to move it to your calendar. Open its source to edit the text.' : 'Counts include open plans and deadlines in your Markdown library. Select a day to see its agenda.'}</p>
           {!delegate && <p className="muted">Create a project to delegate an item.</p>}
-        </section>}</aside>
+        </section>}
+        {!inbox && window.meshwork.platform === 'darwin' && (['events','reminders'] as const).map(kind =>
+          <AppleAgenda key={kind} kind={kind} day={day} library={library} locked={locked}
+            refreshKey={refreshKey} write={write} openNote={openNote}/>)}
+      </aside>
     </div>
     {editing && <ScheduleDialog row={editing} day={day} write={write} close={() => setEditing(undefined)}/>}
     {review && <DialogForm title="Save reviewed result" action="Append and complete" close={() => setReview(undefined)} submit={async () => {

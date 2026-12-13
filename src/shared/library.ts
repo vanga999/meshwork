@@ -2,10 +2,13 @@ import { parseItem, type Action } from './planner.ts'
 import { z } from 'zod'
 
 export const maxNoteBytes = 1024 * 1024
-export const noteWrite = z.object({
+export const noteTarget = z.object({
   root: z.string().min(1),
   path: z.string().min(1).max(1024),
-  revision: z.string().length(64).nullable(),
+  revision: z.string().length(64),
+})
+export const noteWrite = noteTarget.extend({
+  revision: noteTarget.shape.revision.nullable(),
   body: z.string().max(maxNoteBytes),
 })
 export type NoteWrite = z.infer<typeof noteWrite>
@@ -14,6 +17,7 @@ export type Library = { root: string; notes: Note[]; skipped: string[] }
 export interface LibraryApi {
   loadLibrary(): Promise<Library>
   chooseLibrary(): Promise<Library | null>
+  trashNote(input: z.infer<typeof noteTarget>): Promise<boolean>
   saveNote(input: NoteWrite): Promise<Note>
 }
 

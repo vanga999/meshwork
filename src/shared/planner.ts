@@ -81,3 +81,19 @@ export function reviewedBody(body: string, item: Action, summary: string) {
   lines[item.index] = completed.replace(/\r$/, '') + ending + '> **Reviewed**' + ending + quote + (line.endsWith('\r') ? '\r' : '')
   return lines.join('\n')
 }
+
+export function shiftDay(day:string, offset:number) {
+  const date = new Date(day+'T12:00:00')
+  date.setDate(date.getDate()+offset)
+  return dayKey(date)
+}
+
+export function weekGrid(day:string) {
+  const index = (new Date(day+'T12:00:00').getDay()+6)%7
+  return Array.from({length:7},(_,i) => shiftDay(day,i-index))
+}
+
+export function movePlan(body:string, item:Action, day:string, time:string) {
+  if (!item.schedule?.plan || item.done) throw new Error('Only open plans can be moved.')
+  return reschedule(body,item,{...item.schedule,plan:day,time:time || undefined})
+}

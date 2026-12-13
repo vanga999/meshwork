@@ -1,5 +1,5 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { BookOpen, CalendarDays, FolderOpen, ListChecks, Plus, RefreshCw, Play } from 'lucide-react'
+import { BookOpen, CalendarDays, FolderOpen, ListChecks, Plus, RefreshCw, Play, Trash2 } from 'lucide-react'
 import { actions, toggleAction, type Library, type Note } from '../shared/library.ts'
 import { dayKey, reschedule, type Action, type ItemSource, type PlannerPage } from '../shared/planner.ts'
 import type { Task } from '../shared/workflow.ts'
@@ -95,6 +95,22 @@ export function Documents({ visible, hasProjects, delegate, planner, tasks, open
     const timer = setTimeout(() => void save(), 650)
     return () => clearTimeout(timer)
   }, [body, dirty, error, saving, busy, creating])
+
+  async function remove() {
+    if (!library || !note || locked) return
+    setBusy(true)
+    try {
+      const removed = await window.meshwork.trashNote({ root: library.root, path: note.path, revision: note.revision })
+      if (!removed) return
+      const notes = library.notes.filter(n => n.path !== note.path)
+      const position = results.findIndex(r => r.note.path === note.path)
+      const next = results[position+1] ?? results[position-1]
+      setLibrary({ ...library, notes })
+      if (!next) { setOpenOnly(false); setSearch(''); setScope('') }
+      select(next?.note ?? notes[0])
+    } catch (e) { setError(errorMessage(e)) }
+    finally { setBusy(false) }
+  }
 
   async function create(path: string, content: string) {
     if (!library) return
@@ -211,6 +227,9 @@ export function Documents({ visible, hasProjects, delegate, planner, tasks, open
           <button className="button secondary" disabled={busy} onClick={addItem}><ListChecks size={16}/>Action item</button>
           <button className="button secondary" disabled={!dirty || saving || busy} onClick={() => void save()}>Save</button>
           <small role="status">{saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'Saved locally'}</small>
+          <button className="button secondary docs-delete" disabled={locked} title="Move note to Trash" onClick={() => void remove()}>
+            <Trash2 size={15}/>Delete note
+          </button>
         </div>
         {preview ? <article className="docs-preview"><Suspense fallback="Loading preview…"><MarkdownPreview body={body}/></Suspense></article> :
           <textarea ref={editor} aria-label="Markdown" value={body} readOnly={busy} placeholder="Write Markdown… Use #tags to organize notes." onChange={e => setBody(e.target.value)} onKeyDown={e => {

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { lstat, mkdir, open, readdir, realpath, rename, unlink, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join } from 'node:path'
-import { maxNoteBytes, noteWrite, type Library, type Note } from '../shared/library.ts'
+import { maxNoteBytes, noteTarget, noteWrite, type Library, type Note } from '../shared/library.ts'
 
 const hash = (body: string) => createHash('sha256').update(body).digest('hex')
 
@@ -52,14 +52,35 @@ export async function scanLibrary(root: string): Promise<Library> {
   return { root, notes: notes.sort((a,b) => b.modified - a.modified), skipped }
 }
 
-export async function writeNote(root: string, raw: unknown): Promise<Note> {
-  const input = noteWrite.parse(raw)
-  const { path, body, revision } = input
+function noteParts(root: string, input: { root: string; path: string }) {
+  const { path } = input
   const parts = path.split('/')
   if (input.root !== root || !/\.md$/i.test(path) || parts.some(part =>
     !part.trim() || part.startsWith('.') || /[\\:\x00-\x1f]/.test(part) || part.trim() !== part)) {
     throw new Error('Use a relative Markdown path in the current library.')
   }
+  return parts
+}
+
+export async function trashNote(root: string, raw: unknown, confirm: (note: Note) => Promise<boolean>, trash: (path: string) => Promise<void>) {
+  const input = noteTarget.parse(raw)
+  noteParts(root, input)
+  const current = async () => {
+    const note = await readNote(root, input.path)
+    if (note.revision !== input.revision) throw new Error('Note changed on disk. Refresh and review it before deleting.')
+    return note
+  }
+  if (!await confirm(await current())) return false
+  // A cloud update can arrive while the confirmation dialog is open.
+  await current()
+  await trash(join(root, input.path))
+  return true
+}
+
+export async function writeNote(root: string, raw: unknown): Promise<Note> {
+  const input = noteWrite.parse(raw)
+  const { path, body, revision } = input
+  const parts = noteParts(root, input)
   if (Buffer.byteLength(body) > maxNoteBytes || body.includes('\0')) throw new Error('Use UTF-8 text up to 1 MiB.')
   await directory(root)
   let parent = root

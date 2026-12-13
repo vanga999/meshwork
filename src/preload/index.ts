@@ -4,8 +4,11 @@ import type { DesktopApi } from '../shared/workflow.ts'
 
 const api: DesktopApi = {
   platform: process.platform,
+  connectApple: kind => ipcRenderer.invoke(channels.apple,{kind,connect:true}),
+  readApple: (kind,calendar,day) => ipcRenderer.invoke(channels.apple,{kind,connect:false,calendar,day}),
   loadLibrary: () => ipcRenderer.invoke(channels.loadLibrary),
   chooseLibrary: () => ipcRenderer.invoke(channels.chooseLibrary),
+  trashNote: input => ipcRenderer.invoke(channels.trashNote, input),
   saveNote: (input) => ipcRenderer.invoke(channels.saveNote, input),
   load: () => ipcRenderer.invoke(channels.load),
   loadPersonalProfile: () => ipcRenderer.invoke(channels.loadPersonalProfile),

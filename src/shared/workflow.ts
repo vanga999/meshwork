@@ -1,5 +1,6 @@
 import { sourceSchema, type ItemSource } from './planner.ts'
 import { z } from 'zod'
+import type { AppleApi } from './apple.ts'
 import type { LibraryApi } from './library.ts'
 import type { ChatApi } from './chat.ts'
 import type { PersonalProfile } from './personal-profile.ts'
@@ -219,7 +220,7 @@ export interface WorkflowApi {
   subscribe(listener: () => void): () => void
 }
 
-export interface DesktopApi extends WorkflowApi, ChatApi, LibraryApi {
+export interface DesktopApi extends WorkflowApi, ChatApi, LibraryApi, AppleApi {
   readonly platform: NodeJS.Platform
   load(): Promise<Dashboard>
   loadPersonalProfile(): Promise<PersonalProfile>

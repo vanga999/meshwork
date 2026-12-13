@@ -3,7 +3,7 @@ import { mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/pro
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { scanLibrary, writeNote } from '../src/runtime/library.ts'
+import { scanLibrary, trashNote, writeNote } from '../src/runtime/library.ts'
 import { actions, toggleAction, maxNoteBytes } from '../src/shared/library.ts'
 
 async function library(t: TestContext) {
@@ -60,4 +60,35 @@ test('actions outside fenced blocks toggle only one checkbox, preserving CRLF', 
   const list = actions(body)
   assert.deepEqual(list.map(i => i.text), ['one','two'])
   assert.equal(toggleAction(body,list[1]), body.replace('[ ] two', '[x] two'))
+})
+
+test('trash requires confirmation, rechecks after the prompt and only targets the selected note', async t => {
+  const root = await library(t)
+  const note = await writeNote(root,{ root, path:'会议/计划.md', body:'- [ ] plan', revision:null })
+  const target = { root, path:note.path, revision:note.revision }
+  const calls: string[] = []
+  const move = async (path:string) => { calls.push(path) }
+  assert.equal(await trashNote(root,target,async () => false,move),false)
+  await assert.rejects(trashNote(root,target,async () => {
+    await writeFile(join(root,note.path),'Other device')
+    return true
+  },move),/changed on disk/)
+  assert.deepEqual(calls,[])
+  const updated = (await scanLibrary(root)).notes[0]
+  assert.equal(await trashNote(root,{root,...updated},async () => true,move),true)
+  assert.deepEqual(calls,[join(root,note.path)])
+})
+
+test('trash rejects stale roots, traversal, links and missing revisions; failed trash keeps the file', async t => {
+  const root = await library(t)
+  const note = await writeNote(root,{root,path:'keep.md',body:'data',revision:null})
+  const input = {root,...note}
+  await symlink(join(root,note.path),join(root,'link.md'))
+  let prompts = 0
+  for (const bad of [{root:root+'x'},{path:'../keep.md'},{path:'link.md'},{revision:null},{path:'.hidden.md'}]) {
+    await assert.rejects(trashNote(root,{...input,...bad},async () => { prompts++; return true },async () => {}))
+  }
+  assert.equal(prompts,0)
+  await assert.rejects(trashNote(root,input,async () => true,async () => { throw Error('Trash unavailable') }),/Trash unavailable/)
+  assert.equal(await readFile(join(root,note.path),'utf8'),'data')
 })
