@@ -493,7 +493,7 @@ export function Documents({ targetsVisible, showTargets, slots, openInbox, visib
         </div>
         <Suspense fallback={tr('Loading editor…')}>
           <NoteEditor key={JSON.stringify([library!.root,note.path,tr.language])} editor={editor} body={body} busy={busy}
-            root={library!.root} path={note.path} boards={library!.boards} open={openDrawing} insertDrawing={insertDrawing} change={setBody} save={save}/>
+            drawing={{root:library!.root,path:note.path,boards:library!.boards,open:openDrawing}} insertDrawing={insertDrawing} change={setBody} save={save}/>
         </Suspense>
         {items.length > 0 && <div className="docs-items">
           <h3>{tr("Action items ·")} {items.filter(i => i.done).length}/{items.length}</h3>

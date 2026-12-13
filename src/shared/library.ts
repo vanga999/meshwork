@@ -86,11 +86,16 @@ export const libraryChange = z.discriminatedUnion('kind',[
 ])
 export type LibraryChange = z.infer<typeof libraryChange>
 
+export function isAssetFolder(path:string) {
+  return path.split('/').includes('assets')
+}
+
 export function libraryFolders(library?:Library) {
   const folders = new Set<string>()
   function include(path:string) {
     let prefix = ''
     for (const part of path.split('/').filter(Boolean)) {
+      if (part==='assets') break
       prefix += part+'/'
       folders.add(prefix)
     }

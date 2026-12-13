@@ -31,3 +31,19 @@
 .target-options .checkbox-label { gap:8px; font-weight:400; padding:6px; cursor:pointer }
 .target-options .checkbox-label:hover { background:var(--raised) }
 .target-options input,.target-options svg { flex:none; accent-color:var(--accent) }
+.subtargets { display:grid; gap:8px }
+.subtargets h3 { margin-bottom:4px }
+.subtargets form input { flex:1; min-width:120px }
+.target-child { padding:6px 12px; gap:10px }
+.target-child input { width:17px; height:17px; margin:0; accent-color:var(--accent); cursor:pointer }
+.target-child button { flex:1; min-width:0; padding:6px 0; border:0; text-align:left; background:none; color:inherit; overflow-wrap:anywhere }
+.target-child input:checked + button { color:var(--muted); text-decoration:line-through }
+.criteria-field { min-width:0; font-size:13px }
+.criteria-edit { margin-top:5px; border:1px solid var(--line); border-radius:10px; padding:0 8px }
+.criteria-edit:focus-within { border-color:var(--accent) }
+.criteria-edit .note-editor { height:clamp(160px,30vh,320px); border:none }
+.criteria-preview .note-editor { min-height:0; border:none }
+.criteria-preview .cm-editor { height:auto; max-height:40vh }
+.criteria-preview .cm-line { padding-inline:0 }
+.criteria-preview :is(input,select) { pointer-events:none }
+.criteria-field .cm-content,.criteria-preview .cm-content { padding:8px 0 }

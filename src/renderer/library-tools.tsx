@@ -31,7 +31,7 @@ export function LibraryTools({ folders, slots, entries, tasks, locked, open, ope
   for (const entry of entries) {
     let path = noteFolder(entry.note.path)
     while (path && !folderEntries.get(path)) {
-      folderEntries.set(path,entry.note)
+      if (folderEntries.has(path)) folderEntries.set(path,entry.note)
       path = path.slice(0,path.lastIndexOf('/',path.length-2)+1)
     }
     for (const tag of entry.tags) if (!tags.has(tag)) tags.set(tag,entry.note)

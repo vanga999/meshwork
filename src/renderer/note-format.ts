@@ -96,7 +96,9 @@ class LanguagePicker extends WidgetType {
 
 // Cache only visible blocks, so caret moves do not rerun language detection.
 type Colors=Map<string,ReturnType<typeof colorCode>>
-function render(view:EditorView, context:DrawingContext, previous:Colors=new Map()) {
+type FormatContext = {tr:DrawingContext['tr']; drawing?:DrawingContext}
+
+function render(view:EditorView, context:FormatContext, previous:Colors=new Map()) {
   const colors:Colors=new Map()
   const {state,viewport}=view
   const {doc}=state
@@ -122,7 +124,12 @@ function render(view:EditorView, context:DrawingContext, previous:Colors=new Map
       hide(from,mark.to+(/^\s/.test(row.text.slice(mark.to-row.from))?1:0))
     } else if (name==='ListMark') {
       if (node.nextSibling?.name==='Task') hide(from,node.nextSibling.from)
-      else if (to-from===1) style(from,to,'bullet')
+      else if (to-from===1) {
+        const nested=node.parent?.parent?.parent?.name==='ListItem'
+        style(from,to,nested?'bullet note-bullet-nested':'bullet')
+        // Keep the caret out of the gap between the Markdown marker and its separator.
+        if (/^[ \t]/.test(row.text.slice(to-row.from))) atomic.push(Decoration.mark({}).range(from,to+1))
+      }
       else style(from,to,'number')
     } else if (name==='TaskMarker') {
       const checked=raw()!=='[ ]'
@@ -165,9 +172,10 @@ function render(view:EditorView, context:DrawingContext, previous:Colors=new Map
       for (const mark of [node.firstChild,node.lastChild]) if (mark) hide(mark.from,mark.to)
     } else if ((name==='Link' || name==='Image') && to<=row.to) {
       const url=node.getChild('URL')
-      const board=url && linkedBoard(context.path,state.sliceDoc(url.from,url.to),context.boards)
-      if (board) {
-        hide(from,to,new DrawingWidget(context,board))
+      const {drawing}=context
+      const board=url && drawing && linkedBoard(drawing.path,state.sliceDoc(url.from,url.to),drawing.boards)
+      if (board && drawing) {
+        hide(from,to,new DrawingWidget(drawing,board))
         return false
       }
       style(from,to,'link')
@@ -188,7 +196,7 @@ function render(view:EditorView, context:DrawingContext, previous:Colors=new Map
   return {colors,all:Decoration.set(ranges,true),atomic:Decoration.set(atomic,true)}
 }
 
-export function noteFormat(context:DrawingContext) {
+export function noteFormat(context:FormatContext) {
   return ViewPlugin.fromClass(class {
     decorations
     constructor(view:EditorView) { this.decorations=render(view,context) }

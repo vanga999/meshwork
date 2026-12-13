@@ -1,11 +1,11 @@
 import { useText } from './language.ts'
-import { useState } from 'react'
+import { lazy, Suspense, useRef, useState } from 'react'
 import { FileText, Folder, Link2, Plus, RefreshCw, Target as Icon } from 'lucide-react'
-import { noteLabel, noteTitle, type Note, type Library } from '../shared/library.ts'
+import { isAssetFolder, noteLabel, noteTitle, type Note, type Library } from '../shared/library.ts'
 import { dayKey } from '../shared/planner.ts'
-import { archived, covers, fields, health, needsReview, nextReview, relatedNotes, states, uniqueLinks,
+import { targetView, type TargetFilter, covers, fields, health, needsReview, nextReview, relatedNotes, states, uniqueLinks,
   type Target, type TargetFields, type TargetLink, type TargetWrite, type ReviewFields } from '../shared/targets.ts'
-import { DialogForm } from './forms.tsx'
+import { DialogForm, errorMessage } from './forms.tsx'
 import './targets.css'
 
 type Save = (id:string,revision:string|null,edit:TargetWrite['edit'])=>Promise<Target>
@@ -47,29 +47,84 @@ export function LinkTargetDialog({resource,targets,save,close}:{
 
 }
 
-function Details({target,parent,targets,submit,close}:{
-  target?:Target; parent?:string; targets:Target[]; submit:(v:TargetFields)=>Promise<void>; close:()=>void
+const NoteEditor=lazy(()=>import('./note-editor.tsx'))
+
+function Criteria({body,change}:{body:string;change?:(text:string)=>void}) {
+  const tr=useText()
+  const editor=useRef<import('@codemirror/view').EditorView>(null)
+  return <div className={change?'docs criteria-edit':'docs criteria-preview'}>
+    <Suspense fallback={tr('Loading editor…')}>
+      <NoteEditor key={tr.language} editor={editor} body={body} label={tr('Success criteria')} busy={!change}
+        change={value=>change?.(value)} save={()=>editor.current?.dom.closest('form')?.requestSubmit()}/>
+    </Suspense>
+  </div>
+}
+
+function Subtargets({target,items,save,open,locked}:{
+  target:Target; items:Target[]; save:Save; open:(id:string)=>void; locked:boolean
+}) {
+  const tr=useText()
+  const input=useRef<HTMLInputElement>(null)
+  const [title,setTitle]=useState('')
+  const [busy,setBusy]=useState(false)
+  const [error,setError]=useState('')
+  async function write(child?:Target) {
+    if (busy || locked || (!child && !title.trim())) return
+    setBusy(true)
+    setError('')
+    try {
+      const value:TargetFields=child?{...fields.parse(child),state:child.state==='Achieved'?'Active':'Achieved'}:{
+        title:title.trim(),parentId:target.id,horizon:'Short',criteria:'',state:'Active',due:'',next:''
+      }
+      await save(child?.id??crypto.randomUUID(),child?.revision??null,{kind:'details',value})
+      if (!child) {
+        setTitle('')
+        input.current?.focus()
+      }
+    } catch(e) { setError(errorMessage(e)) }
+    finally { setBusy(false) }
+  }
+  return <section className="subtargets">
+    <h3>{tr('Subtargets')} · {items.filter(c=>c.state==='Achieved').length}/{items.length} {tr('achieved')}</h3>
+    {items.map(c=><div className="target-row target-child" key={c.id}>
+      {(c.state==='Active'||c.state==='Achieved') && <input type="checkbox" aria-label={c.title} disabled={busy||locked}
+        checked={c.state==='Achieved'} onChange={()=>void write(c)}/>}
+      <button onClick={()=>open(c.id)}>{c.title}</button>
+      {needsReview(c)?<small className="target-due">{tr('Review due')} · {c.next}</small>:
+        (c.state!=='Active'||c.reviews.length>0) && <small>{tr(status(c))}</small>}
+    </div>)}
+    <form className="target-row" onSubmit={e=>{e.preventDefault();void write()}}>
+      <input ref={input} aria-label={tr('New subtarget')} placeholder={tr('New subtarget')} value={title}
+        disabled={locked} readOnly={busy} maxLength={160} onChange={e=>setTitle(e.target.value)}/>
+      <button className="button secondary" disabled={locked||busy||!title.trim()}><Plus size={15}/>{tr('Add subtarget')}</button>
+    </form>
+    {error && <p className="form-error" role="alert">{error}</p>}
+  </section>
+}
+
+function Details({target,targets,submit,close}:{
+  target?:Target; targets:Target[]; submit:(v:TargetFields)=>Promise<void>; close:()=>void
 }) {
   const tr=useText()
   const [v,set] = useState<TargetFields>(()=>target?fields.parse(target):{
-    title:'',criteria:'',horizon:'Short',parentId:parent??null,state:'Active',due:'',next:nextReview('Short'),
+    title:'',criteria:'',horizon:'Short',parentId:null,state:'Active',due:'',next:'',
   })
   const children = targets.filter(t=>t.parentId===target?.id)
-  return <DialogForm title={target?tr("Edit target"):tr("New target")} action={tr("Save target")} submitDisabled={!v.title.trim()} close={close} submit={()=>submit(v)}>
+  return <DialogForm title={target?tr("Edit target"):tr("New target")} action={tr("Save target")} submitDisabled={!v.title.trim()||v.criteria.length>8000} close={close} submit={()=>submit(v)}>
     <label>{tr("Title")}<input autoFocus required maxLength={160} value={v.title} onChange={e=>set({...v,title:e.target.value})}/></label>
-    <div className="target-fields">
-      <label>{tr("Horizon")}<select value={v.horizon} disabled={!!children.length} onChange={e=>{
-        const horizon=e.target.value as TargetFields['horizon']
-        set({...v,horizon,parentId:null,next:!target && v.next===nextReview(v.horizon)?nextReview(horizon):v.next})
-      }}><option value="Short">{tr("Short-term")}</option><option value="Long">{tr("Long-term")}</option></select></label>
+    {target && <>
       <label>{tr("Status")}<select value={v.state} onChange={e=>set({...v,state:e.target.value as TargetFields['state']})}>
         {states.map(s=><option key={s} value={s}>{tr(s)}</option>)}</select></label>
+      {!children.length && <label>{tr("Parent target")}<select value={v.parentId??''} onChange={e=>set({...v,parentId:e.target.value||null})}>
+        <option value="">{tr("Independent")}</option>
+        {v.parentId && !targets.some(t=>t.id===v.parentId) && <option disabled value={v.parentId}>{tr("Parent unavailable")}</option>}
+        {targets.filter(t=>!t.parentId && t.id!==target.id).map(t=><option key={t.id} value={t.id}>{t.title} · {tr(t.state)}</option>)}
+      </select></label>}
+    </>}
+    <div className="criteria-field"><strong>{tr("Success criteria")}</strong>
+      <Criteria body={v.criteria} change={criteria=>set(prev=>({...prev,criteria}))}/>
+      {v.criteria.length>8000 && <small role="alert">{tr('Success criteria must be 8,000 characters or fewer.')}</small>}
     </div>
-    {v.horizon==='Short' && <label>{tr("Long-term target")}<select value={v.parentId??''} onChange={e=>set({...v,parentId:e.target.value||null})}>
-      <option value="">{tr("Independent")}</option>
-      {targets.filter(t=>t.horizon==='Long' && t.id!==target?.id).map(t=><option key={t.id} value={t.id}>{t.title} · {tr(t.state)}</option>)}
-    </select></label>}
-    <label>{tr("Success criteria")}<textarea rows={3} maxLength={8000} value={v.criteria} onChange={e=>set({...v,criteria:e.target.value})} placeholder={tr("What would count as success?")}/></label>
     <div className="target-fields">
       <label>{tr("Target date")}<input type="date" value={v.due} onChange={e=>set({...v,due:e.target.value})}/></label>
       <label>{tr("Next review")}<input type="date" value={v.next} onChange={e=>set({...v,next:e.target.value})}/></label>
@@ -82,7 +137,7 @@ function Resources({library,links,set,recent}:{library:Library; links:TargetLink
   const tr=useText()
   const [query,search]=useState('')
   const labels = new Map(library.notes.map(n=>[n.path,noteLabel(n)]))
-  const options:TargetLink[] = [...(recent?[]:library.folders.map(path=>({kind:'folder' as const,path}))),
+  const options:TargetLink[] = [...(recent?[]:library.folders.filter(path=>!isAssetFolder(path)).map(path=>({kind:'folder' as const,path}))),
     ...library.notes.map(n=>({kind:'note' as const,path:n.path}))]
   const known = new Set(options.map(identity))
   const chosen = new Set(links.map(identity))
@@ -139,26 +194,20 @@ function Links({target,library,close,submit}:{target:Target;library:Library;clos
   </DialogForm>
 }
 
-type Filter = 'Active'|'Due'|'Short'|'Long'|'Paused'|'Archive'
-function group(t?:Target):Filter { return t && archived(t)?'Archive':t?.state==='Paused'?'Paused':'Active' }
 export function Targets({library,id,select,save,locked,refresh,openNote,error}:{
   library:Library; id?:string; select:(id:string)=>void; save:Save; locked:boolean; refresh:()=>void;openNote:(n:Note)=>void;error:string
 }) {
   const tr=useText()
   const all = library.targets??[]
-  const [filter,setFilter]=useState<Filter>(()=>group(all.find(t=>t.id===id)))
-  const [mode,show]=useState<'new'|'child'|'edit'|'links'|'review'>()
-  const list=all.filter(t=>filter==='Due'?needsReview(t):filter==='Short'||filter==='Long'?t.horizon===filter && t.state==='Active':group(t)===filter)
-    .sort((a,b)=>(a.next||'z').localeCompare(b.next||'z')||b.updated.localeCompare(a.updated))
-  const t=list.find(x=>x.id===id)??list[0]
-  const parent=all.find(x=>x.id===t?.parentId)
-  const children=all.filter(x=>x.parentId===t?.id)
+  const [filter,setFilter]=useState<TargetFilter>()
+  const [mode,show]=useState<'new'|'edit'|'links'|'review'>()
+  const {list,t,parent,children,group}=targetView(all,id,filter)
   const notes=t?relatedNotes(t.links,library.notes):[]
   const availableNotes=new Set(notes.map(n=>n.path))
   const direct=new Set(t?.links.filter(l=>l.kind==='note').map(l=>l.path))
-  function go(x:Target) { select(x.id); setFilter(group(x)) }
+  function go(x:Target) { select(x.id); setFilter(undefined) }
   const close=()=>show(undefined)
-  const creating=mode==='new'||mode==='child'
+  const creating=mode==='new'
   async function submit(edit:TargetWrite['edit']) {
     const saved=await save(creating?crypto.randomUUID():t.id,creating?null:t.revision,edit)
     go(saved)
@@ -168,43 +217,41 @@ export function Targets({library,id,select,save,locked,refresh,openNote,error}:{
     <section className="docs-index">
       <div className="target-row"><h2>{tr("Targets")}</h2><button className="icon-button" title={tr("Refresh targets")} disabled={locked} onClick={refresh}><RefreshCw size={15}/></button>
         <button className="button primary" disabled={locked} onClick={()=>show('new')}><Plus size={15}/>{tr("New target")}</button></div>
-      <select aria-label={tr("Filter targets")} value={filter} onChange={e=>setFilter(e.target.value as Filter)}>
-        <option value="Active">{tr("Active")}</option><option value="Due">{tr("Review due")}</option><option value="Short">{tr("Short-term")}</option><option value="Long">{tr("Long-term")}</option><option value="Paused">{tr("Paused")}</option><option value="Archive">{tr("Archive")}</option>
+      <select aria-label={tr("Filter targets")} value={group} onChange={e=>setFilter(e.target.value as TargetFilter)}>
+        <option value="Active">{tr("Active")}</option><option value="Due">{tr("Review due")}</option><option value="Paused">{tr("Paused")}</option><option value="Archive">{tr("Archive")}</option>
       </select>
       {error && <p role="alert">{error}</p>}
       {!!library.skipped.length && <small>{tr("Some files are unavailable. Check Documents for details.")}</small>}
-      <div className="docs-results">{list.map(x=><button key={x.id} className={t===x?'current':''} onClick={()=>select(x.id)}>
-        <small>{tr(x.horizon+'-term')} · {tr(status(x))}</small><b title={x.title}>{x.title}</b>
+      <div className="docs-results">{list.map(x=><button key={x.id} className={(parent??t)===x?'current':''} onClick={()=>select(x.id)}>
+        <b title={x.title}>{x.title}</b>
         {x.state==='Active' && x.next && <small className={needsReview(x)?'target-due':''}>{tr("Review")} {needsReview(x)?tr('due '):''}· {x.next}</small>}
       </button>)}</div>
     </section>
     {t?<section key={t.id} className="docs-pane target-detail">
-      <div className="target-row"><small>{tr(t.horizon+'-term')} · {tr(t.state)}</small>
-        {parent?<button className="target-link" onClick={()=>go(parent)}>↑ {parent.title}</button>:t.parentId && <small>{tr("Parent unavailable")}</small>}
+      <div className="target-row"><small>{tr(t.state)}</small>
+        {parent?<button className="target-link" onClick={()=>select(parent.id)}>↑ {parent.title}</button>:t.parentId && <small>{tr("Parent unavailable")}</small>}
         <button className="button secondary" disabled={locked} onClick={()=>show('edit')}>{tr("Edit")}</button>
         <button className="button primary" disabled={locked} onClick={()=>show('review')}>{tr("Write review")}</button>
       </div>
       <h1>{t.title}</h1>
-      <div className="target-criteria"><small>{tr("Success criteria")}</small><p>{t.criteria||tr('No criteria yet')}</p>
-        <div className="target-row"><strong>{tr(status(t))}</strong><small>{tr("Target date ·")} {t.due||tr('Unset')}</small>
-          <small className={needsReview(t)?'target-due':''}>{tr("Next review ·")} {t.state==='Active'?t.next||tr('Unset'):tr("Off")}</small></div>
-      </div>
-      {t.horizon==='Long' && <>
-        <div className="target-row"><h3>{tr("Short-term targets ·")} {children.filter(c=>c.state==='Achieved').length}/{children.length} {tr('achieved')}</h3>
-          <button className="button secondary" disabled={locked} onClick={()=>show('child')}>{tr('+ Add target')}</button></div>
-        {children.map(c=><button className="target-child" key={c.id} onClick={()=>go(c)}>
-          <strong>{c.title}</strong> · {tr(status(c))}<br/><small>{c.reviews[0]?.day} {c.reviews[0]?.summary}</small></button>)}
-      </>}
+      {(t.criteria||t.due||t.next||t.reviews.length>0) && <div className="target-criteria">
+        {t.criteria && <><small>{tr("Success criteria")}</small><Criteria body={t.criteria}/></>}
+        {(t.due||t.next||t.reviews.length>0) && <div className="target-row">
+          {!!t.reviews.length && <strong>{tr(status(t))}</strong>}
+          {t.due && <small>{tr("Target date ·")} {t.due}</small>}
+          {t.next && <small className={needsReview(t)?'target-due':''}>{tr("Next review ·")} {t.state==='Active'?t.next:tr("Off")}</small>}
+        </div>}
+      </div>}
+      {!t.parentId && <Subtargets target={t} items={children} save={save} open={select} locked={locked}/>}
       <div className="target-row"><h3>{tr("Related notes ·")} {notes.length}</h3>
         <button className="button secondary" disabled={locked} onClick={()=>show('links')}><Link2 size={15}/>{tr("Manage links")}</button></div>
       {t.links.filter(l=>l.kind==='folder'||!availableNotes.has(l.path)).map(l=>
         <small key={identity(l)}>{l.kind==='folder'?tr("Folder ·")+' ':''}{l.path}{l.kind==='folder' && library.folders.includes(l.path)?tr(' · includes subfolders'):tr(' · unavailable')}</small>)}
-      <details open={notes.length>0 && notes.length<=4}><summary>{tr("Notes by last update")}</summary>
+      {!!notes.length && <details open={notes.length<=4}><summary>{tr("Notes by last update")}</summary>
         {notes.map(n=><div className="target-row" key={n.path}><button className="target-link" disabled={locked} onClick={()=>openNote(n)}>{noteLabel(n)}</button>
           <small>{dayKey(new Date(n.modified))} · {direct.has(n.path)?tr("Direct"):tr("Via folder")}</small></div>)}
-      </details>
-      <h3>{tr("Review history ·")} {t.reviews.length}</h3>
-      {!t.reviews.length && <p className="muted">{tr("Write your first review to record results and decide what comes next.")}</p>}
+      </details>}
+      {!!t.reviews.length && <h3>{tr("Review history ·")} {t.reviews.length}</h3>}
       {t.reviews.map(r=><div className="target-entry" key={r.id}>
         <strong>{r.day}{r.historical && tr(' · Historical')} · {tr(r.health)} {r.stage && '· '+r.stage}</strong><p>{r.summary}</p>
         {r.obstacle && <p>{tr("Obstacles ·")} {r.obstacle}</p>}{r.action && <p>{tr("Next step ·")} {r.action}</p>}
@@ -220,7 +267,7 @@ export function Targets({library,id,select,save,locked,refresh,openNote,error}:{
           <p key={k}>{k} · {change.before[k]||'—'} → {change.after[k]||'—'}</p>)}
       </div>)}</details>}
     </section>:<div className="empty-state"><Icon size={30}/><h2>{all.length?tr("No targets in this view"):tr("Create your first target")}</h2></div>}
-    {(creating||mode==='edit') && <Details target={creating?undefined:t} parent={mode==='child'?t.id:undefined} targets={all} close={close} submit={value=>submit({kind:'details',value})}/>}
+    {(creating||mode==='edit') && <Details target={creating?undefined:t} targets={all} close={close} submit={value=>submit({kind:'details',value})}/>}
     {mode==='links' && <Links target={t} library={library} close={close} submit={value=>submit({kind:'links',value})}/>}
     {mode==='review' && <WriteReview target={t} library={library} close={close} submit={value=>submit({kind:'review',value})}/>}
   </div>

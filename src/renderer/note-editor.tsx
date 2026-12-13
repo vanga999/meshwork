@@ -6,7 +6,7 @@ import { Annotation, Compartment, EditorState, Prec, Transaction } from '@codemi
 import { EditorView, keymap, placeholder } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
-import { codeIndent } from './note-indent.ts'
+import { codeIndent, listIndent } from './note-indent.ts'
 import { indentUnit, syntaxTree } from '@codemirror/language'
 import { formatBlock, slashQuery, type NoteCommand } from './note-commands.ts'
 import { noteFormat, type DrawingContext } from './note-format.ts'
@@ -27,16 +27,18 @@ function group([id]:NoteCommand) {
 
 const icons={drawing:PencilRuler,link:Link,table:Table,text:Type,h1:Heading1,h2:Heading2,h3:Heading3,h4:Heading4,ordered:ListOrdered,bullet:List,task:SquareCheck,quote:Quote,code:Braces,divider:Minus}
 type Menu = { options:NoteCommand[], index:number, from:number, to:number }
-type Props = Omit<DrawingContext,'tr'> & {
+type Props = {
+  drawing?:Omit<DrawingContext,'tr'>
+  label?:string
   editor:RefObject<EditorView|null>
   body:string
   busy:boolean
   change(value:string):void
   save():void
-  insertDrawing(range:{from:number;to:number}):void
+  insertDrawing?(range:{from:number;to:number}):void
 }
 
-function query(view:EditorView):Menu|undefined {
+function query(view:EditorView, drawings:boolean):Menu|undefined {
   const {state}=view
   const {head,empty}=state.selection.main
   if (!empty || state.readOnly || !view.hasFocus) return
@@ -49,7 +51,9 @@ function query(view:EditorView):Menu|undefined {
     if (!node.parent) break
     node=node.parent
   }
-  return {options:match.options,index:0,from:row.from+match.start,to:head}
+  const options=drawings?match.options:match.options.filter(([id])=>id!=='drawing')
+  if (!options.length) return
+  return {options,index:0,from:row.from+match.start,to:head}
 }
 
 export default function NoteEditor(props:Props) {
@@ -61,6 +65,10 @@ export default function NoteEditor(props:Props) {
   const [menu,setMenu]=useState<Menu>()
   const [mode]=useState(()=>new Compartment())
   const [format]=useState(()=>new Compartment())
+  function formatting() {
+    const drawing=props.drawing && {...props.drawing,tr,open:(path:string)=>latest.current.drawing?.open(path)}
+    return noteFormat({tr,drawing})
+  }
   function show(next?:Menu) {
     active.current=next
     setMenu(next)
@@ -71,7 +79,7 @@ export default function NoteEditor(props:Props) {
     if (!view || !match || view.state.readOnly) return
     if (command[0]==='drawing') {
       show()
-      latest.current.insertDrawing({from:match.from,to:match.to})
+      latest.current.insertDrawing?.({from:match.from,to:match.to})
       return
     }
     const row=view.state.doc.lineAt(match.from)
@@ -89,11 +97,11 @@ export default function NoteEditor(props:Props) {
       selection:{anchor:/^# [^\n]*\n\n$/.test(initial) ? initial.length : initial.match(/^#{1,6} /)?.[0].length ?? 0},
       extensions:[
         EditorView.cspNonce.of('meshworkEditor'),
-        EditorView.contentAttributes.of({'aria-label':tr('Note body'),'aria-multiline':'true'}),
+        EditorView.contentAttributes.of({'aria-label':props.label??tr('Note body'),'aria-multiline':'true'}),
         EditorView.lineWrapping, placeholder(tr('Type / to insert a block')),
         history(), markdown({base:markdownLanguage,pasteURLAsLink:false,completeHTMLTags:false}),
         mode.of([EditorState.readOnly.of(props.busy),EditorView.editable.of(!props.busy)]),
-        format.of(noteFormat({...props,tr,open:path=>latest.current.open(path)})),
+        format.of(formatting()),
         Prec.highest(EditorView.domEventHandlers({
           blur(){show()},
           keydown(event,view){
@@ -114,10 +122,14 @@ export default function NoteEditor(props:Props) {
           }
         })),
         indentUnit.of('\t'),
-        keymap.of([{key:'Tab',run:codeIndent(false),shift:codeIndent(true)},...defaultKeymap,...historyKeymap]),
+        keymap.of([
+          {key:'Tab',run:codeIndent(false),shift:codeIndent(true)},
+          {key:'Tab',run:listIndent(false),shift:listIndent(true)},
+          ...defaultKeymap,...historyKeymap
+        ]),
         EditorView.updateListener.of(update=>{
           if (update.docChanged && update.transactions.some(t=>t.isUserEvent('input') || t.isUserEvent('delete'))) {
-            show(query(update.view))
+            show(query(update.view,!!latest.current.insertDrawing))
           } else if (update.selectionSet || update.docChanged) show()
           if (update.docChanged && !update.transactions.some(t=>t.annotation(external))) {
             const separator=latest.current.body.includes('\r\n') ? '\r\n' : '\n'
@@ -139,8 +151,8 @@ export default function NoteEditor(props:Props) {
     if (view.state.readOnly!==props.busy) {
       effects.push(mode.reconfigure([EditorState.readOnly.of(props.busy),EditorView.editable.of(!props.busy)]))
     }
-    if (previous.boards!==props.boards) {
-      effects.push(format.reconfigure([noteFormat({...props,tr,open:path=>latest.current.open(path)})]))
+    if (previous.drawing?.boards!==props.drawing?.boards) {
+      effects.push(format.reconfigure([formatting()]))
     }
     const before=previous.body!==props.body ? view.state.doc.toString() : undefined
     const after=before!==undefined ? props.body.replaceAll('\r\n','\n') : undefined
@@ -186,12 +198,12 @@ export default function NoteEditor(props:Props) {
         const Icon=icons[id]
         return <Fragment key={id}>
           {(!i || group(menu.options[i-1])!==group(command)) && <div>{tr(group(command))}</div>}
-          <button data-command={id} role="option" aria-selected={menu.index===i} tabIndex={-1}
+          <button type="button" data-command={id} role="option" aria-selected={menu.index===i} tabIndex={-1}
             onMouseMove={()=>{ if (menu.index!==i) show({...menu,index:i}) }} onClick={()=>choose(command)}>
             <Icon size={19}/>{tr(label)}
           </button>
         </Fragment>
       })}
-    </div>,document.body)}
+    </div>,host.current?.closest('dialog')??document.body)}
   </div>
 }

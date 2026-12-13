@@ -7,7 +7,7 @@ import { test, type TestContext } from 'node:test'
 import { changeLibrary, scanLibrary, writeNote } from '../src/runtime/library.ts'
 import { saveTarget } from '../src/runtime/targets.ts'
 import { dayKey, shiftDay } from '../src/shared/planner.ts'
-import { needsReview, nextReview, relatedNotes, type TargetFields } from '../src/shared/targets.ts'
+import { targetView, needsReview, nextReview, relatedNotes, type TargetFields } from '../src/shared/targets.ts'
 
 async function setup(t:TestContext) {
   const root=await realpath(await mkdtemp(join(tmpdir(),'meshwork-targets-')))
@@ -34,7 +34,8 @@ test('hierarchy, revisions and root isolation survive reload',async t=>{
   const root=await setup(t), other=await setup(t)
   const parent=await create(root,{...details,horizon:'Long'})
   const child=await create(root,{...details,parentId:parent.id})
-  const edit={kind:'details',value:details}
+  const otherParent=await create(root)
+  const edit={kind:'details',value:{...details,parentId:otherParent.id}}
   await assert.rejects(saveTarget(root,{...parent,root,edit}),/Reassign/)
   await assert.rejects(create(root,{...details,parentId:child.id}),/parent/)
   await assert.rejects(saveTarget(other,{...parent,root,edit}),/library changed/)
@@ -43,7 +44,7 @@ test('hierarchy, revisions and root isolation survive reload',async t=>{
   assert.equal(done.changes[0].before.parentId,parent.id)
   await assert.rejects(saveTarget(root,change),/changed/)
   const library=await scanLibrary(root)
-  assert.equal(library.targets?.length,2)
+  assert.equal(library.targets?.length,3)
   assert.equal(library.targets?.find(t=>t.id===parent.id)?.state,'Active')
   assert.deepEqual(library.folders,[])
   assert.deepEqual((await scanLibrary(other)).targets,[])
@@ -102,4 +103,25 @@ test('unreadable targets are isolated and symbolic links cannot redirect writes'
   const lib=await scanLibrary(other)
   assert.equal(lib.targets?.length,1)
   assert.equal(lib.skipped.length,2)
+})
+
+test('multiple subtargets stay under a standalone target across reload and review filters',async t=>{
+  const root=await setup(t)
+  const criteria='## 验收标准\n- [x] 入库\n- [ ] 出库'
+  const parent=await create(root,{...details,criteria,next:'',state:'Paused'})
+  const first=await create(root,{...details,parentId:parent.id})
+  const second=await create(root,{...details,title:'出库',parentId:parent.id,state:'Achieved'})
+  const all=(await scanLibrary(root)).targets!
+  const view=targetView(all,first.id)
+  assert.equal(view.group,'Paused')
+  assert.equal(view.t.id,first.id)
+  assert.equal(view.parent?.criteria,criteria)
+  assert.deepEqual(view.list.map(x=>x.id),[parent.id])
+  assert.deepEqual(targetView(all,first.id,'Active').list,[])
+  assert.deepEqual(targetView(all,second.id,'Archive').list,[])
+  const due=targetView(all,parent.id,'Due')
+  assert.deepEqual(due.list.map(x=>x.id),[parent.id])
+  assert.deepEqual(new Set(due.children.map(x=>x.id)),new Set([first.id,second.id]))
+  assert.equal(targetView([first],first.id).t.id,first.id)
+  await assert.rejects(saveTarget(root,{root,...parent,edit:{kind:'details',value:{...details,parentId:parent.id}}}),/parent/)
 })
