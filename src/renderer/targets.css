@@ -1,0 +1,33 @@
+.target-row,.target-reminder { display:flex; align-items:center; gap:8px; flex-wrap:wrap }
+.target-row :is(h2,h3),.target-reminder small { margin-right:auto }
+.target-row > .button.secondary:first-of-type { margin-left:auto }
+.targets .docs-index > .target-row { gap:4px }
+.targets .docs-index .button { padding:6px 9px }
+.target-detail { gap:16px; overflow-wrap:anywhere; font-size:14px }
+.target-detail > * { flex-shrink:0 }
+.target-detail p { white-space:pre-wrap; margin:6px 0 }
+.targets small,.target-detail summary,.target-options small { font-size:12px; color:var(--muted) }
+.target-detail summary,.target-options summary { cursor:pointer }
+.target-detail details { font-size:13px }
+.target-detail details > .target-row { padding:6px 0 }
+.target-criteria,.target-child,.target-reminder { background:var(--raised); padding:14px 16px; border-radius:12px; color:var(--ink); border:none; text-align:left }
+.target-criteria .target-row { margin-top:16px; gap:14px }
+.target-criteria strong { font-size:13px }
+.target-reminder { margin-bottom:8px; width:100%; font-weight:600; overflow-wrap:anywhere }
+.target-reminder small { margin-left:auto; margin-right:0; font-weight:400 }
+.target-child:hover,.target-reminder:hover { box-shadow:inset 0 0 0 1px var(--accent) }
+.targets .target-due,.target-reminder svg { color:var(--accent) }
+.target-link,.backlinks button { display:inline-flex; gap:4px; align-items:center; color:var(--accent); background:none; border:none; padding:2px 0; text-align:left; overflow-wrap:anywhere }
+.target-link:hover,.backlinks button:hover { text-decoration:underline }
+.backlinks { font-size:12px; gap:6px }
+.backlinks button { padding:3px 7px; border-radius:7px; background:var(--raised); max-width:100% }
+.backlinks button:first-child { color:var(--muted) }
+.target-entry { position:relative; margin-left:5px; border-left:1px solid var(--line); padding:0 0 14px 18px }
+.target-entry::before { content:''; position:absolute; width:9px; height:9px; border-radius:50%; background:var(--accent); left:-5px; top:6px }
+.target-entry .target-link { display:block; font-size:13px }
+.target-entry details { margin-top:6px }
+.target-fields { display:grid; grid-template-columns:1fr 1fr; gap:12px }
+.target-options { max-height:210px; overflow:auto; padding:4px; overflow-wrap:anywhere }
+.target-options .checkbox-label { gap:8px; font-weight:400; padding:6px; cursor:pointer }
+.target-options .checkbox-label:hover { background:var(--raised) }
+.target-options input,.target-options svg { flex:none; accent-color:var(--accent) }

@@ -1,15 +1,18 @@
+import { Backlinks, LinkTargetDialog, Targets } from './targets.tsx'
+import type { TargetWrite } from '../shared/targets.ts'
 import { createPortal } from 'react-dom'
 import { FolderDialog, FolderPicker } from './folders.tsx'
 import { Drawing } from './drawing.tsx'
 import { boardLink, checkBoard, embeddedPath, emptyBoard, maxBoardBytes, type Board } from '../shared/boards.ts'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { FolderPlus, FolderPen, ChevronDown, BookOpen, Ellipsis, PencilRuler, Upload, CalendarDays, FolderOpen, ListChecks, Plus, RefreshCw, Play, Trash2 } from 'lucide-react'
+import { Pin, PinOff, Copy, Target, FolderInput, FolderPlus, FolderPen, ChevronDown, BookOpen, Ellipsis, PencilRuler, Upload, CalendarDays, FolderOpen, ListChecks, Plus, RefreshCw, Play, Trash2 } from 'lucide-react'
 import { libraryFolders, calendarTitle, setCalendarTitle, isCalendarNote, noteTitle, noteFolder, noteLabel, actions, toggleAction, type Library, type Note } from '../shared/library.ts'
 import { dayKey, reschedule, type Action, type ItemSource, type PlannerPage } from '../shared/planner.ts'
 import type { Task } from '../shared/workflow.ts'
 import { LibraryTools, type ToolSlots } from './library-tools.tsx'
 import { Planner } from './planner.tsx'
 import { DialogForm, errorMessage } from './forms.tsx'
+import { folderPins, loadPins, renamePins, storePins } from './note-pins.ts'
 import './documents.css'
 
 const MarkdownPreview = lazy(() => import('./markdown-preview.tsx'))
@@ -24,12 +27,22 @@ function noteSummary(body: string) {
     .trim().slice(0,100)
 }
 
-export function Documents({ slots, openInbox, visible, hasProjects, delegate, planner, tasks, openTask, showDocuments, source, clearSource }: {
+export function Documents({ targetsVisible, showTargets, slots, openInbox, visible, hasProjects, delegate, planner, tasks, openTask, showDocuments, source, clearSource }: {
+  targetsVisible:boolean; showTargets():void
   slots: ToolSlots; openInbox(): void
   visible: boolean; hasProjects: boolean; delegate(objective: string, item: ItemSource): void
   source?: ItemSource; clearSource(): void
   planner?: PlannerPage; tasks: Task[]; openTask(task: Task): void; showDocuments(): void
 }) {
+  const [targetId,setTargetId] = useState<string>()
+  function openTarget(id:string) { setTargetId(id); showTargets() }
+  async function saveTarget(id:string,revision:string|null,edit:TargetWrite['edit']) {
+    if (!library) throw new Error('Library unavailable.')
+    const root = library.root
+    const saved = await window.meshwork.saveTarget({root,id,revision,edit})
+    setLibrary(prev=>prev?.root===root?{...prev,targets:[saved,...(prev.targets??[]).filter(t=>t.id!==id)]}:prev)
+    return saved
+  }
   const [drawing,setDrawing] = useState<Board>()
   const insertionPoint = useRef<number | undefined>(undefined)
   const importer = useRef<HTMLInputElement>(null)
@@ -37,6 +50,18 @@ export function Documents({ slots, openInbox, visible, hasProjects, delegate, pl
   const [draft,setDraft] = useState('')
   const [library, setLibrary] = useState<Library>()
   const [note, setNote] = useState<Note>()
+  const [linkNote,setLinkNote] = useState<Note>()
+  const menu = useRef<HTMLDivElement>(null)
+  const [menuNote,setMenuNote] = useState<Note>()
+  const [pins,setPins] = useState(new Set<string>())
+  const menuPinned = !!menuNote && pins.has(menuNote.path)
+  const [pinError,setPinError] = useState('')
+  function savePins(next:Set<string>) {
+    if (!library) return
+    setPins(next)
+    try { storePins(library.root,next); setPinError('') }
+    catch { setPinError('Could not save pinned notes on this device.') }
+  }
   const [body, setBody] = useState('')
   const [search, setSearch] = useState('')
   const [openOnly, setOpenOnly] = useState(false)
@@ -61,8 +86,15 @@ export function Documents({ slots, openInbox, visible, hasProjects, delegate, pl
   const index = useMemo(() => (library?.notes ?? []).map(n => ({
     note: n, text: (noteLabel(n) + '\n' + n.body).toLowerCase(), tags: tags(n.body), pending: actions(n.body).filter(i => !i.done),
   })), [library])
-  const results = index.filter(n => (!openOnly || n.pending.length > 0) && (!scope || (isTag(scope) ? n.tags.includes(scope) : noteFolder(n.note.path).startsWith(scope)))
+  const filtered = index.filter(n => (!openOnly || n.pending.length > 0) && (!scope || (isTag(scope) ? n.tags.includes(scope) : noteFolder(n.note.path).startsWith(scope)))
     && n.text.includes(search.trim().toLowerCase()))
+
+  const {pinned,rest} = folderPins(filtered,pins,scope)
+  const results = [...pinned,...rest]
+  function firstNote(scope:string) {
+    return index.find(n=>pins.has(n.note.path) && noteFolder(n.note.path)===scope)?.note ??
+      index.find(n=>isTag(scope)?n.tags.includes(scope):noteFolder(n.note.path).startsWith(scope))?.note
+  }
 
   const listedBoards = useMemo(() => (library?.boards ?? []).filter(b =>
     !embeddedPath.test(b.path) || !!search.trim() || scope.endsWith('assets/')), [library,search,scope])
@@ -115,6 +147,43 @@ export function Documents({ slots, openInbox, visible, hasProjects, delegate, pl
     setError('')
   }
 
+  function showNoteMenu(n:Note,source:HTMLElement,point?:{x:number;y:number}) {
+    const popup = menu.current
+    if (!popup || locked) return
+    if (popup.matches(':popover-open')) {
+      popup.hidePopover()
+      if (!point && menuNote===n) return
+    }
+    setMenuNote(n)
+    const rect=source.getBoundingClientRect()
+    popup.showPopover({source})
+    const x=point?.x ?? rect.right-popup.offsetWidth
+    const y=point?.y ?? rect.bottom+4
+    popup.style.left=Math.max(8,Math.min(x,window.innerWidth-popup.offsetWidth-8))+'px'
+    popup.style.top=Math.max(8,y+popup.offsetHeight+8>window.innerHeight ?
+      (point?.y ?? rect.top)-popup.offsetHeight-4 : y)+'px'
+    popup.querySelector('button')?.focus({preventScroll:true})
+  }
+
+  function noteAction(action:'pin'|'link'|'move'|'copy'|'trash') {
+    menu.current?.hidePopover()
+    const n=menuNote
+    if (!n || locked || !library?.notes.includes(n)) return
+    if (action==='pin') {
+      const next=new Set(pins)
+      if (next.has(n.path)) next.delete(n.path)
+      else next.add(n.path)
+      savePins(next)
+      return
+    }
+    if (action==='link') return setLinkNote(n)
+    if (action==='trash') return void remove(n)
+    if (n!==note) select(n)
+    setDestination(noteFolder(n.path))
+    if (action==='move') setOperation('move')
+    else { setName(noteTitle(n)+' copy'); setCreating('copy') }
+  }
+
   async function organize(name = '') {
     if (!library || !operation || locked) return
     const root = library.root
@@ -129,12 +198,14 @@ export function Documents({ slots, openInbox, visible, hasProjects, delegate, pl
         next = await window.meshwork.changeLibrary({kind:'move',root,path:note.path,revision:note.revision,folder:destination.slice(0,-1)})
         nextPath = destination+note.path.split('/').at(-1)
         nextScope = destination
+        if (pins.has(note.path)) savePins(new Set([...pins].filter(p=>p!==note.path)))
       } else if (operation === 'create') {
         next = await window.meshwork.changeLibrary({kind:'create',root,path:activeFolder+name})
         nextScope = activeFolder+name+'/'
       } else if (operation === 'rename') {
         next = await window.meshwork.changeLibrary({kind:'rename',root,path,name})
         nextScope = folder(path)+name+'/'
+        savePins(renamePins(pins,activeFolder,nextScope))
         if (nextPath?.startsWith(activeFolder)) nextPath = nextScope+nextPath.slice(activeFolder.length)
       } else {
         next = await window.meshwork.changeLibrary({kind:'remove',root,path})
@@ -155,16 +226,17 @@ export function Documents({ slots, openInbox, visible, hasProjects, delegate, pl
       const next = await (choose === 'cloud' ? window.meshwork.useCloudLibrary() : choose ? window.meshwork.chooseLibrary() : window.meshwork.loadLibrary())
       if (!next) return
       setLibrary(next)
+      if (next.root !== library?.root) { setPins(loadPins(next.root)); setPinError('') }
       if (!choose && activeFolder && !libraryFolders(next).includes(activeFolder)) setScope('')
-      if (choose) { setQuick(''); setDraft(''); setSearch(''); setScope(''); setOpenOnly(false) }
+      if (choose) { setTargetId(undefined); setQuick(''); setDraft(''); setSearch(''); setScope(''); setOpenOnly(false) }
       select(next.notes.find(n => !choose && n.path === note?.path) ?? next.notes[0])
     } catch (e) { setError(errorMessage(e)) }
     finally { setBusy(false) }
   }
 
   useEffect(() => {
-    if ((visible || planner) && !locked && !creating) void refresh()
-  }, [visible, !!planner])
+    if ((visible || planner || targetsVisible) && !locked && !creating) void refresh()
+  }, [visible, !!planner, targetsVisible])
 
   useEffect(() => {
     if (!dirty && !saving && !busy) return
@@ -199,16 +271,18 @@ export function Documents({ slots, openInbox, visible, hasProjects, delegate, pl
     return () => clearTimeout(timer)
   }, [body, dirty, error, saving, busy, creating])
 
-  async function remove() {
-    if (!library || !note || locked) return
+  async function remove(target = note) {
+    if (!library || !target || locked) return
     setBusy(true)
     try {
-      const removed = await window.meshwork.trashNote({ root: library.root, path: note.path, revision: note.revision })
+      const removed = await window.meshwork.trashNote({ root: library.root, path: target.path, revision: target.revision })
       if (!removed) return
-      const notes = library.notes.filter(n => n.path !== note.path)
-      const position = results.findIndex(r => r.note.path === note.path)
+      if (pins.has(target.path)) savePins(new Set([...pins].filter(p=>p!==target.path)))
+      const notes = library.notes.filter(n => n.path !== target.path)
+      const position = results.findIndex(r => r.note.path === target.path)
       const next = results[position+1] ?? results[position-1]
       setLibrary({ ...library, notes })
+      if (note?.path !== target.path) return
       if (!next) { setOpenOnly(false); setSearch(''); setScope('') }
       select(next?.note ?? notes[0])
     } catch (e) { setError(errorMessage(e)) }
@@ -275,8 +349,25 @@ export function Documents({ slots, openInbox, visible, hasProjects, delegate, pl
   }
 
   function openNote(target?: Note, scope = '') {
-    if (!locked && (target || scope)) { setOpenOnly(false); setScope(scope); setSearch(''); select(target) }
+    if (!locked && (target || scope)) { setOpenOnly(false); setScope(scope); setSearch(''); select(scope ? firstNote(scope) : target) }
     showDocuments()
+  }
+
+  function noteRow({note:n,pending}: (typeof index)[number]) {
+    return <div className="note-row" key={n.path} onContextMenu={event=>{
+      event.preventDefault()
+      showNoteMenu(n,event.currentTarget,{x:event.clientX,y:event.clientY})
+    }}>
+      <button disabled={locked} className={n.path === note?.path ? 'current' : ''} onClick={() => select(n)}>
+        <b>{pins.has(n.path) && <Pin size={13} className="note-pin" aria-label="Pinned in folder"/>}{noteTitle(n)}</b><span>{noteFolder(n.path)} {new Date(n.modified).toLocaleDateString()}</span>
+        <span>{openOnly ? pending.map(i => i.text).join(" · ") : noteSummary(n.body)}</span>
+      </button>
+      <button className="icon-button note-actions" title="Note actions" aria-label={'Note actions for '+noteTitle(n)}
+        disabled={locked} popoverTarget="note-actions" onClick={event=>{
+          event.preventDefault()
+          showNoteMenu(n,event.currentTarget)
+        }}><Ellipsis size={18}/></button>
+    </div>
   }
 
   return <>
@@ -292,7 +383,10 @@ export function Documents({ slots, openInbox, visible, hasProjects, delegate, pl
     </>,slots.librarySettings)}
     <LibraryTools folders={folders} slots={slots} entries={index} tasks={tasks} locked={locked || !library} open={openNote} openTask={openTask}
       create={() => { showDocuments(); setDestination(activeFolder); setName(''); setCreating('new') }}/>
-    {planner ? <Planner quick={quick} setQuick={setQuick} openInbox={openInbox} page={planner} source={source} clearSource={clearSource} draft={draft} setDraft={setDraft} library={library} locked={locked} error={error}
+    {targetsVisible && (library ? <Targets key={library.root} library={library} id={targetId} select={setTargetId}
+      locked={locked} save={saveTarget} error={error} refresh={()=>void refresh()} openNote={openNote}/> :
+      <div className="content-page">{error || 'Opening library…'}<button className="button secondary" disabled={busy} onClick={()=>void refresh()}>Refresh</button></div>)}
+    {planner ? <Planner openTarget={openTarget} quick={quick} setQuick={setQuick} openInbox={openInbox} page={planner} source={source} clearSource={clearSource} draft={draft} setDraft={setDraft} library={library} locked={locked} error={error}
     refresh={() => void refresh()} write={write} tasks={tasks} openTask={openTask}
     delegate={hasProjects ? send : undefined} openNote={openNote}/> : visible && <div className="task-layout docs">
     <section className="docs-index">
@@ -322,7 +416,7 @@ export function Documents({ slots, openInbox, visible, hasProjects, delegate, pl
         setScope(next)
         setSearch('')
         setOpenOnly(false)
-        select(index.find(n => isTag(next) ? n.tags.includes(next) : noteFolder(n.note.path).startsWith(next))?.note)
+        select(firstNote(next))
       }}>
         <option value="">All documents ({index.length + listedBoards.length})</option>
         <optgroup label="Folders">{folders.map(f => <option key={f}>{f}</option>)}</optgroup>
@@ -334,21 +428,30 @@ export function Documents({ slots, openInbox, visible, hasProjects, delegate, pl
         <button className="icon-button" title="Delete empty folder" aria-label="Delete empty folder" disabled={locked} onClick={() => setOperation('remove')}><Trash2 size={15}/></button>
       </>}
       </div>
+      {activeFolder && !virtualCalendar && <Backlinks resource={{kind:'folder',path:activeFolder.slice(0,-1)}}
+        targets={library?.targets??[]} save={saveTarget} open={openTarget} locked={locked}/>}
       <div className="segment docs-filter">
         <button className={!openOnly ? 'selected' : ''} onClick={() => setOpenOnly(false)}>All</button>
         <button className={openOnly ? 'selected' : ''} onClick={() => setOpenOnly(true)}>Open items · {index.reduce((count,n) => count+n.pending.length,0)}</button>
       </div>
-      <div className="docs-results">
+      <div className="docs-results" onScroll={()=>menu.current?.hidePopover()}>
+        {pinned.map(noteRow)}
         {boards.map(board => <button key={board.path} disabled={locked} title={board.path} onClick={() => void openDrawing(board.path)}>
           <b><PencilRuler size={14}/> {embeddedPath.test(board.path) ? 'Embedded drawing · '+board.path.split('/').at(-1)?.slice(0,8) : board.path.slice(folder(board.path).length).replace(/\.excalidraw$/i,'')}</b>
           <span>{folder(board.path)} Drawing · {new Date(board.modified).toLocaleDateString()}</span>
         </button>)}
-        {results.map(({note:n, pending}) => <button disabled={locked} className={n.path === note?.path ? 'current' : ''} key={n.path} onClick={() => select(n)}>
-          <b>{noteTitle(n)}</b><span>{noteFolder(n.path)} {new Date(n.modified).toLocaleDateString()}</span>
-          <span>{openOnly ? pending.map(i => i.text).join(" · ") : noteSummary(n.body)}</span>
-        </button>)}
+        {rest.map(noteRow)}
         {!busy && !results.length && !boards.length && <p className="muted">{index.length ? 'No matching notes.' : 'No notes yet.'}</p>}
       </div>
+      <div ref={menu} className="task-row-menu docs-menu" id="note-actions" popover="auto">
+        <button onClick={()=>noteAction('pin')}>{menuPinned?<><PinOff size={16}/>Unpin from folder</>:<><Pin size={16}/>Pin in folder</>}</button>
+        <button onClick={()=>noteAction('link')}><Target size={16}/>Link to target</button>
+        <button onClick={()=>noteAction('move')}><FolderInput size={16}/>Move note</button>
+        <button onClick={()=>noteAction('copy')}><Copy size={16}/>Save a copy</button>
+        <button onClick={()=>noteAction('trash')} className="task-menu-delete"><Trash2 size={16}/>Move to Trash</button>
+      </div>
+      {pinError && <p role="alert">{pinError}</p>}
+      {linkNote && <LinkTargetDialog resource={{kind:'note',path:linkNote.path}} targets={library?.targets??[]} save={saveTarget} close={()=>setLinkNote(undefined)}/>}
       {!!library?.skipped.length && <details><summary>{library.skipped.length} unavailable or over limit</summary>{library.skipped.join(', ')}</details>}
     </section>
     <section className="docs-pane">
@@ -361,6 +464,7 @@ export function Documents({ slots, openInbox, visible, hasProjects, delegate, pl
         </div>}
       </div>}
       {note ? <>
+        <Backlinks resource={{kind:'note',path:note.path}} targets={library?.targets??[]} save={saveTarget} open={openTarget} locked={locked}/>
         <div className="docs-head">
           <div><button className="note-folder" title="Move note" aria-label="Move note" disabled={locked}
               onClick={() => { setDestination(noteFolder(note.path)); setOperation('move') }}>

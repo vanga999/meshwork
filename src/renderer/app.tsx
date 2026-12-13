@@ -2,7 +2,7 @@ import { AppleSelections, loadAppleSelection, saveAppleSelection } from './apple
 import type { PlannerPage, ItemSource } from '../shared/planner.ts'
 import { saveAppearance, savedAppearance, type Appearance } from './appearance.ts'
 import { Documents } from './documents.tsx'
-import { Sun, Moon, CalendarDays, ListChecks, NotebookText, Bot as BotIcon, ChevronRight, Folder, Inbox, Layers3, MessageCircle, Network, PanelLeftClose, PanelLeftOpen, Play, Plus, Settings, Terminal, Users, X } from 'lucide-react'
+import { Target, Sun, Moon, CalendarDays, ListChecks, NotebookText, Bot as BotIcon, ChevronRight, Folder, Inbox, Layers3, MessageCircle, Network, PanelLeftClose, PanelLeftOpen, Play, Plus, Settings, Terminal, Users, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { defaultPersonalProfile, type PersonalProfile } from '../shared/personal-profile.ts'
 import { agentDriverNames, agentIdSchema, canReviewTask, defaultAgentLabel, type AgentId, type Dashboard, type Task } from '../shared/workflow.ts'
@@ -13,13 +13,13 @@ import { TaskProjects } from './task-projects.tsx'
 import { TaskDetail, TaskInfoDialog } from './task.tsx'
 import { WorkflowEditor } from './workflow-editor.tsx'
 
-type Page = PlannerPage | 'documents' | 'tasks' | 'chat' | 'projects' | 'bots' | 'settings' | 'personal'
+type Page = PlannerPage | 'targets' | 'documents' | 'tasks' | 'chat' | 'projects' | 'bots' | 'settings' | 'personal'
 type Modal = { kind: 'bot' | 'project' | 'workflow'; id?: string } | { kind: 'task'; objective?: string; item?: ItemSource; projectId?: string } | { kind: 'task-info' | 'delete-task'; taskId: string } | { kind: 'agent-connection'; agent: AgentId } | { kind: 'agent-profile'; agent?: AgentId } | { kind: 'chat-group' }
 type Filter = 'all' | 'active' | 'done'
-const pageLabels: Record<Page, string> = { today: 'Today', inbox: 'Inbox', calendar: 'Calendar', documents: 'Documents', tasks: 'Tasks', chat: 'Chat', projects: 'Projects', bots: 'Bots', settings: 'Agents', personal: 'Settings' }
+const pageLabels: Record<Page, string> = { today: 'Today', inbox: 'Inbox', calendar: 'Calendar', targets: 'Targets', documents: 'Documents', tasks: 'Tasks', chat: 'Chat', projects: 'Projects', bots: 'Bots', settings: 'Agents', personal: 'Settings' }
 const navItems = [
   { page: 'today', Icon: Sun }, { page: 'inbox', Icon: Inbox }, { page: 'calendar', Icon: CalendarDays },
-  { page: 'documents', Icon: NotebookText }, { page: 'tasks', Icon: ListChecks }, { page: 'chat', Icon: MessageCircle }, { page: 'projects', Icon: Folder }, { page: 'bots', Icon: BotIcon }, { page: 'settings', Icon: Terminal }] as const
+  { page: 'targets', Icon: Target }, { page: 'documents', Icon: NotebookText }, { page: 'tasks', Icon: ListChecks }, { page: 'chat', Icon: MessageCircle }, { page: 'projects', Icon: Folder }, { page: 'bots', Icon: BotIcon }, { page: 'settings', Icon: Terminal }] as const
 const sidebarStorageKey = 'meshwork.sidebar-collapsed'
 const filters = [{ value: 'all', label: 'All' }, { value: 'active', label: 'In progress' }, { value: 'done', label: 'Finished' }] as const
 const active = (task: Task) => canReviewTask(task) || ['queued', 'running', 'waiting'].includes(task.status)
@@ -165,7 +165,7 @@ export function App() {
       {error && <div className="error-banner" role="alert"><span>{error}</span><button className="icon-button" aria-label="Dismiss error" onClick={() => setError('')}><X size={17} /></button></div>}
 
       <AppleSelections value={appleSelection}>
-        <Documents slots={{toolbar,sidebar,librarySettings}} openInbox={() => { setSource(undefined); setPage('inbox') }} visible={page === 'documents'} hasProjects={hasProjects}
+        <Documents targetsVisible={page === 'targets'} showTargets={() => setPage('targets')} slots={{toolbar,sidebar,librarySettings}} openInbox={() => { setSource(undefined); setPage('inbox') }} visible={page === 'documents'} hasProjects={hasProjects}
           planner={page === 'today' || page === 'calendar' || page === 'inbox' ? page : undefined}
           source={page === 'inbox' ? source : undefined} clearSource={() => setSource(undefined)}
           tasks={data.tasks} showDocuments={() => setPage('documents')}

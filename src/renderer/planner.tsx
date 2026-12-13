@@ -1,3 +1,4 @@
+import { needsReview } from '../shared/targets.ts'
 import { useContext, useEffect, useMemo, useState } from 'react'
 import { ArrowUpRight, CheckCheck, Clock3, CircleDashed, Inbox, CalendarClock, ChevronLeft, ChevronRight, FileText, Play, Plus, RefreshCw } from 'lucide-react'
 import { noteLabel, actions, toggleAction, type Library, type Note } from '../shared/library.ts'
@@ -12,6 +13,7 @@ import './planner.css'
 
 type Row = { note: Note; item: Action }
 type Props = {
+  openTarget(id:string):void
   openInbox(): void; quick:string; setQuick(value:string):void; source?: ItemSource; clearSource(): void; draft: string; setDraft(value:string): void
   page: PlannerPage; library?: Library; locked: boolean; error: string; tasks: Task[]
   refresh(): void; openTask(task: Task): void; openNote(note?: Note): void
@@ -126,7 +128,7 @@ function ScheduleDialog({ row: {note,item}, day, close, write }: { row: Row; day
   </DialogForm>
 }
 
-export function Planner({ openInbox, quick, setQuick, page, source, clearSource, draft, setDraft, library, tasks, openTask, openNote, delegate, write, error, refresh, locked }: Props) {
+export function Planner({ openTarget, openInbox, quick, setQuick, page, source, clearSource, draft, setDraft, library, tasks, openTask, openNote, delegate, write, error, refresh, locked }: Props) {
   const [today,setToday] = useState(() => dayKey())
   const [week,setWeek] = useState(false)
   const [calendarDraft,setCalendarDraft] = useState<CalendarDraft>()
@@ -289,6 +291,10 @@ export function Planner({ openInbox, quick, setQuick, page, source, clearSource,
       })}/> : <Month day={day} today={today} dates={dates} items={items} select={setSelected} open={draft => { if (!locked) setCalendarDraft(draft) }}/>}
     </>}
     <div className="plan-list">
+        {daily && day===today && library?.targets?.filter(t=>needsReview(t,today)).sort((a,b)=>a.next.localeCompare(b.next)).map(t=>
+          <button className="target-reminder" key={t.id} onClick={()=>openTarget(t.id)}>
+            <CalendarClock size={16}/> Review · {t.title}<small>{t.next}</small><ArrowUpRight size={14}/>
+          </button>)}
         {source ? <div className="actions">
           <button className="button secondary" onClick={clearSource}>All inbox items</button>
           <small>Source · {filtered[0] ? noteLabel(filtered[0].note) : source.path}</small>

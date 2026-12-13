@@ -4,6 +4,7 @@ export const channels = {
   loadBoard: 'meshwork:load-board',
   saveBoard: 'meshwork:save-board',
   boardPreview: 'meshwork:board-preview',
+  saveTarget: 'meshwork:save-target',
   loadLibrary: 'meshwork:load-library',
   useCloudLibrary: 'meshwork:cloud-library',
   changeLibrary: 'meshwork:change-library',

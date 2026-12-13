@@ -1,0 +1,49 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Meshwork · Targets 交互原型</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#242e38;font:14px/1.65 system-ui;background:#fff}header,section,.row,nav{display:flex;align-items:center;gap:10px;flex-wrap:wrap}header{padding:15px 24px;border-bottom:1px solid #e8eaed}b{font-weight:620}header b{font-size:17px;letter-spacing:-.5px}small,.muted{color:#707986;font-size:13px}header small,.push{margin-left:auto}main{display:grid;grid-template-columns:310px minmax(0,1fr);min-height:calc(100vh - 63px)}aside{background:#f7f8fa;border-right:1px solid #e7eaed;padding:24px 16px}article{padding:36px clamp(22px,5vw,88px);max-width:1000px;width:100%;margin:0 auto}h1,h2,h3,p{margin:0}h1{font-size:25px;line-height:1.35}h2{font-size:19px}h3{font-size:15px;margin:26px 0 10px}button,select,input,textarea{font:inherit;color:inherit;background:white;border:1px solid #dce1e6;border-radius:8px;padding:6px 11px}button{cursor:pointer}button:hover{background:#edf0f5}.primary{background:#285e54;color:white;border-color:transparent}.primary:hover{background:#20493f}.link,nav button{border:0;background:transparent;color:#516573;padding:4px 6px}.link{color:#216f61}nav{gap:3px;margin:18px 0}nav .active,.selected{background:#e0efe9;color:#17584c}.card{display:block;text-align:left;width:100%;border:0;padding:14px;margin:6px 0}.card:not(.selected){background:transparent}.card:hover{background:#eaf0ef}.card b{display:block;margin:3px 0}span{display:inline-block;border-radius:5px;background:#edf1f5;color:#546270;font-size:12px;padding:2px 7px}.risk{background:#fff0da;color:#965716}.ok{background:#e2f3ec;color:#216450}.box{background:#f6f8fa;border-radius:12px;padding:17px 20px;margin:18px 0 24px}.box p{margin:4px 0 12px}.line{padding:12px 0;border-bottom:1px solid #ebedef}.entry{border-left:2px solid #d8e5e1;padding:0 0 22px 20px;position:relative}.entry:before{content:"";position:absolute;background:#39786b;border-radius:50%;width:9px;height:9px;left:-5.5px;top:7px}.entry p{margin:6px 0;white-space:pre-wrap}dialog{width:min(480px,94vw);padding:24px;border:0;border-radius:15px;color:inherit}dialog::backdrop{background:#13223655}label{display:block;margin:12px 0}input:not([type=checkbox]),textarea,select{display:block;width:100%;margin-top:5px}input[type=checkbox]{accent-color:#285e54}form section{justify-content:flex-end;margin-top:22px}body{overflow-wrap:anywhere}@media(max-width:740px){main{display:block}aside{padding:12px}.card{padding:8px}article{padding:20px}header small{margin:0}}
+</style>
+<header><b>◎ Meshwork</b>　 /　 Targets <small>交互示例 · 模拟日期 2026-12-13 · 刷新后重置</small></header>
+<main><aside><section><h2>目标</h2><button class="push" onclick="createTarget()">＋ 新建目标</button></section><nav id="filters"></nav><div id="list"></div></aside><article id="detail"></article></main>
+<dialog id="modal"><form id="editor"></form></dialog>
+<script>
+const $=id=>document.getElementById(id),esc=s=>String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+const paths=['入库/测试/回归记录.md','入库/测试/异常/重复回调.md','会议/现场窗口纪要.md','入库/回退方案.md'],sources=['入库/','入库/测试/',...paths]
+const today='2026-12-13',targets=[
+{title:'让入库流程具备上线条件',long:true,criteria:'联调、回退演练和现场验收均通过，取得签字记录。',due:'2027-03-31',next:'2026-12-31',links:[0],reviews:[['2026-11-30','顺利','已确认验收范围，先完成 10 个入库场景。','核对现场时间',[]]]},
+{title:'完成入库联调验证',parent:0,criteria:'10 个场景全部通过，重复回调不产生重复入库单。',due:'2026-12-25',next:today,links:[1,4],reviews:[['2026-12-06','有风险','已通过 6/10 个场景，重复回调问题仍需验证。','补测重复回调',[0]],['2026-11-29','顺利','已确定联调范围和测试环境。','准备测试数据',[]]]},
+{title:'完成回退演练',parent:0,criteria:'完成一次演练并保留恢复记录。',due:'2027-01-15',next:'2026-12-20',links:[5],reviews:[]}]
+let index=1,filter='全部'
+const health=t=>t.reviews[0]?.[1]||'尚未评估',badge=h=>'<span class="'+(h==='顺利'?'ok':h==='尚未评估'?'':'risk')+'">'+h+'</span>',term=t=>t.long?'长期':'短期',pending=t=>t.next&&t.next<=today
+const docs=t=>paths.filter(p=>t.links.some(i=>sources[i].endsWith('/')?p.startsWith(sources[i]):p===sources[i]))
+function go(i){index=i;filter='全部';render()}
+function render(){
+ const t=targets[index],kids=targets.filter(k=>k.parent===index)
+ $('filters').innerHTML=['全部','待复盘','短期','长期'].map(f=>`<button class="${filter===f?'active':''}" onclick="filter='${f}';render()">${f}</button>`).join('')
+ $('list').innerHTML=targets.filter(x=>filter==='全部'||filter===term(x)||filter==='待复盘'&&pending(x)).sort((a,b)=>(a.next||'z').localeCompare(b.next||'z')).map(x=>`<button class="card ${x===t?'selected':''}" onclick="index=${targets.indexOf(x)};render()"><small>${term(x)}　${pending(x)?'<span class="risk">待复盘</span>':''}</small><b>${esc(x.title)}</b><small>${health(x)} · ${x.next?x.next.slice(5)+' 复盘':'未排复盘'}</small></button>`).join('')||'暂无符合条件的目标'
+ $('detail').innerHTML=`<section style="margin-bottom:14px"><small>${term(t)}目标</small>${t.parent!=null?`<button class="link" onclick="go(${t.parent})">↑ ${esc(targets[t.parent].title)}</button>`:''}</section>
+ <section><h1>${esc(t.title)}</h1>${badge(health(t))}<button class="primary push" onclick="review()">写复盘</button></section>
+ <div class="box"><small>成功标准</small><p>${esc(t.criteria||'待补充')}</p><section>目标日　${t.due||'未定'}　 下次复盘　${t.next||'未安排'} ${pending(t)?'<span class="risk">待复盘</span>':''}</section></div>
+ ${t.long?'<h3>短期目标</h3>'+kids.map(k=>`<section class="line"><button class="link" onclick="go(${targets.indexOf(k)})">${esc(k.title)} ↗</button>${badge(health(k))}<small>${k.reviews[0]?.[0]||''} ${esc(k.reviews[0]?.[2]||'')}</small></section>`).join('')+'<button class="link" onclick="createTarget(true)">＋ 添加短期目标</button>':''}
+ <section><h3 style="margin:0">关联资料 · ${docs(t).length} 篇笔记</h3><button class="link push" onclick="linkDocs()">＋ 管理关联</button></section>
+ ${t.links.map(i=>`<div class="line">${i<2?'▣ 目录　':'▤ 笔记　'}${sources[i]} ${i<2?'<small>　含子目录</small>':''}</div>`).join('')}
+ ${docs(t).length?'<details><summary class="muted" style="cursor:pointer;padding:9px 0">查看去重后的笔记</summary>'+docs(t).join('<br>')+'</details>':''}
+ <h3>复盘记录 · ${t.reviews.length}</h3>${t.reviews.map(([date,h,s,a,refs])=>`<div class="entry"><section><b>${date}</b>${badge(h)}</section><p>${esc(s)}</p>${a?'下一步　'+esc(a):''}<div class="muted">${refs.map(i=>'▤ '+paths[i]).join('　')}</div></div>`).join('')||'还没有记录，可随时写下第一次判断。'}`
+}
+function show(title,html,save){
+ $('editor').innerHTML='<h2>'+title+'</h2>'+html+'<section><button type="button" onclick="$(\'modal\').close()">取消</button><button class="primary">保存</button></section>'
+ $('editor').onsubmit=e=>{e.preventDefault();save(new FormData(e.target));$('modal').close();render()};$('modal').showModal()
+}
+function createTarget(child=false){
+ show('新建目标',`<label>目标名称<input required name="title" pattern=".*\\S.*" maxlength="80"></label><label>周期<select name="term" onchange="this.form.parent.disabled=this.value==='长期'"><option>短期</option><option>长期</option></select></label><label>所属长期目标<select name="parent"><option value="">独立目标</option>${targets.map((t,i)=>t.long?`<option value="${i}" ${child&&index===i?'selected':''}>${esc(t.title)}</option>`:'').join('')}</select></label><label>怎样算完成？<textarea name="criteria"></textarea></label><label>目标日<input type="date" name="due"></label>`,f=>{
+ const long=f.get('term')==='长期';targets.push({title:f.get('title'),long,parent:f.get('parent')?Number(f.get('parent')):null,criteria:f.get('criteria'),due:f.get('due'),next:long?'2027-01-13':'2026-12-20',links:[],reviews:[]});go(targets.length-1)})
+}
+function check(i,p,yes){return `<label><input type="checkbox" name="ref" value="${i}" ${yes?'checked':''}> ${p}</label>`}
+function linkDocs(){
+ const t=targets[index];show('管理关联','<small>目录包含子目录。取消勾选只解除关联。</small>'+sources.map((p,i)=>check(i,p,t.links.includes(i))).join(''),f=>t.links=f.getAll('ref').map(Number))
+}
+function review(){
+ const t=targets[index];show('写复盘 · '+today,`<small>上次下一步　${esc(t.reviews[0]?.[3]||'暂无')}</small><label>当前判断<select name="health">${['顺利','有风险','受阻'].map(h=>'<option '+(health(t)===h?'selected':'')+'>'+h+'</option>').join('')}</select></label><label>本次结论<textarea name="summary" rows="3" required placeholder="哪些结果改变了你的判断？" oninput="this.setCustomValidity(this.value.trim()?'':'请填写结论')"></textarea></label><label>下一步<input name="action"></label>${docs(t).length?'引用笔记':''}${docs(t).map(p=>check(paths.indexOf(p),p,false)).join('')}<label>下次复盘<input type="date" name="next" min="2026-12-14" value="${t.long?'2027-01-13':'2026-12-20'}"></label>`,f=>{t.reviews.unshift([today,f.get('health'),f.get('summary'),f.get('action'),f.getAll('ref').map(Number)]);t.next=f.get('next');filter='全部'})
+}
+render()
+</script></html>
