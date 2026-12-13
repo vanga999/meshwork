@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import { queryApple, writeApple } from '../runtime/apple.ts'
 import { actions } from '../shared/library.ts'
+import { saveTarget } from '../runtime/targets.ts'
 import { cloudLibrary, defaultLibrary, changeLibrary, loadBoard, saveBoard, boardPreview, scanLibrary, trashNote, writeNote } from '../runtime/library.ts'
 import { statSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
@@ -105,6 +106,7 @@ else {
       writes = result.then(() => {}, () => {})
       return result
     }
+    register(channels.saveTarget, input => queueLibraryChange(root => saveTarget(root,input)))
     register(channels.changeLibrary, input => queueLibraryChange(root => changeLibrary(root,input)))
     register(channels.useCloudLibrary, async () => {
       if (process.platform !== 'darwin') throw new Error('iCloud Drive is available on macOS.')

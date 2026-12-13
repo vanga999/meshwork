@@ -80,3 +80,9 @@ Double-click a date or click **New**. **Event** and **Reminder** save directly t
 Check a reminder in the day agenda to complete it. Use **Show completed** to reopen it. Reminders with no due date are omitted. If an item changes elsewhere during editing, keep a copy of your changes and refresh before retrying.
 
 The **Note** button lets you choose a folder (default `Calendar/`) before saving the event title and time. The library may sync via iCloud Drive. Edit the note title to update its first Markdown heading. Older calendar notes appear under `Calendar/` while their files remain in `Meetings/`. The same calendar and occurrence identifiers reopen the note. Account or identifier changes can break the association. Calendar changes do not modify existing notes.
+
+## Targets and reviews
+
+In **Targets → New target**, set success criteria and an optional target date. Short-term targets can stand alone or belong to a long-term target. Reviews default to seven days or one month ahead. Clear the review date to turn reminders off. **Today** lists active targets due for review. Use **Write review** to record outcomes, cite notes and choose the next date. Backdated entries keep current reminders and health unchanged. Use **Edit** to pause or finish a target and **Archive** to reopen one.
+
+Use **Manage links** or link a note or folder from **Documents**. Folders include nested notes on refresh. Unlinking preserves files and review history. References open current content. Reconnect files moved outside Meshwork manually. Back up the library's hidden `.meshwork/targets/` directory, which holds one JSON file per target (up to 4 MiB each). Cross-device iCloud sync is unverified. Avoid simultaneous edits.

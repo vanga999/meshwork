@@ -1,3 +1,4 @@
+import { readTargets, moveTargetLinks } from './targets.ts'
 import { boardTarget, boardWrite, checkBoard, embeddedPath, maxBoardBytes, type Board, type BoardInfo } from '../shared/boards.ts'
 import { createHash, randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
@@ -57,7 +58,7 @@ export async function scanLibrary(root: string): Promise<Library> {
     }
   }
   await walk('')
-  return { root, folders:folders.sort(), boards: boards.sort((a,b) => b.modified - a.modified), notes: notes.sort((a,b) => b.modified - a.modified), skipped }
+  return { root, targets:await readTargets(root,skipped), folders:folders.sort(), boards: boards.sort((a,b) => b.modified - a.modified), notes: notes.sort((a,b) => b.modified - a.modified), skipped }
 }
 
 function libraryParts(root: string, input: { root: string; path: string }) {
@@ -224,6 +225,7 @@ async function available(parent:string,name:string,placeholderOnly = false) {
 export async function changeLibrary(root:string, raw:unknown):Promise<Library> {
   const input = libraryChange.parse(raw)
   await directory(root)
+  let failed:string[] = []
   if (input.kind === 'move') {
     const filename = documentParts(root,input).at(-1)!
     const path = input.folder ? input.folder+'/'+filename : filename
@@ -243,6 +245,7 @@ export async function changeLibrary(root:string, raw:unknown):Promise<Library> {
     } catch {
       throw new Error('The new copy was saved but the original could not be removed. Refresh and review both files.')
     }
+    failed = await moveTargetLinks(root,input.path,path,false)
   } else {
     const parts = libraryParts(root,input)
     const target = join(root,input.path)
@@ -265,8 +268,11 @@ export async function changeLibrary(root:string, raw:unknown):Promise<Library> {
         libraryParts(root,{root,path:input.name})
         await available(dirname(target),input.name)
         await rename(target,join(dirname(target),input.name))
+        failed = await moveTargetLinks(root,input.path,input.path.slice(0,input.path.lastIndexOf('/')+1)+input.name,true)
       }
     }
   }
-  return scanLibrary(root)
+  const library = await scanLibrary(root)
+  if (failed.length) library.skipped.push("Check target links after move: "+failed.join(", "))
+  return library
 }

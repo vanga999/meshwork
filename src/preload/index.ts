@@ -10,6 +10,7 @@ const api: DesktopApi = {
   loadBoard: input => ipcRenderer.invoke(channels.loadBoard,input),
   saveBoard: input => ipcRenderer.invoke(channels.saveBoard,input),
   boardPreview: input => ipcRenderer.invoke(channels.boardPreview,input),
+  saveTarget: input => ipcRenderer.invoke(channels.saveTarget,input),
   loadLibrary: () => ipcRenderer.invoke(channels.loadLibrary),
   useCloudLibrary: () => ipcRenderer.invoke(channels.useCloudLibrary),
   changeLibrary: input => ipcRenderer.invoke(channels.changeLibrary,input),

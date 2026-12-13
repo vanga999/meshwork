@@ -16,11 +16,11 @@
   .docs-toolbar b:last-child { display:inline }
 }
 .docs-results { flex:1; overflow:auto; min-height:80px }
-.docs-results button { display:grid; gap:4px; padding:12px; width:100%; text-align:left; background:none; border:1px solid transparent; border-radius:8px; color:var(--ink) }
-.docs-results button:hover, .docs-results .current { background:var(--raised) }
+.docs-results button:not(.note-actions) { display:grid; gap:4px; padding:12px; width:100%; text-align:left; background:none; border:1px solid transparent; border-radius:8px; color:var(--ink) }
+.docs-results button:not(.note-actions):hover, .docs-results .current { background:var(--raised) }
 .docs-results .current { background:light-dark(#fff0eb,#3b2926) }
 .docs-results .current b { color:var(--accent) }
-.docs-results button > * { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; direction:ltr }
+.docs-results button:not(.note-actions) > * { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; direction:ltr }
 .docs span:not(.empty-icon), .docs small { color:var(--muted); font-size:12px }
 .docs-pane { padding:24px clamp(16px,3vw,44px) }
 .docs-head, .docs-items > div { display:flex; justify-content:space-between; align-items:center; gap:12px; overflow-wrap:anywhere }
@@ -65,3 +65,11 @@ dialog.drawing[open] { display:flex; flex-direction:column; width:100vw; height:
 .folder-filter .icon-button { flex:none; height:27px; width:27px }
 .note-folder { display:flex; align-items:center; gap:4px; padding:0; background:none; border:0; font-size:12px; color:var(--muted); max-width:100%; overflow-wrap:anywhere }
 .note-folder:hover { color:var(--accent) }
+
+.note-row { position:relative }
+.note-row > button:first-child b { padding-right:28px }
+.note-row .note-actions { position:absolute; right:6px; top:6px; border-radius:50% }
+.note-row .current + .note-actions { color:var(--accent) }
+.note-row .note-actions:hover:enabled { background:var(--line) }
+#note-actions { border-radius:12px; background:var(--surface) }
+.note-row .note-pin { color:var(--accent); margin-right:5px; vertical-align:-1px; fill:currentColor }
