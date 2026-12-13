@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, realpath } from 'node:fs/promises'
-import { queryApple } from '../runtime/apple.ts'
+import { realpath } from 'node:fs/promises'
+import { queryApple, writeApple } from '../runtime/apple.ts'
 import { actions } from '../shared/library.ts'
-import { loadBoard, saveBoard, boardPreview, scanLibrary, trashNote, writeNote } from '../runtime/library.ts'
+import { cloudLibrary, defaultLibrary, changeLibrary, loadBoard, saveBoard, boardPreview, scanLibrary, trashNote, writeNote } from '../runtime/library.ts'
 import { statSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -79,13 +79,14 @@ else {
 
     const store = new SqliteStore(join(app.getPath('userData'), 'meshwork.sqlite'))
     register(channels.apple, queryApple)
+    register(channels.writeApple, writeApple)
     const libraryKey = 'document-library'
     async function libraryRoot() {
       const selected = store.getSetting(libraryKey)
       if (selected) return selected
-      const local = join(app.getPath('userData'), 'Documents')
-      await mkdir(local, { recursive: true })
-      return realpath(local)
+      const root = await defaultLibrary(join(app.getPath('userData'),'Documents'),process.platform === 'darwin' ? app.getPath('home') : undefined)
+      if (!store.getSetting(libraryKey)) store.setSetting(libraryKey,root)
+      return store.getSetting(libraryKey) ?? root
     }
     let writes = Promise.resolve()
     register(channels.loadLibrary, async () => scanLibrary(await libraryRoot()))
@@ -104,6 +105,13 @@ else {
       writes = result.then(() => {}, () => {})
       return result
     }
+    register(channels.changeLibrary, input => queueLibraryChange(root => changeLibrary(root,input)))
+    register(channels.useCloudLibrary, async () => {
+      if (process.platform !== 'darwin') throw new Error('iCloud Drive is available on macOS.')
+      const library = await scanLibrary(await cloudLibrary(app.getPath('home')))
+      store.setSetting(libraryKey,library.root)
+      return library
+    })
     register(channels.loadBoard, input => queueLibraryChange(root => loadBoard(root, input)))
     register(channels.saveBoard, input => queueLibraryChange(root => saveBoard(root, input)))
     register(channels.boardPreview, input => queueLibraryChange(root => boardPreview(root, input)))

@@ -1,8 +1,10 @@
+import { createPortal } from 'react-dom'
+import { FolderDialog, FolderPicker } from './folders.tsx'
 import { Drawing } from './drawing.tsx'
 import { boardLink, checkBoard, embeddedPath, emptyBoard, maxBoardBytes, type Board } from '../shared/boards.ts'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { BookOpen, Ellipsis, PencilRuler, Upload, CalendarDays, FolderOpen, ListChecks, Plus, RefreshCw, Play, Trash2 } from 'lucide-react'
-import { actions, toggleAction, type Library, type Note } from '../shared/library.ts'
+import { FolderPlus, FolderPen, ChevronDown, BookOpen, Ellipsis, PencilRuler, Upload, CalendarDays, FolderOpen, ListChecks, Plus, RefreshCw, Play, Trash2 } from 'lucide-react'
+import { libraryFolders, calendarTitle, setCalendarTitle, isCalendarNote, noteTitle, noteFolder, noteLabel, actions, toggleAction, type Library, type Note } from '../shared/library.ts'
 import { dayKey, reschedule, type Action, type ItemSource, type PlannerPage } from '../shared/planner.ts'
 import type { Task } from '../shared/workflow.ts'
 import { LibraryTools, type ToolSlots } from './library-tools.tsx'
@@ -13,6 +15,7 @@ import './documents.css'
 const MarkdownPreview = lazy(() => import('./markdown-preview.tsx'))
 const folder = (path: string) => path.slice(0, path.lastIndexOf('/') + 1)
 const title = (path: string) => path.slice(folder(path).length, -3)
+const isTag = (scope:string) => scope.startsWith('#') && !scope.endsWith('/')
 const tags = (body: string) => Array.from(body.matchAll(/(?:^|\s)(#[\p{L}\p{N}_-]+)/gu), m => m[1])
 
 function noteSummary(body: string) {
@@ -40,6 +43,13 @@ export function Documents({ slots, openInbox, visible, hasProjects, delegate, pl
   const [scope, setScope] = useState('')
   const [preview, setPreview] = useState(false)
   const [creating, setCreating] = useState<'new' | 'copy' | 'drawing'>()
+  const [destination,setDestination] = useState('')
+  const [operation,setOperation] = useState<'create'|'rename'|'remove'|'move'>()
+  const folders = useMemo(() => libraryFolders(library),[library])
+  const activeFolder = isTag(scope) ? '' : scope
+  const virtualCalendar = activeFolder === 'Calendar/' && !library?.folders.includes('Calendar') &&
+    library?.notes.some(n => n.path.startsWith('Meetings/') && noteFolder(n.path) === 'Calendar/') &&
+    !library?.notes.some(n => n.path.startsWith('Calendar/'))
   const [name, setName] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -49,9 +59,9 @@ export function Documents({ slots, openInbox, visible, hasProjects, delegate, pl
   const locked = dirty || saving || busy || !!drawing
   const items = useMemo(() => actions(body), [body])
   const index = useMemo(() => (library?.notes ?? []).map(n => ({
-    note: n, text: (n.path + '\n' + n.body).toLowerCase(), tags: tags(n.body), pending: actions(n.body).filter(i => !i.done),
+    note: n, text: (noteLabel(n) + '\n' + n.body).toLowerCase(), tags: tags(n.body), pending: actions(n.body).filter(i => !i.done),
   })), [library])
-  const results = index.filter(n => (!openOnly || n.pending.length > 0) && (!scope || (scope.startsWith('#') ? n.tags.includes(scope) : n.note.path.startsWith(scope)))
+  const results = index.filter(n => (!openOnly || n.pending.length > 0) && (!scope || (isTag(scope) ? n.tags.includes(scope) : noteFolder(n.note.path).startsWith(scope)))
     && n.text.includes(search.trim().toLowerCase()))
 
   const listedBoards = useMemo(() => (library?.boards ?? []).filter(b =>
@@ -105,12 +115,47 @@ export function Documents({ slots, openInbox, visible, hasProjects, delegate, pl
     setError('')
   }
 
-  async function refresh(choose = false) {
+  async function organize(name = '') {
+    if (!library || !operation || locked) return
+    const root = library.root
+    const path = activeFolder.slice(0,-1)
+    let nextScope = activeFolder
+    let nextPath = note?.path
     setBusy(true)
     try {
-      const next = await (choose ? window.meshwork.chooseLibrary() : window.meshwork.loadLibrary())
+      let next:Library
+      if (operation === 'move') {
+        if (!note) return
+        next = await window.meshwork.changeLibrary({kind:'move',root,path:note.path,revision:note.revision,folder:destination.slice(0,-1)})
+        nextPath = destination+note.path.split('/').at(-1)
+        nextScope = destination
+      } else if (operation === 'create') {
+        next = await window.meshwork.changeLibrary({kind:'create',root,path:activeFolder+name})
+        nextScope = activeFolder+name+'/'
+      } else if (operation === 'rename') {
+        next = await window.meshwork.changeLibrary({kind:'rename',root,path,name})
+        nextScope = folder(path)+name+'/'
+        if (nextPath?.startsWith(activeFolder)) nextPath = nextScope+nextPath.slice(activeFolder.length)
+      } else {
+        next = await window.meshwork.changeLibrary({kind:'remove',root,path})
+        nextScope = folder(path)
+      }
+      setLibrary(next)
+      setScope(nextScope)
+      setOpenOnly(false)
+      setSearch('')
+      select(next.notes.find(n => n.path === nextPath && noteFolder(n.path).startsWith(nextScope)) ?? next.notes.find(n => noteFolder(n.path).startsWith(nextScope)))
+      setOperation(undefined)
+    } finally { setBusy(false) }
+  }
+
+  async function refresh(choose:boolean|'cloud' = false) {
+    setBusy(true)
+    try {
+      const next = await (choose === 'cloud' ? window.meshwork.useCloudLibrary() : choose ? window.meshwork.chooseLibrary() : window.meshwork.loadLibrary())
       if (!next) return
       setLibrary(next)
+      if (!choose && activeFolder && !libraryFolders(next).includes(activeFolder)) setScope('')
       if (choose) { setQuick(''); setDraft(''); setSearch(''); setScope(''); setOpenOnly(false) }
       select(next.notes.find(n => !choose && n.path === note?.path) ?? next.notes[0])
     } catch (e) { setError(errorMessage(e)) }
@@ -181,7 +226,7 @@ export function Documents({ slots, openInbox, visible, hasProjects, delegate, pl
       setCreating(undefined)
       setOpenOnly(false)
       setSearch('')
-      setScope('')
+      setScope(noteFolder(saved.path))
       setPreview(false)
     } finally { setBusy(false) }
   }
@@ -230,23 +275,33 @@ export function Documents({ slots, openInbox, visible, hasProjects, delegate, pl
   }
 
   function openNote(target?: Note, scope = '') {
-    if (target && !locked) { setOpenOnly(false); setScope(scope); setSearch(''); select(target) }
+    if (!locked && (target || scope)) { setOpenOnly(false); setScope(scope); setSearch(''); select(target) }
     showDocuments()
   }
 
   return <>
-    <LibraryTools slots={slots} entries={index} tasks={tasks} locked={locked || !library} open={openNote} openTask={openTask}
-      create={() => { showDocuments(); setName(''); setCreating('new') }}/>
+    {slots.librarySettings && createPortal(<>
+      {library && <p title={library.root}>{library.root.replace(/^.*\/com~apple~CloudDocs(?=\/|$)/,'iCloud Drive')}</p>}
+      <div className="actions">
+        <button type="button" className="button secondary" disabled={locked} onClick={() => void refresh(true)}><FolderOpen size={15}/>Choose library</button>
+        {window.meshwork.platform === 'darwin' && !library?.root.endsWith('/com~apple~CloudDocs/Meshwork') &&
+          <button type="button" className="button secondary" disabled={locked} onClick={() => void refresh('cloud')}>Use iCloud Drive / Meshwork</button>}
+      </div>
+      <small className="muted">{dirty || saving ? 'Finish saving your note before switching libraries.' : 'Switching libraries takes effect immediately. Existing files stay in place.'}</small>
+      {error && <p role="alert" className="form-error">{error}</p>}
+    </>,slots.librarySettings)}
+    <LibraryTools folders={folders} slots={slots} entries={index} tasks={tasks} locked={locked || !library} open={openNote} openTask={openTask}
+      create={() => { showDocuments(); setDestination(activeFolder); setName(''); setCreating('new') }}/>
     {planner ? <Planner quick={quick} setQuick={setQuick} openInbox={openInbox} page={planner} source={source} clearSource={clearSource} draft={draft} setDraft={setDraft} library={library} locked={locked} error={error}
     refresh={() => void refresh()} write={write} tasks={tasks} openTask={openTask}
     delegate={hasProjects ? send : undefined} openNote={openNote}/> : visible && <div className="task-layout docs">
     <section className="docs-index">
       <div className="docs-toolbar">
         <button className="button primary" aria-label="New note" title="New note" disabled={!library || locked} onClick={() => {
-          setName(scope.startsWith('#') ? '' : scope); setCreating('new')
+          setDestination(activeFolder); setName(''); setCreating('new')
         }}><Plus size={16}/><b>New note</b><b>Note</b></button>
         <button className="button secondary" aria-label="New drawing" title="New drawing" disabled={!library || locked} onClick={() => {
-          setName(scope.startsWith('#') ? '' : scope); setCreating('drawing')
+          setName(isTag(scope) ? '' : scope); setCreating('drawing')
         }}><PencilRuler size={15}/>Drawing</button>
         <button className="icon-button" popoverTarget="document-actions" title="More actions" aria-label="More document actions" disabled={locked}><Ellipsis size={18}/></button>
         <div className="task-row-menu docs-menu" id="document-actions" popover="auto" onClick={e => e.currentTarget.hidePopover()}>
@@ -257,15 +312,28 @@ export function Documents({ slots, openInbox, visible, hasProjects, delegate, pl
         <input type="file" hidden ref={importer} accept=".excalidraw,.json" onChange={event => {
           const file = event.target.files?.[0]
           event.target.value = ''
-          if (file) void newDrawing((scope.startsWith('#') ? '' : scope)+file.name.replace(/\.(excalidraw|json)$/i,'')+'.excalidraw',file).catch(e => setError(errorMessage(e)))
+          if (file) void newDrawing((isTag(scope) ? '' : scope)+file.name.replace(/\.(excalidraw|json)$/i,'')+'.excalidraw',file).catch(e => setError(errorMessage(e)))
         }}/>
       </div>
       <input type="search" placeholder="Search titles and text" aria-label="Search documents" value={search} onChange={e => setSearch(e.target.value)}/>
-      <select value={scope} aria-label="Folder or tag" onChange={e => setScope(e.target.value)}>
+      <div className="folder-filter">
+      <select value={scope} aria-label="Folder or tag" disabled={locked} onChange={e => {
+        const next = e.target.value
+        setScope(next)
+        setSearch('')
+        setOpenOnly(false)
+        select(index.find(n => isTag(next) ? n.tags.includes(next) : noteFolder(n.note.path).startsWith(next))?.note)
+      }}>
         <option value="">All documents ({index.length + listedBoards.length})</option>
-        <optgroup label="Folders">{[...new Set(index.map(n => folder(n.note.path)).concat(library?.boards.map(b => folder(b.path)) ?? []).flatMap(path => path ? [path,path.split('/')[0]+'/'] : []))].sort().map(f => <option key={f}>{f}</option>)}</optgroup>
+        <optgroup label="Folders">{folders.map(f => <option key={f}>{f}</option>)}</optgroup>
         <optgroup label="Tags">{[...new Set(index.flatMap(n => n.tags))].sort().map(t => <option key={t}>{t}</option>)}</optgroup>
       </select>
+      <button className="icon-button" title="New folder" aria-label="New folder" disabled={!library || locked} onClick={() => setOperation('create')}><FolderPlus size={17}/></button>
+      {activeFolder && !virtualCalendar && <>
+        <button className="icon-button" title="Rename folder" aria-label="Rename folder" disabled={locked} onClick={() => setOperation('rename')}><FolderPen size={16}/></button>
+        <button className="icon-button" title="Delete empty folder" aria-label="Delete empty folder" disabled={locked} onClick={() => setOperation('remove')}><Trash2 size={15}/></button>
+      </>}
+      </div>
       <div className="segment docs-filter">
         <button className={!openOnly ? 'selected' : ''} onClick={() => setOpenOnly(false)}>All</button>
         <button className={openOnly ? 'selected' : ''} onClick={() => setOpenOnly(true)}>Open items · {index.reduce((count,n) => count+n.pending.length,0)}</button>
@@ -276,22 +344,17 @@ export function Documents({ slots, openInbox, visible, hasProjects, delegate, pl
           <span>{folder(board.path)} Drawing · {new Date(board.modified).toLocaleDateString()}</span>
         </button>)}
         {results.map(({note:n, pending}) => <button disabled={locked} className={n.path === note?.path ? 'current' : ''} key={n.path} onClick={() => select(n)}>
-          <b>{title(n.path)}</b><span>{folder(n.path)} {new Date(n.modified).toLocaleDateString()}</span>
+          <b>{noteTitle(n)}</b><span>{noteFolder(n.path)} {new Date(n.modified).toLocaleDateString()}</span>
           <span>{openOnly ? pending.map(i => i.text).join(" · ") : noteSummary(n.body)}</span>
         </button>)}
         {!busy && !results.length && !boards.length && <p className="muted">{index.length ? 'No matching notes.' : 'No notes yet.'}</p>}
       </div>
       {!!library?.skipped.length && <details><summary>{library.skipped.length} unavailable or over limit</summary>{library.skipped.join(', ')}</details>}
-      <div className="docs-location">
-        <button className="button secondary" disabled={locked} onClick={() => void refresh(true)}><FolderOpen size={15}/>Choose library</button>
-        <small title={library?.root}>{library?.root}</small>
-        <span>Choose a dedicated folder in iCloud Drive to sync. Switching folders leaves existing files in place.</span>
-      </div>
     </section>
     <section className="docs-pane">
       {error && <div role="alert" className="docs-warning">{error}
         {dirty && <div className="actions">
-          <button className="button secondary" disabled={saving || busy} onClick={() => { setName(note!.path.slice(0,-3)+' copy'); setCreating('copy') }}>Save a copy</button>
+          <button className="button secondary" disabled={saving || busy} onClick={() => { setDestination(noteFolder(note!.path)); setName(noteTitle(note!)+' copy'); setCreating('copy') }}>Save a copy</button>
           <button className="button secondary" disabled={saving || busy} onClick={() => {
             if (window.confirm('Discard your changes and read from disk?')) void refresh()
           }}>Discard & reload</button>
@@ -299,7 +362,18 @@ export function Documents({ slots, openInbox, visible, hasProjects, delegate, pl
       </div>}
       {note ? <>
         <div className="docs-head">
-          <div><small>{folder(note.path) || 'Markdown'}</small><h2>{title(note.path)}</h2></div>
+          <div><button className="note-folder" title="Move note" aria-label="Move note" disabled={locked}
+              onClick={() => { setDestination(noteFolder(note.path)); setOperation('move') }}>
+              {noteFolder(note.path) || 'Library root'} <ChevronDown size={13}/>
+            </button>
+            {isCalendarNote(note.path) && !preview ?
+              <input className="calendar-title" aria-label="Note title" placeholder="Untitled" readOnly={busy}
+                value={calendarTitle(body)} onChange={e => { insertionPoint.current = undefined; setBody(setCalendarTitle(body,e.target.value)) }}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && !e.nativeEvent.isComposing) editor.current?.focus()
+                  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); void save() }
+                }}/> : <h2>{noteTitle({path:note.path,body})}</h2>}
+          </div>
           <div className="segment">{['Edit','Preview'].map((label,i) => <button key={label} className={preview === !!i ? 'selected' : ''} onClick={() => setPreview(!!i)}>{label}</button>)}</div>
         </div>
         <div className="actions">
@@ -326,15 +400,22 @@ export function Documents({ slots, openInbox, visible, hasProjects, delegate, pl
       </> : <div className="empty-state"><span className="empty-icon"><BookOpen size={26}/></span><h1>{busy ? 'Opening library…' : 'Your document library'}</h1><p>Create a Markdown note or choose a folder with existing notes.</p></div>}
     </section>
     {drawing && library && <Drawing root={library.root} board={drawing} close={saved => { indexDrawing(saved); setDrawing(undefined) }}/>}
+    {operation === 'move' && note ? <DialogForm title="Move note" action="Move" close={() => { if (!busy) setOperation(undefined) }}
+      submitDisabled={destination === folder(note.path)} submit={() => organize()}>
+      <p>{noteTitle(note)}</p>
+      {folder(note.path) !== noteFolder(note.path) && <small>Stored in {folder(note.path)} on disk. Choose Calendar to move the original file there.</small>}
+      <FolderPicker folders={folders} value={destination} change={setDestination}/>
+    </DialogForm> : operation && operation !== 'move' && <FolderDialog mode={operation} folder={activeFolder} close={() => { if (!busy) setOperation(undefined) }} save={organize}/>}
     {creating === 'drawing' ? <DialogForm title="New drawing" action="Create" close={() => { if (!busy) setCreating(undefined) }}
       submit={() => newDrawing(name.trim().replace(/\.excalidraw$/i,'')+'.excalidraw')}>
       <label>Drawing name or folder/name<input autoFocus required value={name} onChange={e => setName(e.target.value)} placeholder="Design/Process flow"/></label>
       <small>Saved as an editable .excalidraw file in this library.</small>
     </DialogForm> : creating && <DialogForm title={creating === 'copy' ? 'Save a copy' : 'New note'} action="Create" close={() => { if (!busy) setCreating(undefined) }} submit={async () => {
-      const path = name.trim().replace(/\.md$/i,'') + '.md'
-      await create(path, creating === 'copy' ? body : '# ' + title(path) + '\n\n' + (scope.startsWith('#') ? scope+'\n\n' : ''))
+      const path = destination+name.trim().replace(/\.md$/i,'') + '.md'
+      await create(path, creating === 'copy' ? body : '# ' + title(path) + '\n\n' + (isTag(scope) ? scope+'\n\n' : ''))
     }}>
-      <label>Note name or folder/name<input autoFocus required value={name} onChange={e => setName(e.target.value)} placeholder="Meetings/Weekly review"/></label>
+      <FolderPicker folders={folders} value={destination} change={setDestination}/>
+      <label>Note name<input autoFocus required value={name} onChange={e => setName(e.target.value)} placeholder="Weekly review"/></label>
       <small>Folders are created automatically. Files use the .md extension.</small>
     </DialogForm>}
   </div>}

@@ -1,11 +1,11 @@
 import { boardPreview, loadBoard, saveBoard } from '../src/runtime/library.ts'
 import { boardLink, emptyBoard, linkedBoard } from '../src/shared/boards.ts'
 import assert from 'node:assert/strict'
-import { mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
-import { scanLibrary, trashNote, writeNote } from '../src/runtime/library.ts'
+import { defaultLibrary, cloudLibrary, changeLibrary, scanLibrary, trashNote, writeNote } from '../src/runtime/library.ts'
 import { actions, toggleAction, maxNoteBytes } from '../src/shared/library.ts'
 
 async function library(t: TestContext) {
@@ -146,4 +146,64 @@ test('drawing APIs reject stale roots, traversal, symlinks and malformed scenes'
     await assert.rejects(saveBoard(root,{...input,body}))
   }
   await assert.rejects(writeNote(root,input))
+})
+
+test('default to iCloud Drive/Meshwork only for a fresh library with a real drive', async t => {
+  const home = await library(t)
+  const local = join(home,'local')
+  assert.equal(await defaultLibrary(local,home),local)
+  const drive = join(home,'Library/Mobile Documents/com~apple~CloudDocs')
+  await mkdir(drive,{recursive:true})
+  assert.equal(await defaultLibrary(local,home),join(drive,'Meshwork'))
+  assert.equal(await cloudLibrary(home),join(drive,'Meshwork'))
+  await writeFile(join(local,'mine.md'),'keep')
+  assert.equal(await defaultLibrary(local,home),local)
+  assert.equal(await defaultLibrary(local),local)
+})
+
+test('create, rename, move and delete empty library folders without losing note revisions', async t => {
+  const root = await library(t)
+  const change = (kind:string,path:string,extra = {}) => changeLibrary(root,{root,kind,path,...extra})
+  assert.deepEqual((await change('create','项目/设计')).folders,['项目','项目/设计'])
+  const saved = await writeNote(root,{root,path:'项目/设计/笔记.md',revision:null,body:'内容'})
+  await assert.rejects(change('remove','项目/设计'),/empty/)
+  await change('create','资料')
+  await assert.rejects(change('rename','项目',{name:'资料'}),/in use/)
+  const renamed = await change('rename','项目',{name:'方案'})
+  const path = '方案/设计/笔记.md'
+  assert.equal(renamed.notes[0].path,path)
+  await assert.rejects(change('move',path,{folder:'资料',revision:'0'.repeat(64)}),/changed/)
+  const moved = await change('move',path,{folder:'资料',revision:saved.revision})
+  assert.deepEqual(moved.notes.map(n => n.path),['资料/笔记.md'])
+  assert.equal(moved.notes[0].revision,saved.revision)
+  assert.deepEqual((await change('remove','方案/设计')).folders,['方案','资料'])
+  await writeNote(root,{root,path:'笔记.md',revision:null,body:'existing'})
+  await assert.rejects(change('move','资料/笔记.md',{folder:'',revision:saved.revision}),/already exists/)
+  assert.equal(await readFile(join(root,'笔记.md'),'utf8'),'existing')
+  assert.equal(await readFile(join(root,'资料/笔记.md'),'utf8'),'内容')
+})
+
+test('folder operations reject stale roots, links, traversal and iCloud collisions',async t => {
+  const root = await library(t)
+  const other = await library(t)
+  await symlink(other,join(root,'link'))
+  for (const path of ['','../outside','link/child','.hidden','node_modules','/abs','x//y']) {
+    await assert.rejects(changeLibrary(root,{root,kind:'create',path}))
+  }
+  await assert.rejects(changeLibrary(root,{root:other,kind:'create',path:'folder'}))
+  await assert.rejects(changeLibrary(root,{root,kind:'remove',path:'link'}))
+  const note = await writeNote(root,{root,path:'folder/n.md',revision:null,body:'first'})
+  await writeFile(join(root,'.n.md.icloud'),'pending')
+  for (const folder of ['','link','../outside']) {
+    await assert.rejects(changeLibrary(root,{kind:'move',root,...note,folder}))
+  }
+  await assert.rejects(changeLibrary(root,{kind:'rename',root,path:'folder',name:'../target'}))
+  assert.equal(await readFile(join(root,note.path),'utf8'),'first')
+})
+
+test('moved notes resolve a unique generated drawing inside the same library', () => {
+  const href = 'assets/'+crypto.randomUUID()+'.excalidraw'
+  const board = {path:'old/'+href,modified:1}
+  assert.equal(linkedBoard('new/n.md',href,[board]),board)
+  assert.equal(linkedBoard('new/n.md',href,[board,{...board,path:'other/'+href}]),undefined)
 })

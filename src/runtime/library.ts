@@ -1,9 +1,9 @@
 import { boardTarget, boardWrite, checkBoard, embeddedPath, maxBoardBytes, type Board, type BoardInfo } from '../shared/boards.ts'
 import { createHash, randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
-import { lstat, mkdir, open, readdir, realpath, rename, unlink, writeFile } from 'node:fs/promises'
-import { dirname, isAbsolute, join } from 'node:path'
-import { maxNoteBytes, noteTarget, noteWrite, type Library, type Note } from '../shared/library.ts'
+import { lstat, mkdir, open, readdir, realpath, rename, rmdir, unlink, writeFile } from 'node:fs/promises'
+import { basename, dirname, isAbsolute, join } from 'node:path'
+import { libraryChange, maxNoteBytes, noteTarget, noteWrite, type Library, type Note } from '../shared/library.ts'
 
 const hash = (body: string) => createHash('sha256').update(body).digest('hex')
 
@@ -28,6 +28,7 @@ async function readDocument(root: string, path: string, limit = maxNoteBytes): P
 }
 
 export async function scanLibrary(root: string): Promise<Library> {
+  const folders:string[] = []
   const boards: BoardInfo[] = []
   const notes: Note[] = []
   const skipped: string[] = []
@@ -40,7 +41,7 @@ export async function scanLibrary(root: string): Promise<Library> {
       if (/^\..+\.(md|excalidraw)\.icloud$/i.test(entry.name)) skipped.push(path)
       if (entry.name.startsWith('.') || entry.isSymbolicLink()) continue
       try {
-        if (entry.isDirectory() && entry.name !== 'node_modules') await walk(path)
+        if (entry.isDirectory() && entry.name !== 'node_modules') { await walk(path); folders.push(path) }
         if (entry.isFile() && /\.excalidraw$/i.test(path)) {
           const stat = await lstat(join(root,path))
           if (stat.size > maxBoardBytes || boards.length >= 2000) skipped.push(path)
@@ -56,17 +57,22 @@ export async function scanLibrary(root: string): Promise<Library> {
     }
   }
   await walk('')
-  return { root, boards: boards.sort((a,b) => b.modified - a.modified), notes: notes.sort((a,b) => b.modified - a.modified), skipped }
+  return { root, folders:folders.sort(), boards: boards.sort((a,b) => b.modified - a.modified), notes: notes.sort((a,b) => b.modified - a.modified), skipped }
 }
 
-function documentParts(root: string, input: { root: string; path: string }, board = false) {
+function libraryParts(root: string, input: { root: string; path: string }) {
   const { path } = input
   const parts = path.split('/')
-  if (input.root !== root || !(board ? /\.excalidraw$/i : /\.md$/i).test(path) || parts.some(part =>
-    !part.trim() || part.startsWith('.') || /[\\:\x00-\x1f]/.test(part) || part.trim() !== part)) {
+  if (input.root !== root || parts.some(part =>
+    !part.trim() || part === 'node_modules' || part.startsWith('.') || /[\\:\x00-\x1f]/.test(part) || part.trim() !== part)) {
     throw new Error('Use a relative document path in the current library.')
   }
   return parts
+}
+
+function documentParts(root: string, input: { root: string; path: string }, board = false) {
+  if (!(board ? /\.excalidraw$/i : /\.md$/i).test(input.path)) throw new Error('Use a relative document path in the current library.')
+  return libraryParts(root,input)
 }
 
 export async function trashNote(root: string, raw: unknown, confirm: (note: Note) => Promise<boolean>, trash: (path: string) => Promise<void>) {
@@ -97,7 +103,7 @@ async function writeDocument(root: string, input: {root:string; path:string; bod
   let parent = root
   for (const part of parts.slice(0, -1)) {
     parent = join(parent, part)
-    if (!revision) await mkdir(parent).catch(error => { if (error.code !== 'EEXIST') throw error })
+    if (!revision) await ensureFolder(parent)
     await directory(parent)
   }
   const target = join(root, path)
@@ -178,4 +184,89 @@ export async function saveBoard(root: string, raw: unknown): Promise<Board> {
   } catch {
     return { ...saved, previewError: 'Drawing saved. Could not update the PNG preview.' }
   } finally { await unlink(tmp).catch(() => {}) }
+}
+
+export async function cloudLibrary(home:string) {
+  const drive = await realpath(join(home,'Library/Mobile Documents/com~apple~CloudDocs'))
+  await directory(drive)
+  const root = join(drive,'Meshwork')
+  await mkdir(root,{recursive:true})
+  await directory(root)
+  return root
+}
+
+export async function defaultLibrary(local:string, home?:string) {
+  await mkdir(local,{recursive:true})
+  const root = await realpath(local)
+  if (!home || (await readdir(root)).some(name => name !== '.DS_Store')) return root
+  try { return await cloudLibrary(home) }
+  catch { return root }
+}
+
+async function ensureFolder(path:string,exclusive = false) {
+  await available(dirname(path),basename(path),true)
+  await mkdir(path).catch(error => {
+    if (error.code !== 'EEXIST') throw error
+    if (exclusive) throw new Error('A folder or file with this name already exists.')
+  })
+}
+
+async function available(parent:string,name:string,placeholderOnly = false) {
+  const placeholder = '.'+name+'.icloud'
+  for (const entry of placeholderOnly ? [placeholder] : [name,placeholder]) {
+    const found = await lstat(join(parent,entry)).catch(error => {
+      if (error.code !== 'ENOENT') throw error
+    })
+    if (found) throw new Error('That name is already in use. Choose another name.')
+  }
+}
+
+export async function changeLibrary(root:string, raw:unknown):Promise<Library> {
+  const input = libraryChange.parse(raw)
+  await directory(root)
+  if (input.kind === 'move') {
+    const filename = documentParts(root,input).at(-1)!
+    const path = input.folder ? input.folder+'/'+filename : filename
+    documentParts(root,{root,path})
+    if (path === input.path) throw new Error('Choose a different folder.')
+    const current = async () => {
+      const note = await readDocument(root,input.path)
+      if (note.revision !== input.revision) throw new Error('Note changed on disk. Refresh before moving.')
+      return note
+    }
+    const note = await current()
+    // Exclusive creation works across iCloud file providers. Keep both if the source changes.
+    await writeNote(root,{root,path,body:note.body,revision:null})
+    try {
+      await current()
+      await unlink(join(root,input.path))
+    } catch {
+      throw new Error('The new copy was saved but the original could not be removed. Refresh and review both files.')
+    }
+  } else {
+    const parts = libraryParts(root,input)
+    const target = join(root,input.path)
+    if (input.kind === 'create') {
+      let parent = root
+      for (const [i,part] of parts.entries()) {
+        const next = join(parent,part)
+        await directory(parent)
+        await ensureFolder(next,i === parts.length-1)
+        parent = next
+      }
+      await directory(target)
+    } else {
+      await directory(target)
+      if (input.kind === 'remove') {
+        if ((await readdir(target)).length) throw new Error('Only empty folders can be deleted.')
+        await rmdir(target)
+      } else {
+        if (input.name.includes('/')) throw new Error('Use a single folder name.')
+        libraryParts(root,{root,path:input.name})
+        await available(dirname(target),input.name)
+        await rename(target,join(dirname(target),input.name))
+      }
+    }
+  }
+  return scanLibrary(root)
 }

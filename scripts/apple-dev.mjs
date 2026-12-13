@@ -10,7 +10,7 @@ if (!existsSync(join(headers,'node_api.h'))) throw Error('Install Node with Node
 const run = (command,...args) => execFileSync(command,args,{stdio:'inherit'})
 mkdirSync('dist/native',{recursive:true})
 run('xcrun','clang++','-std=c++17','-bundle','-fobjc-arc','-mmacosx-version-min=14.0',
-  '-I'+headers,'-undefined','dynamic_lookup','-framework','Foundation','-framework','EventKit',
+  '-I'+headers,'-undefined','dynamic_lookup','-framework','Foundation','-framework','AppKit','-framework','EventKit',
   'native/eventkit.mm','-o','dist/native/eventkit.node')
 
 // Use a separate development bundle so the installed Electron distribution stays untouched.
@@ -20,7 +20,7 @@ const plist = join(bundle,'Contents/Info.plist')
 for (const [key,value] of Object.entries({
   CFBundleIdentifier:'app.meshwork.desktop.dev',
   CFBundleDisplayName:'Meshwork', CFBundleName:'Meshwork',
-  NSCalendarsFullAccessUsageDescription:'Show events from your selected calendar and let you create meeting notes.',
-  NSRemindersFullAccessUsageDescription:'Show incomplete reminders due on the selected day in your planner.',
+  NSCalendarsFullAccessUsageDescription:'View, create, edit and delete events in your selected calendars.',
+  NSRemindersFullAccessUsageDescription:'View, create, edit, complete and delete reminders in your selected lists.',
 })) run('/usr/bin/plutil','-replace',key,'-string',value,plist)
 run('/usr/bin/codesign','--force','--sign','-',bundle)

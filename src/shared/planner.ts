@@ -56,7 +56,9 @@ export function dayKey(date = new Date()) {
 export function monthGrid(day: string) {
   const first = new Date(day.slice(0,7)+'-01T12:00:00')
   const offset = (first.getDay()+6)%7
-  return Array.from({length:42}, (_,i) => {
+  const days = new Date(first.getFullYear(),first.getMonth()+1,0).getDate()
+  const weeks = Math.ceil((offset+days)/7)
+  return Array.from({length:weeks*7}, (_,i) => {
     const d = new Date(first)
     d.setDate(1-offset+i)
     return dayKey(d)

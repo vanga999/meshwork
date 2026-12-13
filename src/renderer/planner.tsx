@@ -1,8 +1,10 @@
 import { useContext, useEffect, useMemo, useState } from 'react'
 import { ArrowUpRight, CheckCheck, Clock3, CircleDashed, Inbox, CalendarClock, ChevronLeft, ChevronRight, FileText, Play, Plus, RefreshCw } from 'lucide-react'
-import { actions, toggleAction, type Library, type Note } from '../shared/library.ts'
+import { noteLabel, actions, toggleAction, type Library, type Note } from '../shared/library.ts'
 import { appleKinds, AppleSelections } from './apple-settings.tsx'
-import { AppleAgenda } from './apple-agenda.tsx'
+import { monthItems, type MonthItem } from '../shared/month.ts'
+import { CalendarEditor, type CalendarDraft } from './calendar-editor.tsx'
+import { AppleAgenda, useAgenda } from './apple-agenda.tsx'
 import { movePlan, shiftDay, weekGrid, capture, dayKey, inboxPath, type ItemSource, monthGrid, onDate, outstanding, reschedule, reviewedBody, type Action, type PlannerPage } from '../shared/planner.ts'
 import { canReviewTask, type Task } from '../shared/workflow.ts'
 import { DialogForm, errorMessage } from './forms.tsx'
@@ -19,19 +21,14 @@ type Props = {
 
 const dateLabel = (day: string) => new Date(day+'T12:00:00').toLocaleDateString(undefined,{ weekday:'long', month:'long', day:'numeric' })
 
-function Month({ day, today, rows, select }: { day: string; today: string; rows: Row[]; select(day: string): void }) {
+function Month({ day, today, dates, items, select, open }: {
+  day:string; today:string; dates:string[]; items:Map<string,MonthItem[]>; select(day:string):void; open(draft:CalendarDraft):void
+}) {
   const first = new Date(day.slice(0,7)+'-01T12:00:00')
   function step(delta: number) {
     const next = new Date(first)
     next.setMonth(first.getMonth()+delta)
     select(dayKey(next))
-  }
-  const counts = new Map<string,number>()
-  for (const {item} of rows) {
-    if (item.done) continue
-    for (const key of new Set([item.schedule?.plan, item.schedule?.due])) {
-      if (key) counts.set(key,(counts.get(key) ?? 0)+1)
-    }
   }
   return <section className="plan-month">
     <div className="actions"><h2>{first.toLocaleDateString(undefined,{month:'long',year:'numeric'})}</h2>
@@ -41,10 +38,28 @@ function Month({ day, today, rows, select }: { day: string; today: string; rows:
     </div>
     <div className="plan-grid">
       {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => <small key={d}>{d}</small>)}
-      {monthGrid(day).map(key => <button key={key} aria-pressed={key === day} aria-label={key}
-        className={key === today ? 'now' : key.slice(0,7) !== day.slice(0,7) ? 'outside' : ''} onClick={() => select(key)}>
-        {Number(key.slice(-2))}{counts.has(key) && <span>{counts.get(key)}</span>}
-      </button>)}
+      {dates.map(key => {
+        const entries = items.get(key) ?? []
+        const shown = key === day ? entries : entries.slice(0,3)
+        const label = (entry:MonthItem) => [entry.time,entry.title,entry.kind === 'due' ? 'Due' : entry.source].filter(Boolean).join(' · ')
+        return <button key={key} aria-pressed={key === day} aria-label={key}
+          aria-current={key === today ? 'date' : undefined} aria-description={entries.map(label).join(', ') || undefined}
+          className={key.slice(0,7) !== day.slice(0,7) ? 'outside' : ''} onClick={() => select(key)}
+          onDoubleClick={e => {
+            const index = (e.target as HTMLElement).closest<HTMLElement>('[data-entry]')?.dataset.entry
+            const item = index === undefined ? undefined : entries[Number(index)]
+            if (!item && !(e.target as HTMLElement).closest('.month-more')) open({day:key})
+            else if (item?.apple?.target && (item.kind === 'events' || item.kind === 'reminders')) open({day:key,kind:item.kind,entry:item.apple})
+          }}>
+          <time dateTime={key}>{Number(key.slice(-2))}</time>
+          {shown.map((entry,i) => <span className="month-item" data-kind={entry.kind} data-all-day={!entry.time && entry.kind === 'events'}
+            key={i} data-entry={i} title={label(entry)} style={entry.color ? {'--item-color':entry.color} as React.CSSProperties : undefined}>
+            <span>{entry.title}</span>
+            {(entry.time || entry.kind === 'due') && <span>{entry.time || 'Due'}</span>}
+          </span>)}
+          {shown.length < entries.length && <span className="month-more">+{entries.length-shown.length} more</span>}
+        </button>
+      })}
     </div>
   </section>
 }
@@ -114,6 +129,7 @@ function ScheduleDialog({ row: {note,item}, day, close, write }: { row: Row; day
 export function Planner({ openInbox, quick, setQuick, page, source, clearSource, draft, setDraft, library, tasks, openTask, openNote, delegate, write, error, refresh, locked }: Props) {
   const [today,setToday] = useState(() => dayKey())
   const [week,setWeek] = useState(false)
+  const [calendarDraft,setCalendarDraft] = useState<CalendarDraft>()
   const [refreshKey,setRefreshKey] = useState(0)
   const [selected,setSelected] = useState(today)
   const [failure,setFailure] = useState('')
@@ -131,13 +147,22 @@ export function Planner({ openInbox, quick, setQuick, page, source, clearSource,
   }, [])
   useEffect(() => { setFailure(''); setQuery(''); setAll(false); setShowDone(false); setOffset(0) }, [page])
   const rows = useMemo(() => library?.notes.flatMap(note => actions(note.body).map(item => ({note,item}))) ?? [], [library])
+  // A move preserves the action UUID. Never guess between duplicate IDs.
+  const actionPaths = useMemo(() => {
+    const paths = new Map<string,string | undefined>()
+    for (const {note,item} of rows) {
+      const id = item.schedule?.id
+      if (id) paths.set(id,paths.has(id) ? undefined : note.path)
+    }
+    return paths
+  },[rows])
   const inbox = page === 'inbox'
   const daily = page === 'today'
   const unscheduled = rows.filter(r => !r.item.done && !r.item.schedule?.plan && !r.item.schedule?.due)
   const recent = library?.notes.filter(n => !n.path.startsWith('Inbox/')).slice(0,5) ?? []
   const filtered = rows.filter(({item,note}) => {
-    if (source) return library?.root === source.root && note.path === source.path && item.schedule?.id === source.id
-    if (inbox) return (all || (!item.schedule?.plan && !item.schedule?.due)) && (item.text+' '+note.path).toLowerCase().includes(query.trim().toLowerCase())
+    if (source) return library?.root === source.root && item.schedule?.id === source.id && (note.path === source.path || actionPaths.get(source.id) === note.path)
+    if (inbox) return (all || (!item.schedule?.plan && !item.schedule?.due)) && (item.text+' '+noteLabel(note)).toLowerCase().includes(query.trim().toLowerCase())
     return onDate(item,day) || (daily && day === today && outstanding(item,today))
   }).sort((a,b) => (a.item.schedule?.time ?? '99').localeCompare(b.item.schedule?.time ?? '99'))
   const pending = filtered.filter(r => !r.item.done)
@@ -147,21 +172,21 @@ export function Planner({ openInbox, quick, setQuick, page, source, clearSource,
     for (const task of tasks) {
       const ref = task.trigger.kind === 'manual' ? task.trigger.item : undefined
       if (ref && ref.root === library?.root) {
-        const key = ref.path + ':' + ref.id
+        const key = (actionPaths.get(ref.id) ?? ref.path) + ':' + ref.id
         if (!byId.has(key) || byId.get(key)!.createdAt < task.createdAt) byId.set(key,task)
       }
     }
     return byId
-  },[tasks,library?.root])
+  },[tasks,library?.root,actionPaths])
   const needs = tasks.filter(t => canReviewTask(t) || t.status === 'waiting' || t.approvals.length)
   const running = tasks.filter(t => !needs.includes(t) && ['queued','running'].includes(t.status))
   async function run(action: () => Promise<unknown>) {
     setFailure('')
     try { await action() } catch (e) { setFailure(errorMessage(e)) }
   }
-  async function add(text: string, plan?: string) {
+  async function add(text: string, plan?: string, time?:string) {
     const id = crypto.randomUUID()
-    await write(inboxPath(today,id,text),null,capture(text,{id,plan}))
+    await write(inboxPath(today,id,text),null,capture(text,{id,plan,time}))
   }
   function taskGroup(label: string, group: Task[]) {
     if (!group.length) return null
@@ -179,7 +204,7 @@ export function Planner({ openInbox, quick, setQuick, page, source, clearSource,
     const canWrite = latest?.status === 'completed' && latest.trigger.kind === 'manual' && latest.trigger.item?.text === item.text
       && rows.filter(r => r.item.schedule?.id === id).length === 1
     const summary = latest?.attempts.findLast(a => a.status === 'completed' && a.result?.summary)?.result?.summary
-    const tag = note.path.startsWith('Inbox/') ? 'Inbox' : note.path.split('/')[0].replace(/\.md$/i,'')
+    const tag = noteLabel(note).split('/')[0].replace(/\.md$/i,'')
     const color = Array.from(tag).reduce((v,c) => v+c.charCodeAt(0),0)%4
     return <div className="plan-row" data-late={!!due && due < today && !item.done} key={note.path+':'+item.index}>
       <input type="checkbox" aria-label={item.text} checked={item.done} disabled={locked} onChange={() => void run(() => write(note.path,note.revision,toggleAction(note.body,item)))}/>
@@ -188,7 +213,7 @@ export function Planner({ openInbox, quick, setQuick, page, source, clearSource,
         <div className="actions">
           {plan && <small><Clock3 size={12}/>{new Date(plan+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'})} {time && <em>{time}</em>}</small>}
           {due && <small className={due < today && !item.done ? 'late' : ''}>Due {due}</small>}
-          <button className="plan-link source-tag" data-color={color} title={note.path} disabled={locked} onClick={() => openNote(note)}>{tag}</button>
+          <button className="plan-link source-tag" data-color={color} title={noteLabel(note)} disabled={locked} onClick={() => openNote(note)}>{tag}</button>
         </div>
         {latest && <button className="plan-link" onClick={() => openTask(latest)}>{latest.project.name} · {latest.status} ↗</button>}
         {!item.done && canWrite && summary && <button className="plan-link" disabled={locked} onClick={() => setReview({row,summary})}>Add reviewed summary</button>}
@@ -201,10 +226,23 @@ export function Planner({ openInbox, quick, setQuick, page, source, clearSource,
     </div>
   }
   const selection = useContext(AppleSelections)
-  const apple = !inbox && window.meshwork.platform === 'darwin' && <div className="plan-services">
+  const enabled = !inbox && window.meshwork.platform === 'darwin'
+  const refreshApple = () => setRefreshKey(value => value+1)
+  useEffect(() => {
+    if (!enabled || !(selection.events.length || selection.reminders.length)) return
+    const timer = setInterval(() => { if (!document.hidden) refreshApple() },60000)
+    window.addEventListener('focus',refreshApple)
+    return () => { clearInterval(timer); window.removeEventListener('focus',refreshApple) }
+  },[enabled,selection])
+  const dates = page === 'calendar' && !week ? monthGrid(day) : [day]
+  const events = useAgenda('events',enabled ? selection.events : [],dates[0],dates.length,refreshKey)
+  const reminders = useAgenda('reminders',enabled ? selection.reminders : [],dates[0],dates.length,refreshKey)
+  const items = useMemo(() => dates.length > 1 ? monthItems(rows,events?.entries ?? [],reminders?.entries ?? []) : new Map<string,MonthItem[]>(),
+    [rows,events,reminders,dates.length])
+  const apple = enabled && <div className="plan-services">
     {appleKinds.map(kind => selection[kind].length > 0 &&
-      <AppleAgenda selection={selection[kind]} key={kind} kind={kind} day={day} library={library} locked={locked}
-        refreshKey={refreshKey} write={write} openNote={openNote}/>)}
+      <AppleAgenda result={kind === 'events' ? events : reminders} key={kind} kind={kind} day={day} library={library} locked={locked}
+        changed={refreshApple} edit={entry => setCalendarDraft({day,kind,entry})} write={write} openNote={openNote}/>)}
   </div>
   return <div className={'planner planner-'+page+(compact && daily ? ' hide-inbox' : '')}>
     <section className="plan-paper">
@@ -213,6 +251,7 @@ export function Planner({ openInbox, quick, setQuick, page, source, clearSource,
         <small>{inbox ? 'Personal actions' : new Date(day+'T12:00:00').toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'})}</small>
       </div>
       <div className="actions">
+        {page === 'calendar' && <button className="button secondary" disabled={locked} onClick={() => setCalendarDraft({day})}><Plus size={14}/>New</button>}
         <button className="icon-button" disabled={locked} title="Refresh" aria-label="Refresh" onClick={() => {setFailure('');setRefreshKey(value=>value+1);refresh()}}><RefreshCw size={14}/></button>
         {page === 'calendar' && <div className="segment plan-mode"><button className={!week ? 'selected' : ''} onClick={() => setWeek(false)}>Month</button>
         <button className={week ? 'selected' : ''} onClick={() => setWeek(true)}>Week</button></div>}
@@ -247,12 +286,12 @@ export function Planner({ openInbox, quick, setQuick, page, source, clearSource,
       {week ? <Week day={day} rows={rows} select={setSelected} locked={locked} move={({note,item},next,time) => void run(async () => {
         await write(note.path,note.revision,movePlan(note.body,item,next,time))
         setSelected(next)
-      })}/> : <Month day={day} today={today} rows={rows} select={setSelected}/>}
+      })}/> : <Month day={day} today={today} dates={dates} items={items} select={setSelected} open={draft => { if (!locked) setCalendarDraft(draft) }}/>}
     </>}
     <div className="plan-list">
         {source ? <div className="actions">
           <button className="button secondary" onClick={clearSource}>All inbox items</button>
-          <small>Source · {source.path}</small>
+          <small>Source · {filtered[0] ? noteLabel(filtered[0].note) : source.path}</small>
         </div> : <form className="plan-capture" onSubmit={e => {
           e.preventDefault()
           if (!draft.trim() || locked || !library) return
@@ -305,19 +344,24 @@ export function Planner({ openInbox, quick, setQuick, page, source, clearSource,
         {unscheduled.length > 8 && <button className="plan-link" onClick={openInbox}>Show all {unscheduled.length} items</button>}
       </section>
       <section className="plan-group recent-notes"><h3>Recent notes</h3>
-        {recent.map(n => <button key={n.path} disabled={locked} title={n.path} onClick={() => openNote(n)}>
+        {recent.map(n => <button key={n.path} disabled={locked} title={noteLabel(n)} onClick={() => openNote(n)}>
           <FileText size={16}/><span>{n.body.match(/^# (.+)/m)?.[1] || n.path.split('/').pop()?.slice(0,-3)}</span>
         </button>)}
         <button onClick={() => openNote()}><ArrowUpRight size={16}/>Documents</button>
       </section>
     </aside>}
+    {calendarDraft && <CalendarEditor draft={calendarDraft} task={add} close={() => setCalendarDraft(undefined)} saved={next => {
+      setCalendarDraft(undefined)
+      if (page === 'calendar') setSelected(next)
+      refreshApple()
+    }}/>}
     {editing && <ScheduleDialog row={editing} day={day} write={write} close={() => setEditing(undefined)}/>}
     {review && <DialogForm title="Save reviewed result" action="Append and complete" close={() => setReview(undefined)} submit={async () => {
       const {note,item} = review.row
       await write(note.path,note.revision,reviewedBody(note.body,item,review.summary))
       setReview(undefined)
     }}>
-      <p>Append this summary under “{review.row.item.text}” in {review.row.note.path} and check the item.</p>
+      <p>Append this summary under “{review.row.item.text}” in {noteLabel(review.row.note)} and check the item.</p>
       <label>Summary<textarea rows={6} required value={review.summary} onChange={e => setReview({...review,summary:e.target.value})}/></label>
     </DialogForm>}
   </div>

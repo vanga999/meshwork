@@ -29,6 +29,10 @@ export function boardLink(path: string) {
 export function linkedBoard(note: string, href: string, boards: BoardInfo[]) {
   try {
     const path = note.slice(0,note.lastIndexOf('/')+1) + decodeURIComponent(href)
-    return boards.find(board => board.path === path)
+    const direct = boards.find(board => board.path === path)
+    // Meshwork embeds have UUID names. A moved note can still open its original drawing.
+    if (direct || !/^assets\/[0-9a-f-]{36}\.excalidraw$/.test(href)) return direct
+    const matches = boards.filter(board => board.path === href || board.path.endsWith('/'+href))
+    return matches.length === 1 ? matches[0] : undefined
   } catch { return undefined }
 }
