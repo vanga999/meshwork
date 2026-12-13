@@ -41,6 +41,9 @@ test('calendar uses local days and Monday weeks across leap years and year bound
   assert.equal(monthGrid('2027-01-01')[0],'2026-12-28')
   assert.ok(monthGrid('2028-02-12').includes('2028-02-29'))
   assert.equal(new Set(monthGrid('2026-03-01')).size,42)
+  assert.equal(monthGrid('2026-12-13').length,35)
+  assert.equal(monthGrid('2026-12-13').at(-1),'2027-01-03')
+  assert.equal(monthGrid('2021-02-01').length,28)
 })
 
 test('summary is quoted, only the original action is completed and example actions stay inert', () => {

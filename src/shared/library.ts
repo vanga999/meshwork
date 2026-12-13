@@ -14,12 +14,14 @@ export const noteWrite = noteTarget.extend({
 })
 export type NoteWrite = z.infer<typeof noteWrite>
 export type Note = { path: string; revision: string; body: string; modified: number }
-export type Library = { root: string; notes: Note[]; boards: BoardInfo[]; skipped: string[] }
+export type Library = { root: string; folders: string[]; notes: Note[]; boards: BoardInfo[]; skipped: string[] }
 export interface LibraryApi {
   loadBoard(input: BoardTarget): Promise<Board>
   saveBoard(input: BoardWrite): Promise<Board>
   boardPreview(input: BoardTarget): Promise<string>
   loadLibrary(): Promise<Library>
+  useCloudLibrary(): Promise<Library>
+  changeLibrary(input:LibraryChange): Promise<Library>
   chooseLibrary(): Promise<Library | null>
   trashNote(input: z.infer<typeof noteTarget>): Promise<boolean>
   saveNote(input: NoteWrite): Promise<Note>
@@ -46,4 +48,56 @@ export function toggleAction(body: string, item: ReturnType<typeof actions>[numb
   const line = lines[item.index]
   lines[item.index] = line.slice(0, item.offset) + (item.done ? ' ' : 'x') + line.slice(item.offset + 1)
   return lines.join('\n')
+}
+
+// Calendar note filenames retain the occurrence key across moves and title edits.
+export function isCalendarNote(path:string) {
+  return /(?:^|\/)[a-f0-9]{32}\.md$/.test(path)
+}
+
+export function calendarTitle(body:string) {
+  return /^# ([^\r\n]*)/.exec(body)?.[1] ?? ''
+}
+
+export function setCalendarTitle(body:string, title:string) {
+  const heading = '# '+title.replace(/[\r\n]+/g,' ')
+  return body.startsWith('# ') ? heading+body.slice(2+calendarTitle(body).length) : heading+'\n\n'+body
+}
+
+export function noteFolder(path:string) {
+  return /^Meetings\/[a-f0-9]{32}\.md$/.test(path) ? 'Calendar/' : path.slice(0,path.lastIndexOf('/')+1)
+}
+
+export function noteTitle({path,body}:Pick<Note,'path'|'body'>) {
+  return isCalendarNote(path) ? calendarTitle(body).trim() || 'Untitled' : path.slice(path.lastIndexOf('/')+1,-3)
+}
+
+export function noteLabel(note:Pick<Note,'path'|'body'>) {
+  return isCalendarNote(note.path) ? noteFolder(note.path)+noteTitle(note) : note.path
+}
+
+export const libraryChange = z.discriminatedUnion('kind',[
+  z.object({kind:z.literal('create'),root:z.string(),path:z.string().max(1024)}),
+  z.object({kind:z.literal('rename'),root:z.string(),path:z.string().max(1024),name:z.string().max(255)}),
+  z.object({kind:z.literal('remove'),root:z.string(),path:z.string().max(1024)}),
+  noteTarget.extend({kind:z.literal('move'),folder:z.string().max(1024)}),
+])
+export type LibraryChange = z.infer<typeof libraryChange>
+
+export function libraryFolders(library?:Library) {
+  const folders = new Set<string>()
+  function include(path:string) {
+    let prefix = ''
+    for (const part of path.split('/').filter(Boolean)) {
+      prefix += part+'/'
+      folders.add(prefix)
+    }
+  }
+  const legacyOnly = library?.notes.some(n => n.path.startsWith('Meetings/') && noteFolder(n.path) === 'Calendar/')
+  library?.folders.forEach(f => {
+    if (f !== 'Meetings' || !legacyOnly) include(f)
+  })
+  library?.notes.forEach(n => include(noteFolder(n.path)))
+  library?.boards.forEach(b => include(b.path.slice(0,b.path.lastIndexOf('/')+1)))
+  return [...folders].sort((a,b) => a.localeCompare(b))
 }

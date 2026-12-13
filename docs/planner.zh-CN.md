@@ -48,7 +48,7 @@
 - 在 src/shared 新增 PlannerItem、DocumentRef、CalendarLink 类型和校验，独立于 workflow.ts 的 Task。通过 shared/channels.ts、preload 和 main 暴露按库 ID 与文档 ID 操作的窄接口，检查规范化路径与符号链接，拒绝越界访问。
 - 在 src/runtime 增加文档库服务，在 store.ts 增加索引和本地派发表。复用 main/index.ts 的 startTask 项目校验、工作流快照和 engine.enqueue。将派发请求 ID 与执行任务持久化绑定，重复点击返回同一个任务，主动重新发起才生成新请求。
 - 一个待办允许多次执行，重试、取消、失败和待验收均保持待办未完成。验收与写回跨 SQLite 和文件系统，分别记录结果，写回失败时只重试写回，不能重复运行。若原项已删除或改变，先展示差异。
-- 通过 macOS 原生桥接 [EventKit](https://developer.apple.com/documentation/EventKit/accessing-the-event-store)。读取日程需要日历完整访问权限，首版应用层只读。提醒事项单独申请，拒绝后其他功能照常。验证打包签名、用途说明和权限撤回。
+- 通过 macOS 原生桥接 [EventKit](https://developer.apple.com/documentation/EventKit/accessing-the-event-store)。读取及编辑日程需要日历完整访问权限。当前开发预览支持用户手动创建、编辑、删除日程和提醒，以及更新提醒完成状态。提醒事项单独申请，拒绝后其他功能照常。验证打包签名、用途说明和权限撤回。
 
 ## 建议交付顺序与验收
 

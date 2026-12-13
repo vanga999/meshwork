@@ -61,7 +61,7 @@ export function AppleSourcePicker({ kind, selection, change }: {
         {sources.map(s => <label key={s.id}>
           <input type="checkbox" checked={selection.includes(s.id)} onChange={e =>
             change(e.target.checked ? [...available, s.id] : available.filter(id => id !== s.id))}/>
-          <span>{s.account} · {s.title}</span>
+          <span>{s.account} · {s.title}{s.writable === false && ' (read-only)'}</span>
         </label>)}
       </div>
       <div className="actions">

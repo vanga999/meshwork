@@ -25,6 +25,7 @@ const filters = [{ value: 'all', label: 'All' }, { value: 'active', label: 'In p
 const active = (task: Task) => canReviewTask(task) || ['queued', 'running', 'waiting'].includes(task.status)
 
 export function App() {
+  const [librarySettings,setLibrarySettings] = useState<HTMLElement | null>(null)
   const [toolbar,setToolbar] = useState<HTMLDivElement | null>(null)
   const [sidebar,setSidebar] = useState<HTMLDivElement | null>(null)
   const [data, setData] = useState<Dashboard>({ bots: [], workflows: [], projects: [], tasks: [], defaultAgent: 'codex', agents: [] })
@@ -101,6 +102,12 @@ export function App() {
   const setProjectExpanded = (id: string, expanded: boolean) => {
     setExpandedProjects((previous) => ({ ...previous, [id]: expanded }))
   }
+  function openPersonalSettings() {
+    if (page === 'personal') return
+    setPreviousPage(page)
+    setPage('personal')
+  }
+  const modeLabel = dark ? 'Switch to light mode' : 'Switch to dark mode'
   const sidebarAction = sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'
   const { nickname, avatar } = personalProfile ?? defaultPersonalProfile
 
@@ -116,18 +123,17 @@ export function App() {
       <div className="library-shortcuts" ref={setSidebar}/>
       </div>
       <div className="sidebar-footer">
-        <button className="sidebar-appearance" type="button" title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
-          aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} onClick={() => page === 'personal' ? setAppearance(dark ? 'light' : 'dark') : changeAppearance(dark ? 'light' : 'dark')}>
-          {dark ? <Sun size={18}/> : <Moon size={18}/>}<span className="sidebar-label">{dark ? 'Light mode' : 'Dark mode'}</span>
+        <button className="sidebar-profile" type="button" aria-current={page === 'personal' ? 'page' : undefined} aria-label={`${nickname}, personal settings`} title={`${nickname} · Personal settings`} disabled={!personalProfile} onClick={openPersonalSettings}>
+          <ProfileAvatar avatar={avatar} /><span className="sidebar-label sidebar-profile-name">{nickname}</span>
         </button>
-        <button className="sidebar-profile" type="button" aria-current={page === 'personal' ? 'page' : undefined} aria-label={`${nickname}, personal settings`} title={`${nickname} · Personal settings`} disabled={!personalProfile} onClick={() => {
-          if (page !== 'personal') {
-            setPreviousPage(page)
-            setPage('personal')
-          }
-        }}>
-          <ProfileAvatar avatar={avatar} /><span className="sidebar-label sidebar-profile-name">{nickname}</span><Settings size={14} aria-hidden="true" />
+        <button className="sidebar-appearance" type="button" title={modeLabel} aria-label={modeLabel}
+          onClick={() => page === 'personal' ? setAppearance(dark ? 'light' : 'dark') : changeAppearance(dark ? 'light' : 'dark')}>
+          {dark ? <Sun size={16}/> : <Moon size={16}/>}
         </button>
+        {!sidebarCollapsed && <button className="sidebar-settings" type="button" title="Personal settings" aria-label="Personal settings"
+          aria-current={page === 'personal' ? 'page' : undefined} disabled={!personalProfile} onClick={openPersonalSettings}>
+          <Settings size={16}/>
+        </button>}
       </div>
     </aside>
 
@@ -159,7 +165,7 @@ export function App() {
       {error && <div className="error-banner" role="alert"><span>{error}</span><button className="icon-button" aria-label="Dismiss error" onClick={() => setError('')}><X size={17} /></button></div>}
 
       <AppleSelections value={appleSelection}>
-        <Documents slots={{toolbar,sidebar}} openInbox={() => { setSource(undefined); setPage('inbox') }} visible={page === 'documents'} hasProjects={hasProjects}
+        <Documents slots={{toolbar,sidebar,librarySettings}} openInbox={() => { setSource(undefined); setPage('inbox') }} visible={page === 'documents'} hasProjects={hasProjects}
           planner={page === 'today' || page === 'calendar' || page === 'inbox' ? page : undefined}
           source={page === 'inbox' ? source : undefined} clearSource={() => setSource(undefined)}
           tasks={data.tasks} showDocuments={() => setPage('documents')}
@@ -251,7 +257,7 @@ export function App() {
           </article>
         })}
       </section>}
-      {page === 'personal' && personalProfile && <PersonalSettings selection={appleSelection} profile={personalProfile} appearance={appearance} preview={setAppearance}
+      {page === 'personal' && personalProfile && <PersonalSettings librarySettings={setLibrarySettings} selection={appleSelection} profile={personalProfile} appearance={appearance} preview={setAppearance}
         close={() => setPage(previousPage)} save={async (profile, next, selection) => {
           setPersonalProfile(await window.meshwork.savePersonalProfile(profile))
           if (selection !== appleSelection) {

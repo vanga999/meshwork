@@ -10,7 +10,8 @@ export function ProfileAvatar({ avatar }: { avatar: PersonalProfile['avatar'] })
   return <span className="profile-avatar" aria-hidden="true">{avatar ? <img src={avatar} alt="" /> : <UserRound />}</span>
 }
 
-export function PersonalSettings({ profile, selection, appearance, preview, close, save }: {
+export function PersonalSettings({ librarySettings, profile, selection, appearance, preview, close, save }: {
+  librarySettings(element:HTMLElement | null):void
   selection: AppleSelection; profile: PersonalProfile; appearance: Appearance
   preview(value: Appearance): void; close(): void
   save(profile: PersonalProfile, appearance: Appearance, selection: AppleSelection): Promise<void>
@@ -54,11 +55,15 @@ export function PersonalSettings({ profile, selection, appearance, preview, clos
             </button>)}
         </div>
       </section>
+      <section className="library-settings" aria-labelledby="library-title">
+        <h3 id="library-title">Document library</h3>
+        <div ref={librarySettings}/>
+      </section>
       {window.meshwork.platform === 'darwin' && <section aria-labelledby="apple-title">
         <h3 id="apple-title">Calendar &amp; Reminders</h3>
         {appleKinds.map(kind => <AppleSourcePicker key={kind} kind={kind} selection={draft[kind]}
           change={ids => setDraft(current => ({ ...current, [kind]: ids }))} />)}
-        <small className="muted">macOS requests full access. Meshwork only reads selected sources.</small>
+        <small className="muted">macOS requests full access. Changes you make in Meshwork are saved to the selected Apple calendar or list.</small>
       </section>}
       <footer className="form-footer">
         {error && <p className="form-error" role="alert">{error}</p>}
