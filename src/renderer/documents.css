@@ -92,10 +92,12 @@ dialog.drawing[open] { display:flex; flex-direction:column; width:100vw; height:
 .note-editor .note-fence { line-height:12px; font-size:11px; color:var(--muted) }
 .note-rule { background:linear-gradient(var(--line),var(--line)) center/100% 1px no-repeat }
 .note-editor input[type=checkbox] { width:16px; height:16px; margin:0 4px 0 0; vertical-align:-2px; cursor:pointer; accent-color:var(--accent) }
-.docs .note-editor :is(.note-number,.note-link,.note-bullet):not(.empty-icon) { color:var(--accent) }
+.docs .note-editor :is(.note-number,.note-link):not(.empty-icon) { color:var(--accent) }
 .note-link { text-decoration:underline }
-.docs .note-editor .note-bullet:not(.empty-icon) { font-size:0 }
-.note-bullet::before { content:'•'; font-size:17px; padding-inline:4px }
+/* Keep a full-height text box for browser caret hit testing. */
+.docs .note-editor .note-bullet:not(.empty-icon) { position:relative; padding-inline:5px; color:transparent }
+.note-bullet::before { content:'•'; position:absolute; left:50%; transform:translateX(-50%); color:var(--accent); pointer-events:none }
+.note-bullet-nested::before { content:'◦' }
 .note-TableHeader { background:var(--raised) }
 .note-TableHeader,.note-TableRow { border-bottom:1px solid var(--line) }
 .note-cell { display:inline-block; min-width:10ch; padding-inline:6px; border-right:1px solid var(--line) }

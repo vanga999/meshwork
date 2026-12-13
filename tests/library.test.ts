@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { defaultLibrary, cloudLibrary, changeLibrary, scanLibrary, trashNote, writeNote } from '../src/runtime/library.ts'
-import { actions, toggleAction, maxNoteBytes } from '../src/shared/library.ts'
+import { isAssetFolder, libraryFolders, actions, toggleAction, maxNoteBytes } from '../src/shared/library.ts'
 
 async function library(t: TestContext) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'meshwork-test-')))
@@ -206,4 +206,19 @@ test('moved notes resolve a unique generated drawing inside the same library', (
   const board = {path:'old/'+href,modified:1}
   assert.equal(linkedBoard('new/n.md',href,[board]),board)
   assert.equal(linkedBoard('new/n.md',href,[board,{...board,path:'other/'+href}]),undefined)
+})
+
+test('folder navigation hides assets trees without hiding their parent or losing attachments', async t => {
+  const root=await library(t)
+  const path='training/assets/'+crypto.randomUUID()+'.excalidraw'
+  await saveBoard(root,{root,path,revision:null,body:emptyBoard})
+  await mkdir(join(root,'assets'))
+  await mkdir(join(root,'training','my-assets'))
+  await writeNote(root,{root,path:'training/assets/nested/info.md',body:'test',revision:null})
+  const index=await scanLibrary(root)
+  assert.deepEqual(libraryFolders(index),['training/','training/my-assets/'])
+  assert.deepEqual(index.folders.filter(f=>!isAssetFolder(f)).sort(),['training','training/my-assets'])
+  assert.ok(index.boards.some(b=>b.path===path))
+  assert.ok(index.notes.some(n=>n.path==='training/assets/nested/info.md'))
+  assert.equal((await loadBoard(root,{root,path})).body,emptyBoard)
 })

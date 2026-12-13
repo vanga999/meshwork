@@ -39,6 +39,26 @@ export const targetWrite = z.object({
 export type TargetWrite = z.infer<typeof targetWrite>
 export const archived = (t:TargetFields) => t.state === 'Achieved' || t.state === 'Stopped'
 export const needsReview = (t:TargetFields,today=dayKey()) => t.state === 'Active' && !!t.next && t.next <= today
+export type TargetFilter = 'Active'|'Due'|'Paused'|'Archive'
+export function targetGroup(t?:Target):TargetFilter {
+  return t && archived(t)?'Archive':t?.state==='Paused'?'Paused':'Active'
+}
+
+export function targetView(all:Target[],id?:string,filter?:TargetFilter) {
+  const roots=new Map(all.filter(t=>!t.parentId).map(t=>[t.id,t]))
+  // Keep orphaned records accessible while their parent file is missing.
+  const root=(t:Target)=>t.parentId ? roots.get(t.parentId)??t : t
+  const selected=all.find(t=>t.id===id)
+  const group=filter??targetGroup(selected && root(selected))
+  const due=new Set(group==='Due'?all.filter(t=>needsReview(t)).map(root):[])
+  const list=all.filter(t=>root(t)===t && (group==='Due'?due.has(t):targetGroup(t)===group))
+    .sort((a,b)=>(a.next||'z').localeCompare(b.next||'z')||b.updated.localeCompare(a.updated))
+  const t=selected && list.includes(root(selected))?selected:list[0]
+  const parent=t?.parentId?roots.get(t.parentId):undefined
+  const children=t?all.filter(x=>x.parentId===t.id).sort((a,b)=>a.created.localeCompare(b.created)):[]
+  return {list,t,parent,children,group}
+}
+
 export function nextReview(horizon:TargetFields['horizon'], day=dayKey()) {
   if (horizon === 'Short') return shiftDay(day,7)
   const d = new Date(day+'T12:00:00')

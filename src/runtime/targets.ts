@@ -73,12 +73,12 @@ export async function saveTarget(root:string,raw:unknown):Promise<Target> {
   const now = new Date().toISOString()
   if (edit.kind==='details') {
     const value = edit.value
-    if (value.parentId && (value.horizon!=='Short' || value.parentId===id ||
-      (await read(dir,value.parentId+'.json')).horizon!=='Long')) throw new Error('Choose a long-term parent.')
-    if (current?.horizon==='Long' && value.horizon==='Short') {
+    if (value.parentId && (value.parentId===id || (await read(dir,value.parentId+'.json')).parentId))
+      throw new Error('Choose a top-level parent.')
+    if (current && !current.parentId && value.parentId) {
       const skipped:string[] = []
       if ((await readTargets(root,skipped)).some(t=>t.parentId===id) || skipped.length)
-        throw new Error('Reassign children and resolve unreadable targets before changing the horizon.')
+        throw new Error('Reassign children and resolve unreadable targets before choosing a parent.')
     }
     const changes = current?.changes ?? []
     if (current) changes.unshift({at:now,before:fields.parse(current),after:value})
