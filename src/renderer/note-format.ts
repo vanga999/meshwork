@@ -1,0 +1,203 @@
+import { colorCode, fenceLanguage, languageId, languageName, languages } from './note-code.ts'
+import { parseItem } from '../shared/planner.ts'
+import { syntaxTree } from '@codemirror/language'
+import { Decoration, EditorView, ViewPlugin, WidgetType, type ViewUpdate } from '@codemirror/view'
+import type { Range } from '@codemirror/state'
+import { embeddedPath, linkedBoard, type BoardInfo } from '../shared/boards.ts'
+
+export type DrawingContext = {
+  tr(text:string):string
+  root:string
+  path:string
+  boards:BoardInfo[]
+  open(path:string):void
+}
+
+class DrawingWidget extends WidgetType {
+  context:DrawingContext
+  board:BoardInfo
+  constructor(context:DrawingContext, board:BoardInfo) {
+    super()
+    this.context=context
+    this.board=board
+  }
+  eq(other:DrawingWidget) {
+    return this.board.path===other.board.path && this.board.modified===other.board.modified
+  }
+  toDOM(view:EditorView) {
+    const button = document.createElement('button')
+    button.className='drawing-preview'
+    button.title=this.board.path
+    button.textContent=this.context.tr('Edit drawing')
+    button.onclick=()=>this.context.open(this.board.path)
+    const path=this.board.path
+    if (embeddedPath.test(path)) void window.meshwork.boardPreview({root:this.context.root,path})
+      .then(data=>{
+        if (!data || !button.isConnected) return
+        const image=document.createElement('img')
+        image.alt=this.context.tr('Drawing')
+        image.onload=()=>view.requestMeasure()
+        image.src='data:image/png;base64,'+data
+        button.prepend(image)
+      }).catch(()=>{})
+    return button
+  }
+}
+
+class Checkbox extends WidgetType {
+  checked:boolean
+  label:string
+  constructor(checked:boolean,label:string) { super(); this.checked=checked; this.label=label }
+  eq(other:Checkbox) { return other.checked===this.checked }
+  toDOM(view:EditorView) {
+    const input=document.createElement('input')
+    input.type='checkbox'
+    input.checked=this.checked
+    input.setAttribute('aria-label',this.label)
+    input.onchange=()=>{
+      if (view.state.readOnly) { input.checked=this.checked; return }
+      const from=view.posAtDOM(input)+1
+      view.dispatch({changes:{from,to:from+1,insert:input.checked?'x':' '}})
+    }
+    return input
+  }
+}
+
+class LanguagePicker extends WidgetType {
+  id:string
+  detected:string
+  tr:DrawingContext['tr']
+  constructor(id:string,detected:string,tr:DrawingContext['tr']) {
+    super()
+    this.id=id
+    this.detected=detected
+    this.tr=tr
+  }
+  eq(other:LanguagePicker) { return this.id===other.id && this.detected===other.detected }
+  toDOM(view:EditorView) {
+    const select=document.createElement('select')
+    select.className='note-language'
+    select.setAttribute('aria-label',this.tr('Code language'))
+    select.add(new Option(this.detected ? this.tr('Auto-detect')+' · '+languageName(this.detected) : this.tr('Auto-detect'),''))
+    if (this.id && !languages.includes(this.id)) select.add(new Option(this.id,this.id))
+    for (const id of languages) select.add(new Option(this.tr(languageName(id)),id))
+    select.value=this.id
+    select.onchange=()=>{
+      const from=view.posAtDOM(select)
+      const row=view.state.doc.lineAt(from)
+      const info=fenceLanguage(view.state.sliceDoc(from,row.to))
+      if (!info || view.state.readOnly) { select.value=this.id; return }
+      view.dispatch({changes:{from:from+info.from,to:from+info.to,insert:select.value},userEvent:'input.language'})
+      view.focus()
+    }
+    return select
+  }
+}
+
+// Cache only visible blocks, so caret moves do not rerun language detection.
+type Colors=Map<string,ReturnType<typeof colorCode>>
+function render(view:EditorView, context:DrawingContext, previous:Colors=new Map()) {
+  const colors:Colors=new Map()
+  const {state,viewport}=view
+  const {doc}=state
+  const ranges:Range<Decoration>[]=[]
+  const atomic:Range<Decoration>[]=[]
+  const hide=(from:number,to:number,widget?:WidgetType)=>{
+    if (to<=from) return
+    const range=Decoration.replace({widget}).range(from,to)
+    ranges.push(range)
+    atomic.push(range)
+  }
+  const style=(from:number,to:number,name:string)=>{
+    if (to>from) ranges.push(Decoration.mark({class:'note-'+name}).range(from,to))
+  }
+  const line=(at:number,name:string)=>ranges.push(Decoration.line({class:'note-'+name}).range(doc.lineAt(at).from))
+  syntaxTree(state).iterate({from:viewport.from,to:viewport.to,enter(ref){
+    const {name,from,to,node}=ref
+    const row=doc.lineAt(from)
+    const raw=()=>state.sliceDoc(from,to)
+    if (name.startsWith('ATXHeading')) {
+      line(from,'h'+name.at(-1))
+      const mark=node.firstChild!
+      hide(from,mark.to+(/^\s/.test(row.text.slice(mark.to-row.from))?1:0))
+    } else if (name==='ListMark') {
+      if (node.nextSibling?.name==='Task') hide(from,node.nextSibling.from)
+      else if (to-from===1) style(from,to,'bullet')
+      else style(from,to,'number')
+    } else if (name==='TaskMarker') {
+      const checked=raw()!=='[ ]'
+      hide(from,to,new Checkbox(checked,context.tr('Complete action item')))
+      if (checked) style(to,row.to,'done')
+    } else if (name==='QuoteMark') {
+      line(from,'quote')
+      hide(from,to)
+    } else if (name==='FencedCode' || name==='CodeBlock') {
+      const last=doc.lineAt(Math.min(to,viewport.to)).number
+      for (let i=doc.lineAt(Math.max(from,viewport.from)).number;i<=last;i++) line(doc.line(i).from,'code')
+      if (name==='FencedCode') {
+        const [opening,closing]=node.getChildren('CodeMark')
+        const info=fenceLanguage(state.sliceDoc(opening.from,row.to))
+        if (!info) return false
+        const start=Math.min(row.to+1,doc.length)
+        const end=closing ? doc.lineAt(closing.from).from : to
+        const source=state.sliceDoc(start,Math.max(start,Math.min(end,start+65536)))
+        const key=info.id+'\n'+source
+        const result=previous.get(key) ?? colorCode(source,info.id)
+        colors.set(key,result)
+        line(opening.from,'code-head')
+        hide(opening.from,opening.from+info.to,new LanguagePicker(languageId(info.id),result.detected,context.tr))
+        for (const token of result.tokens) {
+          ranges.push(Decoration.mark({class:token.kind}).range(start+token.from,start+token.to))
+        }
+        if (closing) {
+          line(closing.from,'fence')
+          hide(closing.from,closing.to)
+        }
+      }
+      return false
+    } else if (name==='HorizontalRule') {
+      line(from,'rule')
+      hide(from,to)
+    } else if (name==='Comment' && raw().startsWith('<!--mw:') && to<=row.to && parseItem(row.text).schedule) {
+      hide(from,to)
+    } else if (['StrongEmphasis','Emphasis','InlineCode','Strikethrough'].includes(name)) {
+      style(from,to,name)
+      for (const mark of [node.firstChild,node.lastChild]) if (mark) hide(mark.from,mark.to)
+    } else if ((name==='Link' || name==='Image') && to<=row.to) {
+      const url=node.getChild('URL')
+      const board=url && linkedBoard(context.path,state.sliceDoc(url.from,url.to),context.boards)
+      if (board) {
+        hide(from,to,new DrawingWidget(context,board))
+        return false
+      }
+      style(from,to,'link')
+      if (url && !(view.hasFocus && state.selection.main.head>=from && state.selection.main.head<=to)) {
+        hide(from,node.firstChild!.to)
+        hide(node.getChildren('LinkMark')[1].from,to)
+      }
+    } else if (name==='TableHeader' || name==='TableRow') {
+      line(from,name)
+    } else if (name==='TableDelimiter') {
+      if (to-from>1) line(from,'fence')
+      hide(from,to)
+    } else if (name==='TableCell') style(from,to,'cell')
+  }})
+  const cursor=state.selection.main
+  if (view.hasFocus && cursor.empty && doc.length && !doc.lineAt(cursor.head).length &&
+      !syntaxTree(state).resolveInner(cursor.head).type.is('FencedCode')) ranges.push(Decoration.line({class:'note-empty',attributes:{'data-hint':context.tr('Type / to insert a block')}}).range(cursor.head))
+  return {colors,all:Decoration.set(ranges,true),atomic:Decoration.set(atomic,true)}
+}
+
+export function noteFormat(context:DrawingContext) {
+  return ViewPlugin.fromClass(class {
+    decorations
+    constructor(view:EditorView) { this.decorations=render(view,context) }
+    update(update:ViewUpdate) {
+      if (update.docChanged || update.viewportChanged || update.selectionSet || update.focusChanged ||
+          syntaxTree(update.startState)!==syntaxTree(update.state)) this.decorations=render(update.view,context,this.decorations.colors)
+    }
+  },{
+    decorations:value=>value.decorations.all,
+    provide:plugin=>EditorView.atomicRanges.of(view=>view.plugin(plugin)?.decorations.atomic ?? Decoration.none),
+  })
+}

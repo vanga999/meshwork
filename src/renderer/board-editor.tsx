@@ -1,4 +1,5 @@
 import './board-assets.ts'
+import { savedLanguage } from './language.ts'
 import { createRoot } from 'react-dom/client'
 import { Excalidraw, MainMenu, exportToCanvas, exportToSvg, loadFromBlob, serializeAsJSON } from '@excalidraw/excalidraw'
 import type { ExcalidrawImperativeAPI, LibraryItems } from '@excalidraw/excalidraw/types'
@@ -18,6 +19,7 @@ declare global {
 }
 
 window.mountDrawing = async (body,name,ready,change,save) => {
+  const language=savedLanguage()
   const data = await loadFromBlob(new Blob([body],{ type:'application/json' }),null,null)
   let api: ExcalidrawImperativeAPI
   let previous: string | undefined
@@ -57,11 +59,11 @@ window.mountDrawing = async (body,name,ready,change,save) => {
   try { libraryItems = JSON.parse(localStorage.getItem(libraryKey) ?? '[]') } catch { /* Start with an empty library. */ }
   createRoot(document.getElementById('root')!).render(
     <Excalidraw initialData={{...data,libraryItems,scrollToContent:true}} excalidrawAPI={value => { api = value }}
-      langCode="zh-CN" aiEnabled={false}
+      langCode={language} aiEnabled={false}
       UIOptions={{canvasActions:{loadScene:false,saveToActiveFile:false,export:false}}}
       onLibraryChange={items => {
         try { localStorage.setItem(libraryKey,JSON.stringify(items)) }
-        catch { window.alert('图库未能保存到本机，请导出图库副本。') }
+        catch { window.alert(language==='en' ? 'Unable to save the library locally. Export a copy.' : '图库未能保存到本机，请导出图库副本。') }
       }}
       onLinkOpen={(_,event) => event.preventDefault()}
       onChange={(elements,state,files) => {
@@ -78,7 +80,7 @@ window.mountDrawing = async (body,name,ready,change,save) => {
         else if (changed) change()
       }}>
       <MainMenu>
-        <MainMenu.Item onSelect={save}>保存</MainMenu.Item>
+        <MainMenu.Item onSelect={save}>{language==='en' ? 'Save' : '保存'}</MainMenu.Item>
         <items.CommandPalette/><items.SearchMenu/><items.Help/><items.ClearCanvas/>
         <MainMenu.Separator/><items.ToggleTheme/><items.ChangeCanvasBackground/>
       </MainMenu>

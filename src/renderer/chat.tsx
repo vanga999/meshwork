@@ -1,3 +1,4 @@
+import { useText } from './language.ts'
 import { AtSign, Bot as BotIcon, MessageCircle, Pin, Reply, Search, Send, Settings, Square, Trash2, Users, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { chatMemberLimit, chatMessageLimit, type ChatGroupEditInput, type ChatListItem, type ChatMessage, type ChatThreadSnapshot } from '../shared/chat.ts'
@@ -8,13 +9,12 @@ import { DialogForm, errorMessage } from './forms.tsx'
 import { ProfileAvatar } from './personal-settings.tsx'
 
 type Conversation = { id: string; name: string; group: boolean; botIds: string[]; updatedAt: string; latest?: ChatMessage; pinned?: boolean; avatar?: string | null }
-const timeFormat = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit' })
-const dateFormat = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric' })
 const botName = (bots: Map<string, Bot>, id: string) => bots.get(id)?.name ?? 'Unavailable bot'
 
-function chatTime(value: string) {
+function chatTime(value: string,language:string) {
   const date = new Date(value)
-  return date.toDateString() === new Date().toDateString() ? timeFormat.format(date) : dateFormat.format(date)
+  return date.toDateString() === new Date().toDateString() ? date.toLocaleTimeString(language,{hour:'numeric',minute:'2-digit'}) :
+    date.toLocaleDateString(language,{month:'short',day:'numeric'})
 }
 
 function ChatAvatar({ group = false, id, small = false, avatar }: { group?: boolean; id: string; small?: boolean; avatar?: string | null }) {
@@ -27,29 +27,30 @@ export function ChatGroupDialog({ bots, close, save, edit }: {
   bots: Bot[]; close(): void; save(input: ChatGroupEditInput): Promise<void>;
   edit?: { group: Conversation; profile: PersonalProfile; clearHistory(): Promise<void> };
 }) {
+  const tr=useText()
   const [name, setName] = useState(edit?.group.name ?? '')
   const [botIds, setBotIds] = useState(edit?.group.botIds ?? [])
   const [pinned, setPinned] = useState(edit?.group.pinned ?? false)
   const [confirmClear, setConfirmClear] = useState(false)
   const avatar = useAvatarPicker(edit?.group.avatar ?? null)
 
-  if (edit && confirmClear) return <DialogForm key="clear" title="Clear chat history?" action={<><Trash2 size={15} /> Clear history</>}
+  if (edit && confirmClear) return <DialogForm key="clear" title={tr("Clear chat history?")} action={<><Trash2 size={15} /> {tr("Clear history")}</>}
     close={() => setConfirmClear(false)} submit={async () => { await edit.clearHistory(); close() }} destructive>
-    <p className="delete-description">Permanently delete all messages in <strong>{edit.group.name}</strong>? This also stops any discussion in progress.</p>
+    <p className="delete-description">{tr("Permanently delete all messages in")} <strong>{edit.group.name}</strong>{tr('? This also stops any discussion in progress.')}</p>
   </DialogForm>
 
-  return <DialogForm key="settings" title={edit ? 'Group settings' : 'New group chat'} action={edit ? 'Save changes' : 'Create group'}
+  return <DialogForm key="settings" title={edit ? tr("Group settings") : tr("New group chat")} action={edit ? tr("Save changes") : tr("Create group")}
     close={close} submitDisabled={!name.trim() || (!edit && botIds.length < 2) || avatar.pending}
     submit={() => save({ name, botIds, pinned, ...(edit && { avatar: avatar.value() }) })}>
-    <label>Group name<input value={name} required maxLength={100} autoFocus onChange={(event) => setName(event.target.value)} /></label>
+    <label>{tr("Group name")}<input value={name} required maxLength={100} autoFocus onChange={(event) => setName(event.target.value)} /></label>
     {edit && <section className="chat-group-avatar-editor" aria-labelledby="chat-group-avatar-heading">
-      <h3 id="chat-group-avatar-heading">Group avatar</h3>
-      <AvatarPicker picker={avatar} fileLabel="Group avatar image" preview={<ChatAvatar id={edit.group.id} group avatar={avatar.avatar} />} />
+      <h3 id="chat-group-avatar-heading">{tr("Group avatar")}</h3>
+      <AvatarPicker picker={avatar} fileLabel={tr("Group avatar image")} preview={<ChatAvatar id={edit.group.id} group avatar={avatar.avatar} />} />
     </section>}
-    {edit && <label className="checkbox-label"><input type="checkbox" checked={pinned} onChange={(event) => setPinned(event.target.checked)} /> Pin conversation</label>}
+    {edit && <label className="checkbox-label"><input type="checkbox" checked={pinned} onChange={(event) => setPinned(event.target.checked)} /> {tr("Pin conversation")}</label>}
     <fieldset className="chat-group-bots">
-      <legend>{edit ? 'Group members' : 'Choose at least two bots'}</legend>
-      <div>{edit && <div className="chat-group-account"><ProfileAvatar avatar={edit.profile.avatar} /><strong>{edit.profile.nickname}</strong><small>You</small></div>}
+      <legend>{edit ? tr("Group members") : tr("Choose at least two bots")}</legend>
+      <div>{edit && <div className="chat-group-account"><ProfileAvatar avatar={edit.profile.avatar} /><strong>{edit.profile.nickname}</strong><small>{tr("You")}</small></div>}
       {bots.map((bot) => <label className="chat-group-bot" key={bot.id}>
         <input type="checkbox" checked={botIds.includes(bot.id)} disabled={!botIds.includes(bot.id) && botIds.length >= chatMemberLimit} onChange={(event) => {
           const checked = event.target.checked
@@ -59,13 +60,14 @@ export function ChatGroupDialog({ bots, close, save, edit }: {
         <span><strong>{bot.name}</strong><small title={bot.instructions}>{bot.instructions}</small></span>
       </label>)}</div>
     </fieldset>
-    {edit && <div className="chat-group-history"><button type="button" className="button secondary" onClick={() => setConfirmClear(true)}><Trash2 size={15} /> Clear chat history</button></div>}
+    {edit && <div className="chat-group-history"><button type="button" className="button secondary" onClick={() => setConfirmClear(true)}><Trash2 size={15} /> {tr("Clear chat history")}</button></div>}
   </DialogForm>
 }
 
 export function ChatWorkspace({ bots, profile, selected, select, loaded, newBot }: {
   bots: Bot[]; profile: PersonalProfile; selected?: string; select(id: string): void; loaded: boolean; newBot(): void;
 }) {
+  const tr=useText()
   const [items, setItems] = useState<ChatListItem[]>([])
   const [listLoaded, setListLoaded] = useState(false)
   const [error, setError] = useState('')
@@ -107,32 +109,33 @@ export function ChatWorkspace({ bots, profile, selected, select, loaded, newBot 
   useEffect(() => { if (!selected && currentId) select(currentId) }, [currentId, selected, select])
 
   return <div className="chat-layout">
-    <section className="chat-list" aria-label="Conversations">
+    <section className="chat-list" aria-label={tr("Conversations")}>
       <div className="chat-list-header">
-        <h2>Conversations</h2>
-        <label className="chat-search"><Search size={15} aria-hidden="true" /><input type="search" aria-label="Search conversations" placeholder="Search conversations" value={search} onChange={(event) => setSearch(event.target.value)} /></label>
+        <h2>{tr("Conversations")}</h2>
+        <label className="chat-search"><Search size={15} aria-hidden="true" /><input type="search" aria-label={tr("Search conversations")} placeholder={tr("Search conversations")} value={search} onChange={(event) => setSearch(event.target.value)} /></label>
       </div>
       {error && <p className="chat-list-empty form-error" role="alert">{error}</p>}
       <ul className="chat-conversations">{visible.map(({ id, name, group, botIds, latest, pinned, avatar }) => <li key={id}>
         <button type="button" className="chat-conversation" aria-current={current?.id === id || undefined} onClick={() => select(id)}>
           <ChatAvatar group={group} id={id} avatar={avatar} />
           <span className="chat-conversation-info">
-            <span className="chat-conversation-title"><strong>{name}</strong>{pinned && <span className="chat-pin" title="Pinned" aria-label="Pinned"><Pin size={12} aria-hidden="true" /></span>}{latest && <time dateTime={latest.createdAt}>{chatTime(latest.createdAt)}</time>}</span>
-            <span className="chat-conversation-preview">{latest ? <>{latest.sender === 'user' ? 'You: ' : group ? `${botName(botsById, latest.botId)}: ` : ''}{latest.text}</> : group ? `You and ${botIds.length} bots` : 'Direct message'}</span>
+            <span className="chat-conversation-title"><strong>{name}</strong>{pinned && <span className="chat-pin" title={tr("Pinned")} aria-label={tr("Pinned")}><Pin size={12} aria-hidden="true" /></span>}{latest && <time dateTime={latest.createdAt}>{chatTime(latest.createdAt,tr.language)}</time>}</span>
+            <span className="chat-conversation-preview">{latest ? <>{latest.sender === 'user' ? tr("You:")+' ' : group ? `${botName(botsById, latest.botId)}: ` : ''}{latest.text}</> : group ? tr('You and {} bots',botIds.length) : tr("Direct message")}</span>
           </span>
         </button>
       </li>)}</ul>
-      {!visible.length && <p className="chat-list-empty muted">{search ? 'No matching conversations.' : loaded && listLoaded ? 'No conversations yet.' : 'Loading conversations…'}</p>}
+      {!visible.length && <p className="chat-list-empty muted">{search ? tr("No matching conversations.") : loaded && listLoaded ? tr("No conversations yet.") : tr("Loading conversations…")}</p>}
     </section>
     {current ? <ChatThread key={current.id} conversation={current} bots={botsById} profile={profile} /> : <section className="chat-empty">
       <span className="empty-icon"><MessageCircle size={28} strokeWidth={1.55} /></span>
-      <h1>{loaded && listLoaded && !conversations.length ? 'Start a conversation' : 'Chat'}</h1>
-      {loaded && listLoaded && !conversations.length && <><p>Create a bot to start chatting.</p><button type="button" className="button primary" onClick={newBot}>New bot</button></>}
+      <h1>{loaded && listLoaded && !conversations.length ? tr("Start a conversation") : tr("Chat")}</h1>
+      {loaded && listLoaded && !conversations.length && <><p>{tr("Create a bot to start chatting.")}</p><button type="button" className="button primary" onClick={newBot}>{tr("New bot")}</button></>}
     </section>}
   </div>
 }
 
 function ChatThread({ conversation, bots, profile }: { conversation: Conversation; bots: Map<string, Bot>; profile: PersonalProfile }) {
+  const tr=useText()
   const [{ messages, discussion, discussionError }, setThread] = useState<ChatThreadSnapshot>({ messages: [] })
   const [loaded, setLoaded] = useState(false)
   const [error, setError] = useState('')
@@ -148,7 +151,7 @@ function ChatThread({ conversation, bots, profile }: { conversation: Conversatio
   const messagesById = new Map(messages.map((message) => [message.id, message]))
   const quote = quoteId ? messagesById.get(quoteId) : undefined
   const members = botIds.flatMap((id) => { const bot = bots.get(id); return bot ? [bot] : [] })
-  const author = (message: ChatMessage) => message.sender === 'user' ? 'You' : botName(bots, message.botId)
+  const author = (message: ChatMessage) => message.sender === 'user' ? tr("You") : botName(bots, message.botId)
 
   useEffect(() => {
     let alive = true
@@ -184,22 +187,22 @@ function ChatThread({ conversation, bots, profile }: { conversation: Conversatio
     }
   }
 
-  const memberNames = group ? ['You', ...botIds.map((id) => botName(bots, id))].join(' · ') : 'Direct message'
+  const memberNames = group ? [tr("You"), ...botIds.map((id) => botName(bots, id))].join(' · ') : tr("Direct message")
   const latestUserId = messages.findLast((message) => message.sender === 'user')?.id
   const discussionStatus = discussion
-    ? discussion.speakerId ? `${botName(bots, discussion.speakerId)} is replying…` : 'Bots are discussing…'
-    : stopped && stopped === latestUserId ? 'Discussion stopped' : ''
+    ? discussion.speakerId ? tr('{} is replying…',botName(bots, discussion.speakerId)) : tr("Bots are discussing…")
+    : stopped && stopped === latestUserId ? tr("Discussion stopped") : ''
   return <section className="chat-thread" aria-label={name}>
     <header className="chat-thread-heading">
       <ChatAvatar group={group} id={id} avatar={avatar} />
       <div className="chat-thread-name"><h1>{name}</h1><p title={memberNames}>{memberNames}</p></div>
       {group && <div className="chat-discussion-controls">
         <span role="status" title={discussionStatus}>{discussionStatus}</span>
-        {discussion && <button className="button secondary chat-stop" type="button" aria-label="Stop discussion" disabled={stopping === discussion.id} onClick={() => void stopDiscussion()}><Square size={13} fill="currentColor" aria-hidden="true" /> Stop</button>}
-        <button type="button" className="icon-button chat-group-settings" aria-label="Group settings" title="Group settings" onClick={() => setEditing(true)}><Settings size={18} /></button>
+        {discussion && <button className="button secondary chat-stop" type="button" aria-label={tr("Stop discussion")} disabled={stopping === discussion.id} onClick={() => void stopDiscussion()}><Square size={13} fill="currentColor" aria-hidden="true" /> {tr("Stop")}</button>}
+        <button type="button" className="icon-button chat-group-settings" aria-label={tr("Group settings")} title={tr("Group settings")} onClick={() => setEditing(true)}><Settings size={18} /></button>
       </div>}
     </header>
-    <div className="chat-history" ref={history} role="log" aria-label="Chat messages" onScroll={(event) => {
+    <div className="chat-history" ref={history} role="log" aria-label={tr("Chat messages")} onScroll={(event) => {
       const node = event.currentTarget
       follow.current = node.scrollHeight - node.clientHeight - node.scrollTop < 56
     }}>
@@ -207,8 +210,8 @@ function ChatThread({ conversation, bots, profile }: { conversation: Conversatio
       {stopError && <p className="form-error" role="alert">{stopError}</p>}
       {!messages.length && !error && <div className="chat-start">
         <ChatAvatar group={group} id={id} avatar={avatar} />
-        <h2>{loaded ? name : 'Loading messages…'}</h2>
-        {loaded && <p>{!group ? `Send a message to ${name}.` : members.length ? 'Send a message to start a discussion. Use @ to invite a bot to speak first.' : 'Add bots in group settings to start a discussion.'}</p>}
+        <h2>{loaded ? name : tr("Loading messages…")}</h2>
+        {loaded && <p>{!group ? tr('Send a message to {}.',name) : members.length ? tr("Send a message to start a discussion. Use @ to invite a bot to speak first.") : tr("Add bots in group settings to start a discussion.")}</p>}
       </div>}
       <div className="chat-message-list">{messages.map((message) => {
         const mine = message.sender === 'user'
@@ -217,8 +220,8 @@ function ChatThread({ conversation, bots, profile }: { conversation: Conversatio
         return <article className={`chat-message${mine ? ' chat-message-mine' : ''}`} id={`chat-message-${message.id}`} tabIndex={-1} key={message.id}>
           {mine ? <ProfileAvatar avatar={profile.avatar} /> : <ChatAvatar id={message.botId} small />}
           <div className="chat-message-content">
-            <div className="chat-message-meta"><strong>{author(message)}</strong><time dateTime={message.createdAt}>{chatTime(message.createdAt)}</time>
-              {posted && <button type="button" className="icon-button chat-quote-action" aria-label={`Quote message from ${author(message)}`} title="Quote message" onClick={() => {
+            <div className="chat-message-meta"><strong>{author(message)}</strong><time dateTime={message.createdAt}>{chatTime(message.createdAt,tr.language)}</time>
+              {posted && <button type="button" className="icon-button chat-quote-action" aria-label={tr('Quote message from {}',author(message))} title={tr("Quote message")} onClick={() => {
                 setQuoteId(message.id)
                 input.current?.focus()
               }}><Reply size={15} /></button>}
@@ -231,8 +234,8 @@ function ChatThread({ conversation, bots, profile }: { conversation: Conversatio
               }}><strong>{author(cited)}</strong><span>{cited.text}</span></button>}
               {mine && message.mentions.length > 0 && <div className="chat-mentions">{message.mentions.map((id) => <span key={id}>@{botName(bots, id)}</span>)}</div>}
               {posted ? <p className="chat-message-text">{message.text}</p> : message.status === 'pending'
-                ? <p className="chat-reply-status"><span aria-hidden="true" />Writing a reply…</p>
-                : <p className="chat-reply-error">{message.error || 'Could not get a reply.'}</p>}
+                ? <p className="chat-reply-status"><span aria-hidden="true" />{tr("Writing a reply…")}</p>
+                : <p className="chat-reply-error">{message.error || tr('Could not get a reply.')}</p>}
             </div>
           </div>
         </article>
@@ -259,6 +262,7 @@ function ChatComposer({ input, group, members, name, quote, clearQuote, send }: 
   quote?: { id: string; label: string; text: string }; clearQuote(): void;
   send(text: string, mentions: string[], quoteId?: string): Promise<void>;
 }) {
+  const tr=useText()
   const [text, setText] = useState('')
   const [mentions, setMentions] = useState<string[]>([])
   const [picker, setPicker] = useState<MentionPicker>()
@@ -330,33 +334,33 @@ function ChatComposer({ input, group, members, name, quote, clearQuote, send }: 
   }}>
     {quote && <div className="chat-quote-draft">
       <Reply size={16} aria-hidden="true" /><div className="chat-quote"><strong>{quote.label}</strong><span>{quote.text}</span></div>
-      <button type="button" className="icon-button" aria-label="Remove quote" disabled={busy} onClick={clearQuote}><X size={17} /></button>
+      <button type="button" className="icon-button" aria-label={tr("Remove quote")} disabled={busy} onClick={clearQuote}><X size={17} /></button>
     </div>}
     <div className="chat-input-box">
       {mentions.length > 0 && <div className="chat-mentions chat-mention-chips">{mentions.map((id) => {
         const name = members.find((bot) => bot.id === id)?.name ?? 'Unavailable bot'
-        return <button key={id} type="button" aria-label={`Remove mention of ${name}`} disabled={busy} onClick={() => setMentions((previous) => previous.filter((botId) => botId !== id))}>@{name}<X size={13} /></button>
+        return <button key={id} type="button" aria-label={tr('Remove mention of {}',name)} disabled={busy} onClick={() => setMentions((previous) => previous.filter((botId) => botId !== id))}>@{name}<X size={13} /></button>
       })}</div>}
-      {picker && <div className="chat-mention-picker" aria-label="Mention a bot">
-        {candidates.length > 0 ? <div id="chat-mention-list" role="listbox" aria-label="Bots in this group">
+      {picker && <div className="chat-mention-picker" aria-label={tr("Mention a bot")}>
+        {candidates.length > 0 ? <div id="chat-mention-list" role="listbox" aria-label={tr("Bots in this group")}>
           {candidates.map((bot, index) => <button type="button" role="option" id={`chat-mention-${bot.id}`} aria-selected={index === active} key={bot.id}
             onMouseDown={(event) => event.preventDefault()} onClick={() => mention(bot.id)}>
             <ChatAvatar id={bot.id} small /><span><strong>{bot.name}</strong><small title={bot.instructions}>{bot.instructions}</small></span>
           </button>)}
-        </div> : <p className="muted">No matching bots.</p>}
+        </div> : <p className="muted">{tr("No matching bots.")}</p>}
       </div>}
-      <textarea ref={input} aria-label="Message" rows={2} maxLength={chatMessageLimit} value={text} readOnly={busy}
-        placeholder={group ? 'Message the group…' : `Message ${name}…`}
+      <textarea ref={input} aria-label={tr("Message")} rows={2} maxLength={chatMessageLimit} value={text} readOnly={busy}
+        placeholder={group ? tr("Message the group…") : tr('Message {}…',name)}
         aria-controls={candidates.length ? 'chat-mention-list' : undefined}
         aria-activedescendant={candidates[active] ? `chat-mention-${candidates[active].id}` : undefined}
         onChange={(event) => { setText(event.target.value); updatePicker(event.target.value, event.target.selectionStart) }} onKeyDown={keyDown} />
       <div className="chat-composer-actions">
-        {group && <button type="button" className="icon-button" title="Mention a bot" aria-label="Mention a bot" aria-expanded={Boolean(picker)} disabled={busy || mentions.length >= members.length} onClick={() => {
+        {group && <button type="button" className="icon-button" title={tr("Mention a bot")} aria-label={tr("Mention a bot")} aria-expanded={Boolean(picker)} disabled={busy || mentions.length >= members.length} onClick={() => {
           setPicker(picker ? undefined : { query: '' })
           setActive(0)
           input.current?.focus()
         }}><AtSign size={18} /></button>}
-        <button type="submit" className="button primary chat-send" disabled={busy || !text.trim()}><Send size={15} /> Send</button>
+        <button type="submit" className="button primary chat-send" disabled={busy || !text.trim()}><Send size={15} /> {tr("Send")}</button>
       </div>
     </div>
     {error && <p className="form-error" role="alert">{error}</p>}

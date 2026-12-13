@@ -1,3 +1,4 @@
+import { savedLanguage, type Language, useText } from './language.ts'
 import { Monitor, Moon, Sun, UserRound } from 'lucide-react'
 import { applyAppearance, savedAppearance, type Appearance } from './appearance.ts'
 import { useLayoutEffect, useState } from 'react'
@@ -10,12 +11,14 @@ export function ProfileAvatar({ avatar }: { avatar: PersonalProfile['avatar'] })
   return <span className="profile-avatar" aria-hidden="true">{avatar ? <img src={avatar} alt="" /> : <UserRound />}</span>
 }
 
-export function PersonalSettings({ librarySettings, profile, selection, appearance, preview, close, save }: {
+export function PersonalSettings({ language, previewLanguage, librarySettings, profile, selection, appearance, preview, close, save }: {
+  language:Language; previewLanguage(language:Language):void
   librarySettings(element:HTMLElement | null):void
   selection: AppleSelection; profile: PersonalProfile; appearance: Appearance
   preview(value: Appearance): void; close(): void
   save(profile: PersonalProfile, appearance: Appearance, selection: AppleSelection): Promise<void>
 }) {
+  const tr=useText()
   const [draft, setDraft] = useState(selection)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -24,7 +27,8 @@ export function PersonalSettings({ librarySettings, profile, selection, appearan
     const saved = savedAppearance()
     applyAppearance(saved)
     preview(saved)
-  }, [preview])
+    previewLanguage(savedLanguage())
+  }, [preview,previewLanguage])
   const [nickname, setNickname] = useState(profile.nickname)
   const avatar = useAvatarPicker(profile.avatar)
 
@@ -38,37 +42,47 @@ export function PersonalSettings({ librarySettings, profile, selection, appearan
       catch (e) { setError(errorMessage(e)) }
       finally { setBusy(false) }
     }}>
-      <h1>Personal settings</h1>
+      <h1>{tr("Personal settings")}</h1>
       <section className="personal-settings-profile" aria-labelledby="personal-profile-title">
-        <h3 id="personal-profile-title">Personal profile</h3>
+        <h3 id="personal-profile-title">{tr("Personal profile")}</h3>
         <div className="profile-fields">
-          <AvatarPicker picker={avatar} fileLabel="Profile image" preview={<ProfileAvatar avatar={avatar.avatar} />} />
-          <label>Nickname<input value={nickname} maxLength={nicknameLimit} required autoComplete="nickname" onChange={(event) => setNickname(event.target.value)} /></label>
+          <AvatarPicker picker={avatar} fileLabel={tr("Profile image")} preview={<ProfileAvatar avatar={avatar.avatar} />} />
+          <label>{tr("Nickname")}<input value={nickname} maxLength={nicknameLimit} required autoComplete="nickname" onChange={(event) => setNickname(event.target.value)} /></label>
         </div>
       </section>
       <section className="theme-row" aria-labelledby="appearance-title">
-        <h3 id="appearance-title">Appearance</h3>
+        <h3 id="appearance-title">{tr("Appearance")}</h3>
         <div className="segment appearance-options">
-          {([['light', 'Light', Sun], ['dark', 'Dark', Moon], ['system', 'System', Monitor]] as const).map(([value, label, Icon]) =>
+          {([['light', tr("Light"), Sun], ['dark', tr("Dark"), Moon], ['system', tr("System"), Monitor]] as const).map(([value, label, Icon]) =>
             <button type="button" key={value} className={value === appearance ? 'selected' : ''} aria-pressed={value === appearance} onClick={() => preview(value)}>
               <Icon size={16}/>{label}
             </button>)}
         </div>
       </section>
+      <section className="theme-row" aria-labelledby="language-title">
+        <h3 id="language-title">{tr("Language")}</h3>
+        <div className="segment appearance-options" role="group" aria-labelledby="language-title">
+          {(['en','zh-CN'] as const).map(value=>
+            <button type="button" key={value} lang={value} disabled={busy} aria-pressed={value===language}
+              className={value===language?'selected':''} onClick={()=>previewLanguage(value)}>
+              {value==='en' ? 'English' : '简体中文'}
+            </button>)}
+        </div>
+      </section>
       <section className="library-settings" aria-labelledby="library-title">
-        <h3 id="library-title">Document library</h3>
+        <h3 id="library-title">{tr("Document library")}</h3>
         <div ref={librarySettings}/>
       </section>
       {window.meshwork.platform === 'darwin' && <section aria-labelledby="apple-title">
-        <h3 id="apple-title">Calendar &amp; Reminders</h3>
+        <h3 id="apple-title">{tr("Calendar & Reminders")}</h3>
         {appleKinds.map(kind => <AppleSourcePicker key={kind} kind={kind} selection={draft[kind]}
           change={ids => setDraft(current => ({ ...current, [kind]: ids }))} />)}
-        <small className="muted">macOS requests full access. Changes you make in Meshwork are saved to the selected Apple calendar or list.</small>
+        <small className="muted">{tr("macOS requests full access. Changes you make in Meshwork are saved to the selected Apple calendar or list.")}</small>
       </section>}
       <footer className="form-footer">
         {error && <p className="form-error" role="alert">{error}</p>}
-        <button type="button" className="button secondary" disabled={busy} onClick={close}>Cancel</button>
-        <button type="submit" className="button primary" disabled={busy || avatar.pending}>{busy ? 'Saving…' : 'Save changes'}</button>
+        <button type="button" className="button secondary" disabled={busy} onClick={close}>{tr("Cancel")}</button>
+        <button type="submit" className="button primary" disabled={busy || avatar.pending}>{busy ? tr("Saving…") : tr("Save changes")}</button>
       </footer>
     </form>
   </div>

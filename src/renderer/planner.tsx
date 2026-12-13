@@ -1,3 +1,4 @@
+import { useText } from './language.ts'
 import { needsReview } from '../shared/targets.ts'
 import { useContext, useEffect, useMemo, useState } from 'react'
 import { ArrowUpRight, CheckCheck, Clock3, CircleDashed, Inbox, CalendarClock, ChevronLeft, ChevronRight, FileText, Play, Plus, RefreshCw } from 'lucide-react'
@@ -21,11 +22,12 @@ type Props = {
   write(path: string, revision: string | null, content: string): Promise<Note>
 }
 
-const dateLabel = (day: string) => new Date(day+'T12:00:00').toLocaleDateString(undefined,{ weekday:'long', month:'long', day:'numeric' })
+const dateLabel = (day: string,language:string) => new Date(day+'T12:00:00').toLocaleDateString(language,{ weekday:'long', month:'long', day:'numeric' })
 
 function Month({ day, today, dates, items, select, open }: {
   day:string; today:string; dates:string[]; items:Map<string,MonthItem[]>; select(day:string):void; open(draft:CalendarDraft):void
 }) {
+  const tr=useText()
   const first = new Date(day.slice(0,7)+'-01T12:00:00')
   function step(delta: number) {
     const next = new Date(first)
@@ -33,17 +35,17 @@ function Month({ day, today, dates, items, select, open }: {
     select(dayKey(next))
   }
   return <section className="plan-month">
-    <div className="actions"><h2>{first.toLocaleDateString(undefined,{month:'long',year:'numeric'})}</h2>
-      <button className="icon-button" aria-label="Previous month" onClick={() => step(-1)}><ChevronLeft size={17}/></button>
-      <button className="button secondary" onClick={() => select(today)}>Today</button>
-      <button className="icon-button" aria-label="Next month" onClick={() => step(1)}><ChevronRight size={17}/></button>
+    <div className="actions"><h2>{first.toLocaleDateString(tr.language,{month:'long',year:'numeric'})}</h2>
+      <button className="icon-button" aria-label={tr("Previous month")} onClick={() => step(-1)}><ChevronLeft size={17}/></button>
+      <button className="button secondary" onClick={() => select(today)}>{tr("Today")}</button>
+      <button className="icon-button" aria-label={tr("Next month")} onClick={() => step(1)}><ChevronRight size={17}/></button>
     </div>
     <div className="plan-grid">
-      {['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d => <small key={d}>{d}</small>)}
+      {[tr("Mon"),tr("Tue"),tr("Wed"),tr("Thu"),tr("Fri"),tr("Sat"),tr("Sun")].map(d => <small key={d}>{d}</small>)}
       {dates.map(key => {
         const entries = items.get(key) ?? []
         const shown = key === day ? entries : entries.slice(0,3)
-        const label = (entry:MonthItem) => [entry.time,entry.title,entry.kind === 'due' ? 'Due' : entry.source].filter(Boolean).join(' · ')
+        const label = (entry:MonthItem) => [entry.time,entry.title,entry.kind === 'due' ? tr("Due") : entry.source].filter(Boolean).join(' · ')
         return <button key={key} aria-pressed={key === day} aria-label={key}
           aria-current={key === today ? 'date' : undefined} aria-description={entries.map(label).join(', ') || undefined}
           className={key.slice(0,7) !== day.slice(0,7) ? 'outside' : ''} onClick={() => select(key)}
@@ -57,9 +59,9 @@ function Month({ day, today, dates, items, select, open }: {
           {shown.map((entry,i) => <span className="month-item" data-kind={entry.kind} data-all-day={!entry.time && entry.kind === 'events'}
             key={i} data-entry={i} title={label(entry)} style={entry.color ? {'--item-color':entry.color} as React.CSSProperties : undefined}>
             <span>{entry.title}</span>
-            {(entry.time || entry.kind === 'due') && <span>{entry.time || 'Due'}</span>}
+            {(entry.time || entry.kind === 'due') && <span>{entry.time || tr('Due')}</span>}
           </span>)}
-          {shown.length < entries.length && <span className="month-more">+{entries.length-shown.length} more</span>}
+          {shown.length < entries.length && <span className="month-more">+{entries.length-shown.length} {tr('more')}</span>}
         </button>
       })}
     </div>
@@ -69,6 +71,7 @@ function Month({ day, today, dates, items, select, open }: {
 function Week({day,rows,select,move,locked}: {
   day:string; rows:Row[]; select(day:string):void; move(row:Row,day:string,time:string):void; locked:boolean
 }) {
+  const tr=useText()
   const days = weekGrid(day)
   const [drag,setDrag] = useState<Row>()
   const slots = new Map<string,Row[]>()
@@ -82,17 +85,17 @@ function Week({day,rows,select,move,locked}: {
   }
   return <section className="plan-month">
     <div className="actions"><h2>{days[0]} – {days[6]}</h2>
-      <button className="icon-button" aria-label="Previous week" onClick={() => select(shiftDay(day,-7))}><ChevronLeft size={17}/></button>
-      <button className="button secondary" onClick={() => select(dayKey())}>Today</button>
-      <button className="icon-button" aria-label="Next week" onClick={() => select(shiftDay(day,7))}><ChevronRight size={17}/></button>
+      <button className="icon-button" aria-label={tr("Previous week")} onClick={() => select(shiftDay(day,-7))}><ChevronLeft size={17}/></button>
+      <button className="button secondary" onClick={() => select(dayKey())}>{tr("Today")}</button>
+      <button className="icon-button" aria-label={tr("Next week")} onClick={() => select(shiftDay(day,7))}><ChevronRight size={17}/></button>
     </div>
-    <p className="muted">Drag a plan to an hour or use Schedule in the agenda. Deadlines stay fixed.</p>
+    <p className="muted">{tr("Drag a plan to an hour or use Schedule in the agenda. Deadlines stay fixed.")}</p>
     <div className="plan-week">
       <div className="week-line"><span/>{days.map(d => <button key={d} aria-pressed={day === d} onClick={() => select(d)}>
-        {new Date(d+'T12:00:00').toLocaleDateString(undefined,{weekday:'short',day:'numeric'})}</button>)}</div>
+        {new Date(d+'T12:00:00').toLocaleDateString(tr.language,{weekday:'short',day:'numeric'})}</button>)}</div>
       {['any',...Array.from({length:24},(_,i) => String(i).padStart(2,'0'))].map(hour =>
         <div className="week-line" key={hour}>
-          <small>{hour === 'any' ? 'Any' : hour+':00'}</small>
+          <small>{hour === 'any' ? tr("Any") : hour+':00'}</small>
           {days.map(d => <div key={d} className="week-cell" onDragOver={e => {
             if (drag && !locked) e.preventDefault()
           }} onDrop={e => {
@@ -112,23 +115,25 @@ function Week({day,rows,select,move,locked}: {
 }
 
 function ScheduleDialog({ row: {note,item}, day, close, write }: { row: Row; day: string; close(): void; write: Props['write'] }) {
+  const tr=useText()
   const [plan, setPlan] = useState(item.schedule?.plan ?? (item.schedule?.due ? '' : day))
   const [due, setDue] = useState(item.schedule?.due ?? '')
   const [time, setTime] = useState(item.schedule?.time ?? '')
-  return <DialogForm title="Schedule item" action="Save schedule" close={close} submit={async () => {
+  return <DialogForm title={tr("Schedule item")} action={tr("Save schedule")} close={close} submit={async () => {
     const data = {id:item.schedule?.id ?? crypto.randomUUID(), plan:plan || undefined, due:due || undefined, time:plan && time || undefined}
     await write(note.path,note.revision,reschedule(note.body,item,data))
     close()
   }}>
     <p>{item.text}</p>
-    <label>Plan for<input type="date" value={plan} onChange={e => setPlan(e.target.value)}/></label>
-    <label>Start time<input type="time" disabled={!plan} value={time} onChange={e => setTime(e.target.value)}/></label>
-    <label>Due date<input type="date" value={due} onChange={e => setDue(e.target.value)}/></label>
-    <button type="button" className="button secondary" onClick={() => { setPlan(''); setDue(''); setTime('') }}>Clear dates · return to Inbox</button>
+    <label>{tr("Plan for")}<input type="date" value={plan} onChange={e => setPlan(e.target.value)}/></label>
+    <label>{tr("Start time")}<input type="time" disabled={!plan} value={time} onChange={e => setTime(e.target.value)}/></label>
+    <label>{tr("Due date")}<input type="date" value={due} onChange={e => setDue(e.target.value)}/></label>
+    <button type="button" className="button secondary" onClick={() => { setPlan(''); setDue(''); setTime('') }}>{tr("Clear dates · return to Inbox")}</button>
   </DialogForm>
 }
 
 export function Planner({ openTarget, openInbox, quick, setQuick, page, source, clearSource, draft, setDraft, library, tasks, openTask, openNote, delegate, write, error, refresh, locked }: Props) {
+  const tr=useText()
   const [today,setToday] = useState(() => dayKey())
   const [week,setWeek] = useState(false)
   const [calendarDraft,setCalendarDraft] = useState<CalendarDraft>()
@@ -194,7 +199,7 @@ export function Planner({ openTarget, openInbox, quick, setQuick, page, source, 
     if (!group.length) return null
     return <section className="plan-group"><h3>{label} <small>{group.length}</small></h3>
       {group.map(t => <button className="plan-task" key={t.id} onClick={() => openTask(t)}>
-        <span>{t.trigger.objective.split('\n')[0]}</span><small>{t.project.name} · {t.status}</small>
+        <span>{t.trigger.objective.split('\n')[0]}</span><small>{t.project.name} · {tr(t.status)}</small>
       </button>)}
 
     </section>
@@ -213,16 +218,16 @@ export function Planner({ openTarget, openInbox, quick, setQuick, page, source, 
       <div className="plan-text">
         <b>{item.text}</b>
         <div className="actions">
-          {plan && <small><Clock3 size={12}/>{new Date(plan+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric'})} {time && <em>{time}</em>}</small>}
-          {due && <small className={due < today && !item.done ? 'late' : ''}>Due {due}</small>}
+          {plan && <small><Clock3 size={12}/>{new Date(plan+'T12:00:00').toLocaleDateString(tr.language,{month:'short',day:'numeric'})} {time && <em>{time}</em>}</small>}
+          {due && <small className={due < today && !item.done ? 'late' : ''}>{tr("Due")} {due}</small>}
           <button className="plan-link source-tag" data-color={color} title={noteLabel(note)} disabled={locked} onClick={() => openNote(note)}>{tag}</button>
         </div>
-        {latest && <button className="plan-link" onClick={() => openTask(latest)}>{latest.project.name} · {latest.status} ↗</button>}
-        {!item.done && canWrite && summary && <button className="plan-link" disabled={locked} onClick={() => setReview({row,summary})}>Add reviewed summary</button>}
+        {latest && <button className="plan-link" onClick={() => openTask(latest)}>{latest.project.name} · {tr(latest.status)} ↗</button>}
+        {!item.done && canWrite && summary && <button className="plan-link" disabled={locked} onClick={() => setReview({row,summary})}>{tr("Add reviewed summary")}</button>}
       </div>
       {!item.done && <div className="actions">
-        <button className="icon-button" title="Schedule" aria-label="Schedule" disabled={locked} onClick={() => setEditing(row)}><CalendarClock size={17}/></button>
-        <button className="icon-button" title={delegate ? 'New task' : 'Create a project first'} aria-label="New task" disabled={locked || !delegate}
+        <button className="icon-button" title={tr("Schedule")} aria-label={tr("Schedule")} disabled={locked} onClick={() => setEditing(row)}><CalendarClock size={17}/></button>
+        <button className="icon-button" title={delegate ? tr("New task") : tr("Create a project first")} aria-label={tr("New task")} disabled={locked || !delegate}
           onClick={() => delegate && void run(() => delegate(note,item))}><Play size={15}/></button>
       </div>}
     </div>
@@ -249,19 +254,19 @@ export function Planner({ openTarget, openInbox, quick, setQuick, page, source, 
   return <div className={'planner planner-'+page+(compact && daily ? ' hide-inbox' : '')}>
     <section className="plan-paper">
     <div className="plan-heading">
-      <div><h1>{inbox ? 'Inbox' : !daily ? 'Calendar' : day === today ? 'Today' : new Date(day+'T12:00:00').toLocaleDateString(undefined,{weekday:'long'})}</h1>
-        <small>{inbox ? 'Personal actions' : new Date(day+'T12:00:00').toLocaleDateString(undefined,{year:'numeric',month:'long',day:'numeric'})}</small>
+      <div><h1>{inbox ? tr("Inbox") : !daily ? tr("Calendar") : day === today ? tr("Today") : new Date(day+'T12:00:00').toLocaleDateString(tr.language,{weekday:'long'})}</h1>
+        <small>{inbox ? tr("Personal actions") : new Date(day+'T12:00:00').toLocaleDateString(tr.language,{year:'numeric',month:'long',day:'numeric'})}</small>
       </div>
       <div className="actions">
-        {page === 'calendar' && <button className="button secondary" disabled={locked} onClick={() => setCalendarDraft({day})}><Plus size={14}/>New</button>}
-        <button className="icon-button" disabled={locked} title="Refresh" aria-label="Refresh" onClick={() => {setFailure('');setRefreshKey(value=>value+1);refresh()}}><RefreshCw size={14}/></button>
-        {page === 'calendar' && <div className="segment plan-mode"><button className={!week ? 'selected' : ''} onClick={() => setWeek(false)}>Month</button>
-        <button className={week ? 'selected' : ''} onClick={() => setWeek(true)}>Week</button></div>}
+        {page === 'calendar' && <button className="button secondary" disabled={locked} onClick={() => setCalendarDraft({day})}><Plus size={14}/>{tr("New")}</button>}
+        <button className="icon-button" disabled={locked} title={tr("Refresh")} aria-label={tr("Refresh")} onClick={() => {setFailure('');setRefreshKey(value=>value+1);refresh()}}><RefreshCw size={14}/></button>
+        {page === 'calendar' && <div className="segment plan-mode"><button className={!week ? 'selected' : ''} onClick={() => setWeek(false)}>{tr("Month")}</button>
+        <button className={week ? 'selected' : ''} onClick={() => setWeek(true)}>{tr("Week")}</button></div>}
         {daily && <>
-          <button className="button secondary" onClick={() => setOffset(0)}>Today</button>
-          <button className="icon-button" aria-label="Previous day" onClick={() => setOffset(offset-1)}><ChevronLeft size={16}/></button>
-          <button className="icon-button" aria-label="Next day" onClick={() => setOffset(offset+1)}><ChevronRight size={16}/></button>
-          {compact && <button className="icon-button" aria-label="Show inbox" onClick={() => setCompact(false)}><Inbox size={16}/></button>}
+          <button className="button secondary" onClick={() => setOffset(0)}>{tr("Today")}</button>
+          <button className="icon-button" aria-label={tr("Previous day")} onClick={() => setOffset(offset-1)}><ChevronLeft size={16}/></button>
+          <button className="icon-button" aria-label={tr("Next day")} onClick={() => setOffset(offset+1)}><ChevronRight size={16}/></button>
+          {compact && <button className="icon-button" aria-label={tr("Show inbox")} onClick={() => setCompact(false)}><Inbox size={16}/></button>}
         </>}
       </div>
     </div>
@@ -270,20 +275,20 @@ export function Planner({ openTarget, openInbox, quick, setQuick, page, source, 
         {Array.from({length:12},(_,i) => {
           const key = shiftDay(day,i)
           const date = new Date(key+'T12:00:00')
-          return <button key={key} aria-pressed={i === 0} aria-label={dateLabel(key)} onClick={() => setOffset(offset+i)}>
-            <strong>{date.getDate()}</strong><span>{date.toLocaleDateString(undefined,{weekday:'short'})}</span>
+          return <button key={key} aria-pressed={i === 0} aria-label={dateLabel(key,tr.language)} onClick={() => setOffset(offset+i)}>
+            <strong>{date.getDate()}</strong><span>{date.toLocaleDateString(tr.language,{weekday:'short'})}</span>
           </button>
         })}
       </div>
       <div className="day-summary">
-        <strong>{day === today ? 'Good '+(new Date().getHours()<12?'morning':new Date().getHours()<18?'afternoon':'evening') : 'Overview'}</strong>
-        <span><CircleDashed size={14}/>{pending.length} open</span>
-        <span><CheckCheck size={14}/>{done.length} done</span>
-        <span><Inbox size={13}/>{unscheduled.length} in inbox</span>
+        <strong>{day === today ? tr(new Date().getHours()<12?'Good morning':new Date().getHours()<18?'Good afternoon':'Good evening') : tr("Overview")}</strong>
+        <span><CircleDashed size={14}/>{pending.length} {tr('open')}</span>
+        <span><CheckCheck size={14}/>{done.length} {tr('done')}</span>
+        <span><Inbox size={13}/>{unscheduled.length} {tr("in inbox")}</span>
       </div>
     </>}
     {(failure || error) && <p role="alert" className="docs-warning">{failure || error}</p>}
-    {!!library?.skipped.length && <p className="muted">{library.skipped.length} files skipped. See Documents for details.</p>}
+    {!!library?.skipped.length && <p className="muted">{library.skipped.length} {tr("files skipped. See Documents for details.")}</p>}
     {page === 'calendar' && <>
       {week ? <Week day={day} rows={rows} select={setSelected} locked={locked} move={({note,item},next,time) => void run(async () => {
         await write(note.path,note.revision,movePlan(note.body,item,next,time))
@@ -293,11 +298,11 @@ export function Planner({ openTarget, openInbox, quick, setQuick, page, source, 
     <div className="plan-list">
         {daily && day===today && library?.targets?.filter(t=>needsReview(t,today)).sort((a,b)=>a.next.localeCompare(b.next)).map(t=>
           <button className="target-reminder" key={t.id} onClick={()=>openTarget(t.id)}>
-            <CalendarClock size={16}/> Review · {t.title}<small>{t.next}</small><ArrowUpRight size={14}/>
+            <CalendarClock size={16}/> {tr("Review ·")} {t.title}<small>{t.next}</small><ArrowUpRight size={14}/>
           </button>)}
         {source ? <div className="actions">
-          <button className="button secondary" onClick={clearSource}>All inbox items</button>
-          <small>Source · {filtered[0] ? noteLabel(filtered[0].note) : source.path}</small>
+          <button className="button secondary" onClick={clearSource}>{tr("All inbox items")}</button>
+          <small>{tr("Source ·")} {filtered[0] ? noteLabel(filtered[0].note) : source.path}</small>
         </div> : <form className="plan-capture" onSubmit={e => {
           e.preventDefault()
           if (!draft.trim() || locked || !library) return
@@ -306,54 +311,54 @@ export function Planner({ openTarget, openInbox, quick, setQuick, page, source, 
             setDraft(''); setQuery('')
           })
         }}>
-          <Plus size={18}/><input value={draft} aria-label="Quick capture" maxLength={2000} disabled={locked || !library} onChange={e => setDraft(e.target.value)}
-            placeholder={inbox ? 'New inbox item' : 'New task'}/>
-          <button className="button primary" disabled={!draft.trim() || locked || !library}>Add</button>
+          <Plus size={18}/><input value={draft} aria-label={tr("Quick capture")} maxLength={2000} disabled={locked || !library} onChange={e => setDraft(e.target.value)}
+            placeholder={inbox ? tr("New inbox item") : tr("New task")}/>
+          <button className="button primary" disabled={!draft.trim() || locked || !library}>{tr("Add")}</button>
         </form>}
         {inbox && !source && <div className="actions">
-          <div className="segment"><button className={!all?'selected':''} onClick={() => setAll(false)}>Unscheduled</button>
-            <button className={all?'selected':''} onClick={() => setAll(true)}>All items</button></div>
-          <input type="search" aria-label="Filter actions" placeholder="Search items and documents" value={query} onChange={e => setQuery(e.target.value)}/>
+          <div className="segment"><button className={!all?'selected':''} onClick={() => setAll(false)}>{tr("Unscheduled")}</button>
+            <button className={all?'selected':''} onClick={() => setAll(true)}>{tr("All items")}</button></div>
+          <input type="search" aria-label={tr("Filter actions")} placeholder={tr("Search items and documents")} value={query} onChange={e => setQuery(e.target.value)}/>
         </div>}
         <section className="plan-group">
-          {!daily && <h3>{source ? 'Source item' : inbox ? 'Open items' : 'Agenda'} <small>{pending.length}</small></h3>}
+          {!daily && <h3>{source ? tr("Source item") : inbox ? tr("Open items") : tr("Agenda")} <small>{pending.length}</small></h3>}
           {pending.map(renderRow)}
           {source && done.map(renderRow)}
-          {source && !filtered.length && !locked && <p className="muted">Source not found. Check the library, file path and item ID.</p>}
-          {source && filtered.length > 0 && (filtered.length !== 1 || filtered[0].item.text !== source.text) && <p className="muted">The original item changed or has duplicate IDs. Automatic matching is disabled.</p>}
-          {!source && !pending.length && <p className="muted">{locked ? 'Updating…' : inbox ? 'No open items in this view.' : 'No plans for this day.'}</p>}
+          {source && !filtered.length && !locked && <p className="muted">{tr("Source not found. Check the library, file path and item ID.")}</p>}
+          {source && filtered.length > 0 && (filtered.length !== 1 || filtered[0].item.text !== source.text) && <p className="muted">{tr("The original item changed or has duplicate IDs. Automatic matching is disabled.")}</p>}
+          {!source && !pending.length && <p className="muted">{locked ? tr("Updating…") : inbox ? tr("No open items in this view.") : tr("No plans for this day.")}</p>}
         </section>
         {!source && !!done.length && <section className="plan-group">
-          <button className="plan-link" onClick={() => setShowDone(!showDone)}>{showDone ? 'Hide' : 'Show'} completed · {done.length}</button>
+          <button className="plan-link" onClick={() => setShowDone(!showDone)}>{showDone ? tr("Hide") : tr("Show")} {tr('completed')} · {done.length}</button>
           {showDone && done.map(renderRow)}
         </section>}
     </div>
-    {daily && <>{taskGroup('Needs your attention',needs)}{taskGroup('In progress',running)}</>}
+    {daily && <>{taskGroup(tr("Needs your attention"),needs)}{taskGroup(tr("In progress"),running)}</>}
     {apple}
     </section>
     {daily && !compact && <aside className="inbox-paper">
-      <header><h2>Inbox</h2>
-        <button className="icon-button" aria-label="Open inbox" title="Open inbox" onClick={openInbox}><ArrowUpRight size={16}/></button>
-        <button className="icon-button" aria-label="Hide inbox" title="Hide inbox" onClick={() => setCompact(true)}><ChevronRight size={16}/></button>
+      <header><h2>{tr("Inbox")}</h2>
+        <button className="icon-button" aria-label={tr("Open inbox")} title={tr("Open inbox")} onClick={openInbox}><ArrowUpRight size={16}/></button>
+        <button className="icon-button" aria-label={tr("Hide inbox")} title={tr("Hide inbox")} onClick={() => setCompact(true)}><ChevronRight size={16}/></button>
       </header>
       <form className="plan-capture" onSubmit={e => {
         e.preventDefault()
         if (quick.trim() && !locked && library) void run(async () => { await add(quick); setQuick('') })
       }}>
-        <Plus size={18}/><input aria-label="Capture in inbox" value={quick} maxLength={2000} disabled={locked || !library}
-          placeholder="New task" onChange={e => setQuick(e.target.value)}/>
-        <button className="button primary" disabled={!quick.trim() || locked || !library}>Add</button>
+        <Plus size={18}/><input aria-label={tr("Capture in inbox")} value={quick} maxLength={2000} disabled={locked || !library}
+          placeholder={tr("New task")} onChange={e => setQuick(e.target.value)}/>
+        <button className="button primary" disabled={!quick.trim() || locked || !library}>{tr("Add")}</button>
       </form>
-      <section className="plan-group"><h3>Unscheduled</h3>
+      <section className="plan-group"><h3>{tr("Unscheduled")}</h3>
         {unscheduled.slice(0,8).map(renderRow)}
-        {!unscheduled.length && <p className="muted">Your inbox is clear.</p>}
-        {unscheduled.length > 8 && <button className="plan-link" onClick={openInbox}>Show all {unscheduled.length} items</button>}
+        {!unscheduled.length && <p className="muted">{tr("Your inbox is clear.")}</p>}
+        {unscheduled.length > 8 && <button className="plan-link" onClick={openInbox}>{tr("Show all")} {unscheduled.length} {tr('items')}</button>}
       </section>
-      <section className="plan-group recent-notes"><h3>Recent notes</h3>
+      <section className="plan-group recent-notes"><h3>{tr("Recent notes")}</h3>
         {recent.map(n => <button key={n.path} disabled={locked} title={noteLabel(n)} onClick={() => openNote(n)}>
           <FileText size={16}/><span>{n.body.match(/^# (.+)/m)?.[1] || n.path.split('/').pop()?.slice(0,-3)}</span>
         </button>)}
-        <button onClick={() => openNote()}><ArrowUpRight size={16}/>Documents</button>
+        <button onClick={() => openNote()}><ArrowUpRight size={16}/>{tr("Documents")}</button>
       </section>
     </aside>}
     {calendarDraft && <CalendarEditor draft={calendarDraft} task={add} close={() => setCalendarDraft(undefined)} saved={next => {
@@ -362,13 +367,13 @@ export function Planner({ openTarget, openInbox, quick, setQuick, page, source, 
       refreshApple()
     }}/>}
     {editing && <ScheduleDialog row={editing} day={day} write={write} close={() => setEditing(undefined)}/>}
-    {review && <DialogForm title="Save reviewed result" action="Append and complete" close={() => setReview(undefined)} submit={async () => {
+    {review && <DialogForm title={tr("Save reviewed result")} action={tr("Append and complete")} close={() => setReview(undefined)} submit={async () => {
       const {note,item} = review.row
       await write(note.path,note.revision,reviewedBody(note.body,item,review.summary))
       setReview(undefined)
     }}>
-      <p>Append this summary under “{review.row.item.text}” in {noteLabel(review.row.note)} and check the item.</p>
-      <label>Summary<textarea rows={6} required value={review.summary} onChange={e => setReview({...review,summary:e.target.value})}/></label>
+      <p>{tr("Append this summary under “")}{review.row.item.text}” in {noteLabel(review.row.note)} {tr("and check the item.")}</p>
+      <label>{tr("Summary")}<textarea rows={6} required value={review.summary} onChange={e => setReview({...review,summary:e.target.value})}/></label>
     </DialogForm>}
   </div>
 }
