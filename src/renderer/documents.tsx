@@ -28,8 +28,8 @@ function noteSummary(body: string) {
     .trim().slice(0,100)
 }
 
-export function Documents({ targetsVisible, showTargets, slots, openInbox, visible, hasProjects, delegate, planner, tasks, openTask, showDocuments, source, clearSource }: {
-  targetsVisible:boolean; showTargets():void
+export function Documents({ debugMode, targetsVisible, showTargets, slots, openInbox, visible, hasProjects, delegate, planner, tasks, openTask, showDocuments, source, clearSource }: {
+  debugMode:boolean; targetsVisible:boolean; showTargets():void
   slots: ToolSlots; openInbox(): void
   visible: boolean; hasProjects: boolean; delegate(objective: string, item: ItemSource): void
   source?: ItemSource; clearSource(): void
@@ -84,8 +84,8 @@ export function Documents({ targetsVisible, showTargets, slots, openInbox, visib
   const locked = dirty || saving || busy || !!drawing
   const items = useMemo(() => actions(body), [body])
   const index = useMemo(() => (library?.notes ?? []).map(n => ({
-    note: n, text: (noteLabel(n) + '\n' + n.body).toLowerCase(), tags: tags(n.body), pending: actions(n.body).filter(i => !i.done),
-  })), [library])
+    note: n, text: (noteLabel(n,debugMode) + '\n' + n.body).toLowerCase(), tags: tags(n.body), pending: actions(n.body).filter(i => !i.done),
+  })), [library,debugMode])
   const filtered = index.filter(n => (!openOnly || n.pending.length > 0) && (!scope || (isTag(scope) ? n.tags.includes(scope) : noteFolder(n.note.path).startsWith(scope)))
     && n.text.includes(search.trim().toLowerCase()))
 
@@ -188,7 +188,7 @@ export function Documents({ targetsVisible, showTargets, slots, openInbox, visib
     if (n!==note) select(n)
     setDestination(noteFolder(n.path))
     if (action==='move') setOperation('move')
-    else { setName(noteTitle(n)+' copy'); setCreating('copy') }
+    else { setName(noteTitle(n,debugMode)+' copy'); setCreating('copy') }
   }
 
   async function organize(name = '') {
@@ -279,20 +279,21 @@ export function Documents({ targetsVisible, showTargets, slots, openInbox, visib
   }, [body, dirty, error, saving, busy, creating])
 
   async function remove(target = note) {
-    if (!library || !target || locked) return
+    if (!library || !target || locked) return false
     setBusy(true)
     try {
       const removed = await window.meshwork.trashNote({ root: library.root, path: target.path, revision: target.revision })
-      if (!removed) return
+      if (!removed) return false
       if (pins.has(target.path)) savePins(new Set([...pins].filter(p=>p!==target.path)))
       const notes = library.notes.filter(n => n.path !== target.path)
       const position = results.findIndex(r => r.note.path === target.path)
       const next = results[position+1] ?? results[position-1]
       setLibrary({ ...library, notes })
-      if (note?.path !== target.path) return
+      if (note?.path !== target.path) return true
       if (!next) { setOpenOnly(false); setSearch(''); setScope('') }
       select(next?.note ?? notes[0])
-    } catch (e) { setError(errorMessage(e)) }
+      return true
+    } catch (e) { setError(errorMessage(e)); return false }
     finally { setBusy(false) }
   }
 
@@ -362,10 +363,10 @@ export function Documents({ targetsVisible, showTargets, slots, openInbox, visib
       showNoteMenu(n,event.currentTarget,{x:event.clientX,y:event.clientY})
     }}>
       <button disabled={locked} className={n.path === note?.path ? 'current' : ''} onClick={() => select(n)}>
-        <b>{pins.has(n.path) && <Pin size={13} className="note-pin" aria-label={tr("Pinned in folder")}/>}{noteTitle(n)}</b><span>{noteFolder(n.path)} {new Date(n.modified).toLocaleDateString(tr.language)}</span>
+        <b>{pins.has(n.path) && <Pin size={13} className="note-pin" aria-label={tr("Pinned in folder")}/>}{noteTitle(n,debugMode)}</b><span>{noteFolder(n.path)} {new Date(n.modified).toLocaleDateString(tr.language)}</span>
         <span>{openOnly ? pending.map(i => i.text).join(" · ") : noteSummary(n.body)}</span>
       </button>
-      <button className="icon-button note-actions" title={tr("Note actions")} aria-label={tr("Note actions for")+' '+noteTitle(n)}
+      <button className="icon-button note-actions" title={tr("Note actions")} aria-label={tr("Note actions for")+' '+noteTitle(n,debugMode)}
         disabled={locked} popoverTarget="note-actions" onClick={event=>{
           event.preventDefault()
           showNoteMenu(n,event.currentTarget)
@@ -384,12 +385,12 @@ export function Documents({ targetsVisible, showTargets, slots, openInbox, visib
       <small className="muted">{dirty || saving ? tr("Finish saving your note before switching libraries.") : tr("Switching libraries takes effect immediately. Existing files stay in place.")}</small>
       {error && <p role="alert" className="form-error">{error}</p>}
     </>,slots.librarySettings)}
-    <LibraryTools folders={folders} slots={slots} entries={index} tasks={tasks} locked={locked || !library} open={openNote} openTask={openTask}
+    <LibraryTools debugMode={debugMode} folders={folders} slots={slots} entries={index} tasks={tasks} locked={locked || !library} open={openNote} openTask={openTask}
       create={() => { showDocuments(); setDestination(activeFolder); setName(''); setCreating('new') }}/>
     {targetsVisible && (library ? <Targets key={library.root} library={library} id={targetId} select={setTargetId}
       locked={locked} save={saveTarget} error={error} refresh={()=>void refresh()} openNote={openNote}/> :
       <div className="content-page">{error || tr('Opening library…')}<button className="button secondary" disabled={busy} onClick={()=>void refresh()}>{tr("Refresh")}</button></div>)}
-    {planner ? <Planner openTarget={openTarget} quick={quick} setQuick={setQuick} openInbox={openInbox} page={planner} source={source} clearSource={clearSource} draft={draft} setDraft={setDraft} library={library} locked={locked} error={error}
+    {planner ? <Planner debugMode={debugMode} trashNote={remove} openTarget={openTarget} quick={quick} setQuick={setQuick} openInbox={openInbox} page={planner} source={source} clearSource={clearSource} draft={draft} setDraft={setDraft} library={library} locked={locked} error={error}
     refresh={() => void refresh()} write={write} tasks={tasks} openTask={openTask}
     delegate={hasProjects ? send : undefined} openNote={openNote}/> : visible && <div className="task-layout docs">
     <section className="docs-index">
@@ -460,7 +461,7 @@ export function Documents({ targetsVisible, showTargets, slots, openInbox, visib
     <section className="docs-pane">
       {error && <div role="alert" className="docs-warning">{error}
         {dirty && <div className="actions">
-          <button className="button secondary" disabled={saving || busy} onClick={() => { setDestination(noteFolder(note!.path)); setName(noteTitle(note!)+' copy'); setCreating('copy') }}>{tr("Save a copy")}</button>
+          <button className="button secondary" disabled={saving || busy} onClick={() => { setDestination(noteFolder(note!.path)); setName(noteTitle(note!,debugMode)+' copy'); setCreating('copy') }}>{tr("Save a copy")}</button>
           <button className="button secondary" disabled={saving || busy} onClick={() => {
             if (window.confirm(tr("Discard your changes and read from disk?"))) void refresh()
           }}>{tr("Discard & reload")}</button>
@@ -479,7 +480,7 @@ export function Documents({ targetsVisible, showTargets, slots, openInbox, visib
                 onKeyDown={e => {
                   if (e.key === 'Enter' && !e.nativeEvent.isComposing) editor.current?.focus()
                   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); void save() }
-                }}/> : <h2>{noteTitle({path:note.path,body})}</h2>}
+                }}/> : <h2>{noteTitle({path:note.path,body},debugMode)}</h2>}
           </div>
         </div>
         <div className="actions">
@@ -508,7 +509,7 @@ export function Documents({ targetsVisible, showTargets, slots, openInbox, visib
     {drawing && library && <Drawing root={library.root} board={drawing} close={saved => { indexDrawing(saved); setDrawing(undefined) }}/>}
     {operation === 'move' && note ? <DialogForm title={tr("Move note")} action={tr("Move")} close={() => { if (!busy) setOperation(undefined) }}
       submitDisabled={destination === folder(note.path)} submit={() => organize()}>
-      <p>{noteTitle(note)}</p>
+      <p>{noteTitle(note,debugMode)}</p>
       {folder(note.path) !== noteFolder(note.path) && <small>{tr("Stored in")} {folder(note.path)} {tr("on disk. Choose Calendar to move the original file there.")}</small>}
       <FolderPicker folders={folders} value={destination} change={setDestination}/>
     </DialogForm> : operation && operation !== 'move' && <FolderDialog mode={operation} folder={activeFolder} close={() => { if (!busy) setOperation(undefined) }} save={organize}/>}

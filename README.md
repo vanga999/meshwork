@@ -67,7 +67,7 @@ Notes autosave locally. Refresh to read external changes. Save a copy if a revis
 
 ## Personal planner
 
-**Today** opens by default with today's plans, due and outstanding items, active runs and tasks requiring attention. **Inbox** collects unscheduled Markdown actions. Quick capture creates one file per item under Inbox in the current library. Use the clock to set a planned day, local start time and separate deadline. **Calendar** displays these dates by month and day, without automatically running tasks.
+**Today** opens by default with today's plans, due and outstanding items, active runs and tasks requiring attention. **Inbox** opens on **Scheduled** for actions with a plan or deadline. Choose **Unscheduled** for undated actions or **All** for both. Quick capture creates one file per item under Inbox in the current library. Checking an item marks it complete and can be undone. The trash button deletes the selected line after confirmation. A standalone capture with no other content goes to Trash. Linked agent tasks are retained. Use the clock to set a planned day, local start time and separate deadline. **Calendar** displays these dates by month and day, without automatically running tasks.
 
 Scheduling or delegating adds a Markdown comment with the item ID and dates. Remove this comment when duplicating an item. After **Mark complete**, choose **Source item → Add reviewed summary** to preview the latest successful summary. **Append and complete** writes it into the original note and checks the item. This content syncs with the library. Execution history remains local. Moving or changing the source or duplicating its ID can prevent writeback.
 

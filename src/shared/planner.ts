@@ -15,6 +15,14 @@ const schedule = z.object({
 export type Schedule = z.infer<typeof schedule>
 export type Action = { index: number; offset: number; done: boolean; text: string; schedule?: Schedule }
 
+export const inboxFilters = ['Scheduled','Unscheduled','All'] as const
+export type InboxFilter = typeof inboxFilters[number]
+
+export function matchesInbox(item:Action, filter:InboxFilter) {
+  const scheduled = !!(item.schedule?.plan || item.schedule?.due)
+  return filter === 'All' || scheduled === (filter === 'Scheduled')
+}
+
 export function parseItem(value: string) {
   const match = / <!--mw:(\{[^{}]*\})-->\s*$/.exec(value)
   if (match) {
@@ -38,6 +46,19 @@ export function inboxPath(day: string, id: string, text: string) {
 export function capture(text: string, data: Schedule) {
   if (!text.trim() || /[\r\n]/.test(text)) throw new Error('Enter one action per line.')
   return '- [ ] ' + text.trim() + marker(data) + '\n'
+}
+
+// A null result requests the existing, confirmed Move to Trash flow for a standalone capture.
+export function deleteItemBody(path:string, body:string, item:Action):string|null {
+  const lines=body.split('\n')
+  const line=lines[item.index]
+  if (!line || line[item.offset-1]!=='[' || line[item.offset+1]!==']' ||
+      parseItem(line.slice(item.offset+2)).text!==item.text) throw new Error('Item changed. Refresh before deleting.')
+  lines.splice(item.index,1)
+  const remaining=lines.join('\n')
+  const day=/^Inbox\/(\d{4}-\d{2}-\d{2}) /.exec(path)?.[1]
+  if (!remaining.trim() && day && item.schedule && path===inboxPath(day,item.schedule.id,item.text)) return null
+  return remaining
 }
 
 export function reschedule(body: string, item: Action, data: Schedule) {

@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { lstat, mkdir, open, readdir, realpath, rename, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join } from 'node:path'
-import { libraryChange, maxNoteBytes, noteTarget, noteWrite, type Library, type Note } from '../shared/library.ts'
+import { actions, libraryChange, maxNoteBytes, noteTarget, noteWrite, type Library, type Note } from '../shared/library.ts'
 
 const hash = (body: string) => createHash('sha256').update(body).digest('hex')
 
@@ -74,6 +74,15 @@ function libraryParts(root: string, input: { root: string; path: string }) {
 function documentParts(root: string, input: { root: string; path: string }, board = false) {
   if (!(board ? /\.excalidraw$/i : /\.md$/i).test(input.path)) throw new Error('Use a relative document path in the current library.')
   return libraryParts(root,input)
+}
+
+export function trashNoteDetails(root:string, note:Note, debugMode:boolean) {
+  if (!debugMode) return {}
+  const count = actions(note.body).length
+  return {
+    detail: [join(root, note.path), count ? `This also removes ${count} action item(s) from the planner. Task history will remain.` : '',
+      'If this folder syncs through iCloud, the note will also be removed from your other devices.'].filter(Boolean).join('\n\n'),
+  }
 }
 
 export async function trashNote(root: string, raw: unknown, confirm: (note: Note) => Promise<boolean>, trash: (path: string) => Promise<void>) {

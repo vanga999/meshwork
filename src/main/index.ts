@@ -1,9 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import { queryApple, writeApple } from '../runtime/apple.ts'
-import { actions } from '../shared/library.ts'
 import { saveTarget } from '../runtime/targets.ts'
-import { cloudLibrary, defaultLibrary, changeLibrary, loadBoard, saveBoard, boardPreview, scanLibrary, trashNote, writeNote } from '../runtime/library.ts'
+import { cloudLibrary, defaultLibrary, changeLibrary, loadBoard, saveBoard, boardPreview, scanLibrary, trashNote, trashNoteDetails, writeNote } from '../runtime/library.ts'
 import { statSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -118,12 +117,14 @@ else {
     register(channels.saveBoard, input => queueLibraryChange(root => saveBoard(root, input)))
     register(channels.boardPreview, input => queueLibraryChange(root => boardPreview(root, input)))
     register(channels.saveNote, input => queueLibraryChange(root => writeNote(root, input)))
+    function loadPersonalProfile() {
+      const saved = store.getSetting(personalProfileSetting)
+      return saved ? personalProfileSchema.parse(JSON.parse(saved)) : defaultPersonalProfile
+    }
     register(channels.trashNote, input => queueLibraryChange(root => trashNote(root, input, async note => {
-      const count = actions(note.body).length
       const { response } = await dialog.showMessageBox(window!, {
         type: 'warning', message: 'Move this note to Trash?',
-        detail: [join(root, note.path), count ? `This also removes ${count} action item(s) from the planner. Task history will remain.` : '',
-          'If this folder syncs through iCloud, the note will also be removed from your other devices.'].filter(Boolean).join('\n\n'),
+        ...trashNoteDetails(root, note, loadPersonalProfile().debugMode),
         buttons: ['Cancel', 'Move to Trash'], defaultId: 0, cancelId: 0,
       })
       return response === 1
@@ -168,10 +169,7 @@ else {
     register(channels.clearChatGroupHistory, (id) => { chat.clearGroupHistory(uuid.parse(id)) })
     register(channels.sendChatMessage, (id, raw) => chat.send(uuid.parse(id), chatMessageSchema.parse(raw)))
     register(channels.stopChatDiscussion, (id, discussionId) => chat.stopDiscussion(uuid.parse(id), uuid.parse(discussionId)))
-    register(channels.loadPersonalProfile, () => {
-      const saved = store.getSetting(personalProfileSetting)
-      return saved ? personalProfileSchema.parse(JSON.parse(saved)) : defaultPersonalProfile
-    })
+    register(channels.loadPersonalProfile, loadPersonalProfile)
     register(channels.savePersonalProfile, (raw) => {
       const parsed = personalProfileSchema.safeParse(raw)
       if (!parsed.success) throw new Error(parsed.error.issues[0].message)
