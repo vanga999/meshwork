@@ -1,3 +1,4 @@
+import { useText } from './language.ts'
 import { useRef, useState, type ReactNode } from 'react'
 import { avatarFormats, AvatarCropEditor, readAvatarCrop, renderAvatarCrop, type AvatarCrop } from './avatar-crop.tsx'
 import { errorMessage } from './forms.tsx'
@@ -25,6 +26,7 @@ export function useAvatarPicker(initialAvatar: string | null) {
 }
 
 export function AvatarPicker({ picker, fileLabel, preview }: { picker: ReturnType<typeof useAvatarPicker>; fileLabel: string; preview: ReactNode }) {
+  const tr=useText()
   const input = useRef<HTMLInputElement>(null)
   const { avatar, crop, pending, error } = picker
   const hasAvatar = Boolean(avatar || crop)
@@ -39,13 +41,13 @@ export function AvatarPicker({ picker, fileLabel, preview }: { picker: ReturnTyp
             event.currentTarget.value = ''
             if (file) void picker.select(file)
           }} />
-          <button type="button" className="button secondary" disabled={pending} onClick={() => input.current?.click()}>{hasAvatar ? 'Change image' : 'Choose image'}</button>
-          {hasAvatar && <button type="button" className="button secondary" disabled={pending} onClick={picker.remove}>Remove</button>}
+          <button type="button" className="button secondary" disabled={pending} onClick={() => input.current?.click()}>{hasAvatar ? tr("Change image") : tr("Choose image")}</button>
+          {hasAvatar && <button type="button" className="button secondary" disabled={pending} onClick={picker.remove}>{tr("Remove")}</button>}
         </div>
-        <p className="avatar-picker-hint muted">PNG, JPEG, or WebP up to 10 MB</p>
+        <p className="avatar-picker-hint muted">{tr("PNG, JPEG, or WebP up to 10 MB")}</p>
       </div>
     </div>
-    {error && <p className="form-error" role="alert">{error}</p>}
+    {error && <p className="form-error" role="alert">{tr(error)}</p>}
     {crop && <AvatarCropEditor crop={crop} edit={picker.edit} />}
   </div>
 }

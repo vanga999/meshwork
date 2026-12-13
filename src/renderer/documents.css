@@ -28,13 +28,7 @@
 .docs-head .calendar-title { display:block; padding:0; border:0; background:transparent; font-weight:700; line-height:1.25 }
 .docs-head .calendar-title:focus { box-shadow:0 1px var(--accent); border-radius:0 }
 .docs-head h2,.docs-head .calendar-title { font-size:29px; letter-spacing:-.03em }
-.docs-head .segment { width:136px; margin:0; flex-shrink:0 }
-.docs-pane textarea, .docs-preview { flex:1; min-height:140px; resize:none; line-height:1.8; overflow:auto; padding:18px 2px; background:var(--surface); border:0; border-top:1px solid var(--line); border-radius:0; font-size:15px; overflow-wrap:anywhere }
-.docs-preview > * { margin:0 0 14px }
-.docs-preview pre { overflow:auto; padding:12px; background:var(--sidebar) }
-.docs-preview table { border-collapse:collapse }
-.docs-preview td,.docs-preview th { padding:6px 12px; border:1px solid var(--line) }
-.docs-preview input,.docs-items input { width:auto; accent-color:var(--accent) }
+.docs-items input { width:auto; accent-color:var(--accent) }
 .docs-items { max-height:30%; overflow:auto; flex-shrink:0 }
 .docs-items > div { padding:7px 0; border-bottom:1px solid var(--line) }
 .docs-items label { display:flex; align-items:center; gap:8px; min-width:0 }
@@ -73,3 +67,54 @@ dialog.drawing[open] { display:flex; flex-direction:column; width:100vw; height:
 .note-row .note-actions:hover:enabled { background:var(--line) }
 #note-actions { border-radius:12px; background:var(--surface) }
 .note-row .note-pin { color:var(--accent); margin-right:5px; vertical-align:-1px; fill:currentColor }
+
+.note-editor { flex:1; min-height:160px; border-top:1px solid var(--line); overflow:hidden }
+.note-editor .cm-editor { height:100%; font-size:16px; line-height:1.8 }
+.note-editor .cm-editor.cm-focused { outline:none }
+.note-editor .cm-editor .cm-scroller { font-family:inherit; line-height:inherit; overflow:auto }
+.note-editor .cm-content { padding:16px 0 80px; caret-color:var(--ink) }
+.docs .note-editor span:not(.empty-icon) { color:inherit; font-size:inherit }
+.docs .note-editor .cm-placeholder:not(.empty-icon) { color:var(--muted) }
+.note-editor .cm-line { padding-inline:5px }
+.note-editor :is(.note-h1,.note-h2,.note-h3,.note-h4,.note-h5,.note-h6) { font-weight:650; line-height:1.5; padding-block:8px 3px; letter-spacing:-.015em }
+.note-h1 { font-size:1.9em }
+.note-h2 { font-size:1.55em }
+.note-h3 { font-size:1.3em }
+.note-h4 { font-size:1.13em }
+.note-StrongEmphasis,.note-TableHeader { font-weight:700 }
+.note-Emphasis { font-style:italic }
+.note-Strikethrough,.note-done { text-decoration:line-through }
+.note-done { opacity:.6 }
+.note-editor .note-quote { border-left:3px solid var(--accent); padding-left:12px; color:var(--muted) }
+.note-editor .note-code,.note-InlineCode { font-family:ui-monospace,monospace; background:var(--raised); tab-size:4 }
+.note-editor .note-code { padding-inline:14px; font-size:14px }
+.note-InlineCode { border-radius:4px; padding:2px 4px }
+.note-editor .note-fence { line-height:12px; font-size:11px; color:var(--muted) }
+.note-rule { background:linear-gradient(var(--line),var(--line)) center/100% 1px no-repeat }
+.note-editor input[type=checkbox] { width:16px; height:16px; margin:0 4px 0 0; vertical-align:-2px; cursor:pointer; accent-color:var(--accent) }
+.docs .note-editor :is(.note-number,.note-link,.note-bullet):not(.empty-icon) { color:var(--accent) }
+.note-link { text-decoration:underline }
+.docs .note-editor .note-bullet:not(.empty-icon) { font-size:0 }
+.note-bullet::before { content:'•'; font-size:17px; padding-inline:4px }
+.note-TableHeader { background:var(--raised) }
+.note-TableHeader,.note-TableRow { border-bottom:1px solid var(--line) }
+.note-cell { display:inline-block; min-width:10ch; padding-inline:6px; border-right:1px solid var(--line) }
+.note-menu { position:fixed; z-index:100; width:min(232px,100vw - 16px); padding:7px; border-radius:10px; border:1px solid var(--line); background:var(--surface); box-shadow:0 6px 24px #0002; overflow:auto; overscroll-behavior:contain }
+.note-menu > div { padding:6px 9px; color:var(--muted); font-size:12px }
+.note-menu button { display:flex; align-items:center; gap:18px; width:100%; padding:6px 10px; color:var(--ink); border:0; background:transparent; border-radius:6px; font-size:14px }
+.note-menu button[aria-selected=true] { background:var(--raised) }
+.note-menu svg { color:light-dark(#3668f9,#91afff) }
+.note-search-hint { position:fixed; left:var(--hint-x); top:var(--hint-y); transform:translateY(-50%); pointer-events:none; color:var(--muted); opacity:.65; font-size:16px }
+.note-editor .note-empty:not(.note-code)::before { position:absolute; content:attr(data-hint); color:var(--muted); opacity:.65; pointer-events:none }
+.note-menu [data-command=code] svg { color:light-dark(#139347,#57d886) }
+.note-menu [data-command=divider] svg { color:light-dark(#c77927,#ffbd73) }
+.note-editor .note-code-head { border-radius:8px 8px 0 0; padding:5px 9px; border-bottom:1px solid var(--line); margin-bottom:0 }
+.note-editor .note-language { width:auto; max-width:100%; font:500 12px/1.5 -apple-system,sans-serif; padding:3px 6px; background:transparent; color:var(--muted); border:1px solid transparent; cursor:pointer }
+.note-editor .note-language:hover,.note-editor .note-language:focus { border-color:var(--line); color:var(--ink); background:var(--surface) }
+.note-editor .note-code.note-fence { border-radius:0 0 8px 8px }
+.docs .note-editor .note-code :is(.hljs-keyword,.hljs-selector-tag,.hljs-meta,.hljs-doctag) { color:light-dark(#a12b81,#ed97d2) }
+.docs .note-editor .note-code :is(.hljs-type,.hljs-built_in,.hljs-title,.hljs-section,.hljs-name) { color:light-dark(#5c42b6,#bea5ff) }
+.docs .note-editor .note-code :is(.hljs-string,.hljs-regexp,.hljs-addition,.hljs-template-tag) { color:light-dark(#087452,#8cd8b7) }
+.docs .note-editor .note-code :is(.hljs-attr,.hljs-attribute,.hljs-variable,.hljs-symbol,.hljs-property) { color:light-dark(#1154a8,#88caff) }
+.docs .note-editor .note-code :is(.hljs-number,.hljs-literal,.hljs-deletion,.hljs-bullet) { color:light-dark(#b4430c,#ffac7e) }
+.docs .note-editor .note-code :is(.hljs-comment,.hljs-quote) { color:var(--muted); font-style:italic }

@@ -1,3 +1,4 @@
+import { useText } from './language.ts'
 import { CalendarDays, ListChecks, ChevronDown } from 'lucide-react'
 import { createContext, useState } from 'react'
 import { selectedSources, type AppleKind, type AppleSource } from '../shared/apple.ts'
@@ -25,6 +26,7 @@ export function saveAppleSelection(selection: AppleSelection) {
 export function AppleSourcePicker({ kind, selection, change }: {
   kind: AppleKind; selection: string[]; change(ids: string[]): void
 }) {
+  const tr=useText()
   const events = kind === 'events'
   const [sources, setSources] = useState<AppleSource[]>()
   const [busy, setBusy] = useState(false)
@@ -36,7 +38,7 @@ export function AppleSourcePicker({ kind, selection, change }: {
     try {
       const list = await window.meshwork.connectApple(kind)
       if (list.length) setSources(list)
-      else setError('No available sources.')
+      else setError(tr("No available sources."))
     } catch (e) { setError(errorMessage(e)) }
     finally { setBusy(false) }
   }
@@ -46,31 +48,31 @@ export function AppleSourcePicker({ kind, selection, change }: {
     <div className="connection-row">
       <span className={'service-icon '+kind}>{events ? <CalendarDays size={19}/> : <ListChecks size={20}/>}</span>
       <div>
-        <strong>{events ? 'Apple Calendar' : 'Apple Reminders'}</strong>
-        <small className="muted">{selection.length ? selection.length + ' selected' : 'Not connected'}</small>
+        <strong>{events ? tr("Apple Calendar") : tr("Apple Reminders")}</strong>
+        <small className="muted">{selection.length ? selection.length + ' ' + tr('selected') : tr("Not connected")}</small>
       </div>
       <button type="button" className="button secondary" disabled={busy} aria-expanded={!!sources}
         onClick={() => sources ? setSources(undefined) : void connect()}>
-        {busy ? 'Loading…' : sources ? 'Done' : selection.length ? 'Change sources' : 'Connect'}
+        {busy ? tr("Loading…") : sources ? tr("Done") : selection.length ? tr("Change sources") : tr("Connect")}
         {!busy && !sources && <ChevronDown size={14}/>}
       </button>
     </div>
     {sources && <fieldset className="apple-picker">
-      <legend>{events ? 'Calendars' : 'Reminder lists'}</legend>
+      <legend>{events ? tr("Calendars") : tr("Reminder lists")}</legend>
       <div className="apple-options">
         {sources.map(s => <label key={s.id}>
           <input type="checkbox" checked={selection.includes(s.id)} onChange={e =>
             change(e.target.checked ? [...available, s.id] : available.filter(id => id !== s.id))}/>
-          <span>{s.account} · {s.title}{s.writable === false && ' (read-only)'}</span>
+          <span>{s.account} · {s.title}{s.writable === false && ' '+tr('(read-only)')}</span>
         </label>)}
       </div>
       <div className="actions">
-        <button type="button" className="plan-link" onClick={() => change(sources.map(s => s.id))}>Select all</button>
-        <button type="button" className="plan-link" onClick={() => change([])}>Clear</button>
+        <button type="button" className="plan-link" onClick={() => change(sources.map(s => s.id))}>{tr("Select all")}</button>
+        <button type="button" className="plan-link" onClick={() => change([])}>{tr("Clear")}</button>
       </div>
     </fieldset>}
     {(sources || error) && selection.length > 0 && <button type="button" className="plan-link disconnect" disabled={busy}
-      onClick={() => { change([]); setSources(undefined); setError('') }}>Disconnect</button>}
+      onClick={() => { change([]); setSources(undefined); setError('') }}>{tr("Disconnect")}</button>}
     {error && <p className="form-error" role="alert">{error}</p>}
   </div>
 }

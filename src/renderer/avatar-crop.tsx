@@ -1,3 +1,4 @@
+import { useText } from './language.ts'
 import { useLayoutEffect, useRef } from 'react'
 import { avatarSize } from '../shared/avatar.ts'
 
@@ -70,6 +71,7 @@ const arrowDirections = new Map<string, [number, number]>([
 ])
 
 export function AvatarCropEditor({ crop, edit }: { crop: AvatarCrop; edit(update: (crop: AvatarCrop) => AvatarCrop): void }) {
+  const tr=useText()
   const canvas = useRef<HTMLCanvasElement>(null)
   const drag = useRef<{ id: number; x: number; y: number } | null>(null)
   const zoomPercent = Math.round(crop.zoom * 100)
@@ -77,7 +79,7 @@ export function AvatarCropEditor({ crop, edit }: { crop: AvatarCrop; edit(update
   useLayoutEffect(() => { if (canvas.current) drawAvatar(canvas.current, crop) }, [crop])
 
   return <div className="avatar-crop">
-    <canvas ref={canvas} className="avatar-crop-preview" width={avatarSize} height={avatarSize} tabIndex={0} aria-label="Avatar crop preview" aria-describedby="avatar-crop-instructions"
+    <canvas ref={canvas} className="avatar-crop-preview" width={avatarSize} height={avatarSize} tabIndex={0} aria-label={tr("Avatar crop preview")} aria-describedby="avatar-crop-instructions"
       onPointerDown={(event) => {
         if (!event.isPrimary || event.button !== 0) return
         event.currentTarget.setPointerCapture(event.pointerId)
@@ -102,14 +104,14 @@ export function AvatarCropEditor({ crop, edit }: { crop: AvatarCrop; edit(update
       }}
     />
     <div className="avatar-crop-controls">
-      <label className="avatar-crop-zoom">Zoom <span aria-hidden="true">{zoomPercent}%</span>
+      <label className="avatar-crop-zoom">{tr("Zoom")} <span aria-hidden="true">{zoomPercent}%</span>
         <input type="range" min={1} max={maxZoom} step={0.05} value={crop.zoom} aria-valuetext={`${zoomPercent}%`} onChange={(event) => {
           const zoom = Number(event.currentTarget.value)
           edit((current) => constrainCrop({ ...current, zoom }))
         }} />
       </label>
-      <p id="avatar-crop-instructions" className="muted">Drag the image or use the arrow keys to reposition it.</p>
-      <button type="button" className="button secondary" onClick={() => edit(({ source }) => centeredCrop(source))}>Reset crop</button>
+      <p id="avatar-crop-instructions" className="muted">{tr("Drag the image or use the arrow keys to reposition it.")}</p>
+      <button type="button" className="button secondary" onClick={() => edit(({ source }) => centeredCrop(source))}>{tr("Reset crop")}</button>
     </div>
   </div>
 }

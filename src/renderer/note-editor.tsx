@@ -1,0 +1,197 @@
+import { useText } from './language.ts'
+import { Fragment, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
+import { Braces, PencilRuler, Link, Table, Heading1, Heading2, Heading3, Heading4, List, ListOrdered, Minus, Quote, SquareCheck, Type } from 'lucide-react'
+import { Annotation, Compartment, EditorState, Prec, Transaction } from '@codemirror/state'
+import { EditorView, keymap, placeholder } from '@codemirror/view'
+import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
+import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
+import { codeIndent } from './note-indent.ts'
+import { indentUnit, syntaxTree } from '@codemirror/language'
+import { formatBlock, slashQuery, type NoteCommand } from './note-commands.ts'
+import { noteFormat, type DrawingContext } from './note-format.ts'
+
+const external=Annotation.define<boolean>()
+
+// Keep undo history and cursor positions outside a title, drawing or task update.
+function changedRange(before:string, after:string) {
+  let from=0, to=before.length, end=after.length
+  while (from<to && from<end && before[from]===after[from]) from++
+  while (to>from && end>from && before[to-1]===after[end-1]) { to--; end-- }
+  return {from,to,insert:after.slice(from,end)}
+}
+
+function group([id]:NoteCommand) {
+  return id==='task' || id==='table' || id==='drawing' ? 'Common' : 'Basics'
+}
+
+const icons={drawing:PencilRuler,link:Link,table:Table,text:Type,h1:Heading1,h2:Heading2,h3:Heading3,h4:Heading4,ordered:ListOrdered,bullet:List,task:SquareCheck,quote:Quote,code:Braces,divider:Minus}
+type Menu = { options:NoteCommand[], index:number, from:number, to:number }
+type Props = Omit<DrawingContext,'tr'> & {
+  editor:RefObject<EditorView|null>
+  body:string
+  busy:boolean
+  change(value:string):void
+  save():void
+  insertDrawing(range:{from:number;to:number}):void
+}
+
+function query(view:EditorView):Menu|undefined {
+  const {state}=view
+  const {head,empty}=state.selection.main
+  if (!empty || state.readOnly || !view.hasFocus) return
+  const row=state.doc.lineAt(head)
+  const match=slashQuery(row.text.slice(0,head-row.from))
+  if (!match) return
+  let node=syntaxTree(state).resolveInner(head,-1)
+  while (node) {
+    if (['FencedCode','CodeBlock','InlineCode','Link','Image'].includes(node.name)) return
+    if (!node.parent) break
+    node=node.parent
+  }
+  return {options:match.options,index:0,from:row.from+match.start,to:head}
+}
+
+export default function NoteEditor(props:Props) {
+  const tr=useText()
+  const host=useRef<HTMLDivElement>(null)
+  const popup=useRef<HTMLDivElement>(null)
+  const latest=useRef(props)
+  const active=useRef<Menu|undefined>(undefined)
+  const [menu,setMenu]=useState<Menu>()
+  const [mode]=useState(()=>new Compartment())
+  const [format]=useState(()=>new Compartment())
+  function show(next?:Menu) {
+    active.current=next
+    setMenu(next)
+  }
+  function choose(command:NoteCommand) {
+    const view=latest.current.editor.current
+    const match=active.current
+    if (!view || !match || view.state.readOnly) return
+    if (command[0]==='drawing') {
+      show()
+      latest.current.insertDrawing({from:match.from,to:match.to})
+      return
+    }
+    const row=view.state.doc.lineAt(match.from)
+    const {insert,cursor,select=0}=formatBlock(row.text,match.from-row.from,match.to-row.from,command,tr)
+    show()
+    view.dispatch({changes:{from:row.from,to:row.to,insert},selection:{anchor:row.from+cursor,head:row.from+cursor+select},scrollIntoView:true,userEvent:'input.complete'})
+    view.focus()
+  }
+
+  useLayoutEffect(()=>{
+    const initial=props.body.replaceAll('\r\n','\n')
+    const view=new EditorView({
+      parent:host.current!,
+      doc:initial,
+      selection:{anchor:/^# [^\n]*\n\n$/.test(initial) ? initial.length : initial.match(/^#{1,6} /)?.[0].length ?? 0},
+      extensions:[
+        EditorView.cspNonce.of('meshworkEditor'),
+        EditorView.contentAttributes.of({'aria-label':tr('Note body'),'aria-multiline':'true'}),
+        EditorView.lineWrapping, placeholder(tr('Type / to insert a block')),
+        history(), markdown({base:markdownLanguage,pasteURLAsLink:false,completeHTMLTags:false}),
+        mode.of([EditorState.readOnly.of(props.busy),EditorView.editable.of(!props.busy)]),
+        format.of(noteFormat({...props,tr,open:path=>latest.current.open(path)})),
+        Prec.highest(EditorView.domEventHandlers({
+          blur(){show()},
+          keydown(event,view){
+            if (event.isComposing || view.composing || event.keyCode===229) return false
+            if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase()==='s') {
+              latest.current.save()
+              return true
+            }
+            const current=active.current
+            if (!current) return false
+            const {options,index}=current
+            if (event.key==='Escape') show()
+            else if (event.key==='Enter' || event.key==='Tab') choose(options[index])
+            else if (event.key==='ArrowDown' || event.key==='ArrowUp') {
+              show({...current,index:(index+(event.key==='ArrowDown'?1:-1)+options.length)%options.length})
+            } else return false
+            return true
+          }
+        })),
+        indentUnit.of('\t'),
+        keymap.of([{key:'Tab',run:codeIndent(false),shift:codeIndent(true)},...defaultKeymap,...historyKeymap]),
+        EditorView.updateListener.of(update=>{
+          if (update.docChanged && update.transactions.some(t=>t.isUserEvent('input') || t.isUserEvent('delete'))) {
+            show(query(update.view))
+          } else if (update.selectionSet || update.docChanged) show()
+          if (update.docChanged && !update.transactions.some(t=>t.annotation(external))) {
+            const separator=latest.current.body.includes('\r\n') ? '\r\n' : '\n'
+            const value=update.state.doc.sliceString(0,undefined,separator)
+            if (value!==latest.current.body) latest.current.change(value)
+          }
+        }),
+      ]
+    })
+    props.editor.current=view
+    return ()=>{ props.editor.current=null; view.destroy() }
+  },[])
+
+  useLayoutEffect(()=>{
+    const view=props.editor.current!
+    const previous=latest.current
+    latest.current=props
+    const effects=[]
+    if (view.state.readOnly!==props.busy) {
+      effects.push(mode.reconfigure([EditorState.readOnly.of(props.busy),EditorView.editable.of(!props.busy)]))
+    }
+    if (previous.boards!==props.boards) {
+      effects.push(format.reconfigure([noteFormat({...props,tr,open:path=>latest.current.open(path)})]))
+    }
+    const before=previous.body!==props.body ? view.state.doc.toString() : undefined
+    const after=before!==undefined ? props.body.replaceAll('\r\n','\n') : undefined
+    if (before!==undefined && after!==undefined && before!==after) {
+      view.dispatch({effects,changes:changedRange(before,after),annotations:[external.of(true),Transaction.addToHistory.of(false)]})
+    } else if (effects.length) view.dispatch({effects})
+    if (props.busy && active.current) show()
+  },[props])
+
+  useLayoutEffect(()=>{
+    if (!menu) return
+    const element=popup.current!
+    const view=props.editor.current!
+    function position() {
+      const rect=view.coordsAtPos(menu!.from)
+      const bounds=view.scrollDOM.getBoundingClientRect()
+      if (!rect || rect.bottom<bounds.top || rect.top>bounds.bottom) return show()
+      const caret=view.coordsAtPos(menu!.to)
+      if (caret) {
+        element.style.setProperty('--hint-x',caret.right+2+'px')
+        element.style.setProperty('--hint-y',(caret.top+caret.bottom)/2+'px')
+      }
+      const above=rect.top-12, below=innerHeight-rect.bottom-12
+      element.style.maxHeight=Math.min(384,Math.max(above,below))+'px'
+      element.style.left=Math.max(8,Math.min(rect.left,innerWidth-element.offsetWidth-8))+'px'
+      element.style.top=(below<element.offsetHeight && above>below ? rect.top-element.offsetHeight-5 : rect.bottom+5)+'px'
+    }
+    position()
+    element.querySelector('[aria-selected=true]')?.scrollIntoView({block:'nearest'})
+    window.addEventListener('resize',position)
+    window.addEventListener('scroll',position,true)
+    return ()=>{
+      window.removeEventListener('resize',position)
+      window.removeEventListener('scroll',position,true)
+    }
+  },[menu])
+
+  return <div className="note-editor" ref={host}>
+    {menu && createPortal(<div className="note-menu" ref={popup} role="listbox" aria-label={tr('Block commands')} onMouseDown={e=>e.preventDefault()}>
+      {menu.to===menu.from+1 && props.editor.current?.state.doc.lineAt(menu.to).to===menu.to && <span className="note-search-hint">{tr('Type to search')}</span>}
+      {menu.options.map((command,i)=>{
+        const [id,label]=command
+        const Icon=icons[id]
+        return <Fragment key={id}>
+          {(!i || group(menu.options[i-1])!==group(command)) && <div>{tr(group(command))}</div>}
+          <button data-command={id} role="option" aria-selected={menu.index===i} tabIndex={-1}
+            onMouseMove={()=>{ if (menu.index!==i) show({...menu,index:i}) }} onClick={()=>choose(command)}>
+            <Icon size={19}/>{tr(label)}
+          </button>
+        </Fragment>
+      })}
+    </div>,document.body)}
+  </div>
+}

@@ -1,9 +1,11 @@
+import { useText } from './language.ts'
 import { useEffect, useRef, useState } from 'react'
 import { embeddedPath, type Board } from '../shared/boards.ts'
 import type { DrawingControls } from './board-editor.tsx'
 import { errorMessage, Modal } from './forms.tsx'
 
 export function Drawing({ root, board, close }: { root:string; board:Board; close(saved:Board):void }) {
+  const tr=useText()
   const controls = useRef<DrawingControls>(undefined)
   const saved = useRef(board)
   const version = useRef(0)
@@ -75,20 +77,20 @@ export function Drawing({ root, board, close }: { root:string; board:Board; clos
     } catch (e) { setError(errorMessage(e)) }
   }
 
-  return <Modal className="drawing" title={embedded ? 'Embedded drawing' : board.path} close={() => void save(true)}>
+  return <Modal className="drawing" title={embedded ? tr("Embedded drawing") : board.path} close={() => void save(true)}>
     <div className="actions">
-      <button className="button primary" disabled={status === 'Saving…'} onClick={() => void save(true)}>Done</button>
-      <button className="button secondary" disabled={!controls.current || status === 'Saving…'} onClick={() => void save()}>Save</button>
-      <small role="status">{status}</small>
-      <span>Export</span>
+      <button className="button primary" disabled={status === 'Saving…'} onClick={() => void save(true)}>{tr("Done")}</button>
+      <button className="button secondary" disabled={!controls.current || status === 'Saving…'} onClick={() => void save()}>{tr("Save")}</button>
+      <small role="status">{tr(status)}</small>
+      <span>{tr("Export")}</span>
       {(['excalidraw','png','svg'] as const).map(format => <button key={format} className="button secondary" disabled={!controls.current}
         onClick={() => controls.current?.download(format).catch(e => setError(errorMessage(e)))}>{format === 'excalidraw' ? '.excalidraw' : format.toUpperCase()}</button>)}
     </div>
     {error && <div className="docs-warning" role="alert">{error}
       {version.current !== persisted.current && <button className="button secondary" onClick={() => {
-        if (!running.current && window.confirm('Discard unsaved drawing changes?')) close(saved.current)
-      }}>Discard & close</button>}
+        if (!running.current && window.confirm(tr("Discard unsaved drawing changes?"))) close(saved.current)
+      }}>{tr("Discard & close")}</button>}
     </div>}
-    <iframe title="Drawing editor" src="./board.html" onLoad={e => void mount(e.currentTarget)}/>
+    <iframe title={tr("Drawing editor")} src="./board.html" onLoad={e => void mount(e.currentTarget)}/>
   </Modal>
 }

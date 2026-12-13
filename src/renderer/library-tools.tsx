@@ -1,3 +1,4 @@
+import { useText } from './language.ts'
 import { createPortal } from 'react-dom'
 import { useEffect, useState } from 'react'
 import { ChevronRight, FileText, Folder, ListChecks, Search, SquarePen } from 'lucide-react'
@@ -12,6 +13,7 @@ export function LibraryTools({ folders, slots, entries, tasks, locked, open, ope
   folders:string[]; slots: ToolSlots; entries: Entry[]; tasks: Task[]; locked: boolean
   open(note: Note | undefined, scope?: string): void; openTask(task: Task): void; create(): void
 }) {
+  const tr=useText()
   const [search,setSearch] = useState<string>()
   const close = () => setSearch(undefined)
   useEffect(() => {
@@ -45,28 +47,28 @@ export function LibraryTools({ folders, slots, entries, tasks, locked, open, ope
   ]
   return <>
     {slots.toolbar && createPortal(<>
-      <button className="find-anything" onClick={() => setSearch('')} aria-label="Search notes and tasks">
-        <Search size={15}/><span>Search notes and tasks…</span><kbd>{window.meshwork.platform === 'darwin' ? '⌘K' : 'Ctrl K'}</kbd>
+      <button className="find-anything" onClick={() => setSearch('')} aria-label={tr("Search notes and tasks")}>
+        <Search size={15}/><span>{tr("Search notes and tasks…")}</span><kbd>{window.meshwork.platform === 'darwin' ? '⌘K' : 'Ctrl K'}</kbd>
       </button>
-      <button className="icon-button" title="New note" aria-label="Create document" disabled={locked} onClick={create}><SquarePen size={16}/></button>
+      <button className="icon-button" title={tr("New note")} aria-label={tr("Create document")} disabled={locked} onClick={create}><SquarePen size={16}/></button>
     </>, slots.toolbar)}
     {slots.sidebar && createPortal(<>
       {[folderEntries,tags].map((items,i) => items.size > 0 && <details open key={i}>
-        <summary>{i ? 'Tags' : 'Folders'} <ChevronRight size={12}/></summary>
+        <summary>{i ? tr("Tags") : tr("Folders")} <ChevronRight size={12}/></summary>
         {Array.from(items,([key,note]) => <button key={key} title={key} disabled={locked} onClick={() => open(note,key)}>
           {i ? <i/> : <Folder size={16}/>}<span>{i ? key.slice(1) : key.slice(0,-1)}</span>
         </button>)}
       </details>)}
     </>, slots.sidebar)}
-    {search !== undefined && <Modal title="Search" close={close} className="search-dialog">
-      <input autoFocus type="search" aria-label="Search notes and tasks" placeholder="Search notes and tasks…" value={search}
+    {search !== undefined && <Modal title={tr("Search")} close={close} className="search-dialog">
+      <input autoFocus type="search" aria-label={tr("Search notes and tasks")} placeholder={tr("Search notes and tasks…")} value={search}
         onChange={e => setSearch(e.target.value)} onKeyDown={e => {
           if (e.key === 'Enter' && !e.nativeEvent.isComposing && results.length && !results[0].disabled) { results[0].action(); close() }
         }}/>
       <div>{results.map(({label,Icon,action,disabled},i) => <button key={i} disabled={disabled} onClick={() => { action(); close() }}>
         <Icon size={16}/><span>{label}</span>
       </button>)}
-      {!results.length && <p className="muted">No matching notes or tasks.</p>}</div>
+      {!results.length && <p className="muted">{tr("No matching notes or tasks.")}</p>}</div>
     </Modal>}
   </>
 }

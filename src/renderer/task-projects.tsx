@@ -1,3 +1,4 @@
+import { useText } from './language.ts'
 import { ChevronRight, Folder, FolderOpen, Pin, Plus } from 'lucide-react'
 import { useState } from 'react'
 import type { Project, Task } from '../shared/workflow.ts'
@@ -29,6 +30,7 @@ type TaskProjectsProps = {
 }
 
 export function TaskProjects({ projects, tasks, visibleTasks, current, expandedProjects, setExpanded, openTask, selectTask, showInfo, removeTask }: TaskProjectsProps) {
+  const tr=useText()
   const [pinned, setPinned] = useState(loadPinnedProjects)
   const pinnedIds = new Set(pinned)
   const visibleIds = new Set(visibleTasks.map(({ id }) => id))
@@ -54,7 +56,7 @@ export function TaskProjects({ projects, tasks, visibleTasks, current, expandedP
     setPinned(next)
   }
 
-  return <ul className="task-projects" aria-label="Projects">
+  return <ul className="task-projects" aria-label={tr("Projects")}>
     {orderedGroups.map(({ id, name, configured, tasks }) => {
       const containsCurrent = current?.project.id === id
       const expanded = expandedProjects[id] ?? containsCurrent
@@ -70,13 +72,13 @@ export function TaskProjects({ projects, tasks, visibleTasks, current, expandedP
             <span className="task-project-name" title={name}>{name}</span>
             <span className="task-project-count" aria-label={`${tasks.length} ${tasks.length === 1 ? 'task' : 'tasks'}`}>{tasks.length}</span>
           </button>
-          {configured && <button type="button" className="icon-button" aria-label={`New task in ${name}`} title="New task" onClick={() => openTask(id)}><Plus size={15} /></button>}
-          <button type="button" className="icon-button task-project-pin" aria-label={`Pin ${name}`} aria-pressed={isPinned} title={isPinned ? 'Unpin project' : 'Pin project'} onClick={() => togglePin(id)}><Pin size={15} /></button>
+          {configured && <button type="button" className="icon-button" aria-label={tr('New task in {}',name)} title={tr("New task")} onClick={() => openTask(id)}><Plus size={15} /></button>}
+          <button type="button" className="icon-button task-project-pin" aria-label={tr('Pin {}',name)} aria-pressed={isPinned} title={isPinned ? tr("Unpin project") : tr("Pin project")} onClick={() => togglePin(id)}><Pin size={15} /></button>
         </div>
         <ul className="project-tasks" id={contentId} hidden={!expanded}>
           {expanded && (tasks.length ? tasks.map((task) => <li key={task.id}>
             <TaskRow task={task} selected={task.id === current?.id} select={() => selectTask(task.id)} showInfo={() => showInfo(task.id)} remove={() => removeTask(task.id)} />
-          </li>) : <li className="empty-list">No tasks to show.</li>)}
+          </li>) : <li className="empty-list">{tr("No tasks to show.")}</li>)}
         </ul>
       </li>
     })}

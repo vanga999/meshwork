@@ -1,9 +1,10 @@
+import { LanguageContext, savedLanguage, saveLanguage, type Language, useText } from './language.ts'
 import { AppleSelections, loadAppleSelection, saveAppleSelection } from './apple-settings.tsx'
 import type { PlannerPage, ItemSource } from '../shared/planner.ts'
 import { saveAppearance, savedAppearance, type Appearance } from './appearance.ts'
 import { Documents } from './documents.tsx'
 import { Target, Sun, Moon, CalendarDays, ListChecks, NotebookText, Bot as BotIcon, ChevronRight, Folder, Inbox, Layers3, MessageCircle, Network, PanelLeftClose, PanelLeftOpen, Play, Plus, Settings, Terminal, Users, X } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useState } from 'react'
 import { defaultPersonalProfile, type PersonalProfile } from '../shared/personal-profile.ts'
 import { agentDriverNames, agentIdSchema, canReviewTask, defaultAgentLabel, type AgentId, type Dashboard, type Task } from '../shared/workflow.ts'
 import { ChatGroupDialog, ChatWorkspace } from './chat.tsx'
@@ -25,6 +26,15 @@ const filters = [{ value: 'all', label: 'All' }, { value: 'active', label: 'In p
 const active = (task: Task) => canReviewTask(task) || ['queued', 'running', 'waiting'].includes(task.status)
 
 export function App() {
+  const [language,setLanguage]=useState(savedLanguage)
+  useLayoutEffect(()=>{document.documentElement.lang=language},[language])
+  return <LanguageContext.Provider value={language}>
+    <Workspace language={language} previewLanguage={setLanguage}/>
+  </LanguageContext.Provider>
+}
+
+function Workspace({language,previewLanguage}:{language:Language;previewLanguage(language:Language):void}) {
+  const tr=useText()
   const [librarySettings,setLibrarySettings] = useState<HTMLElement | null>(null)
   const [toolbar,setToolbar] = useState<HTMLDivElement | null>(null)
   const [sidebar,setSidebar] = useState<HTMLDivElement | null>(null)
@@ -107,30 +117,30 @@ export function App() {
     setPreviousPage(page)
     setPage('personal')
   }
-  const modeLabel = dark ? 'Switch to light mode' : 'Switch to dark mode'
-  const sidebarAction = sidebarCollapsed ? 'Expand navigation' : 'Collapse navigation'
+  const modeLabel = dark ? tr("Switch to light mode") : tr("Switch to dark mode")
+  const sidebarAction = sidebarCollapsed ? tr("Expand navigation") : tr("Collapse navigation")
   const { nickname, avatar } = personalProfile ?? defaultPersonalProfile
 
   return <div className={`app${sidebarCollapsed ? ' sidebar-collapsed' : ''}`} data-platform={window.meshwork.platform}>
     <aside className="sidebar" id="workspace-sidebar">
       <div className="brand" title="Meshwork"><span className="brand-icon"><Network size={22} strokeWidth={1.8} /></span><span className="sidebar-label">Meshwork</span></div>
       <div className="sidebar-scroll">
-      <nav aria-label="Workspace navigation">
-        {navItems.map(({ page: target, Icon }) => <button key={target} data-page={target} className={page === target ? 'selected' : ''} aria-current={page === target ? 'page' : undefined} aria-label={pageLabels[target]} title={sidebarCollapsed ? pageLabels[target] : undefined} onClick={() => { setSource(undefined); setPage(target) }}>
-          <Icon size={18} /><span className="sidebar-label">{pageLabels[target]}</span>
+      <nav aria-label={tr("Workspace navigation")}>
+        {navItems.map(({ page: target, Icon }) => <button key={target} data-page={target} className={page === target ? 'selected' : ''} aria-current={page === target ? 'page' : undefined} aria-label={tr(pageLabels[target])} title={sidebarCollapsed ? tr(pageLabels[target]) : undefined} onClick={() => { setSource(undefined); setPage(target) }}>
+          <Icon size={18} /><span className="sidebar-label">{tr(pageLabels[target])}</span>
         </button>)}
       </nav>
       <div className="library-shortcuts" ref={setSidebar}/>
       </div>
       <div className="sidebar-footer">
-        <button className="sidebar-profile" type="button" aria-current={page === 'personal' ? 'page' : undefined} aria-label={`${nickname}, personal settings`} title={`${nickname} · Personal settings`} disabled={!personalProfile} onClick={openPersonalSettings}>
+        <button className="sidebar-profile" type="button" aria-current={page === 'personal' ? 'page' : undefined} aria-label={`${nickname}, ${tr("Personal settings")}`} title={`${nickname} · ${tr("Personal settings")}`} disabled={!personalProfile} onClick={openPersonalSettings}>
           <ProfileAvatar avatar={avatar} /><span className="sidebar-label sidebar-profile-name">{nickname}</span>
         </button>
         <button className="sidebar-appearance" type="button" title={modeLabel} aria-label={modeLabel}
           onClick={() => page === 'personal' ? setAppearance(dark ? 'light' : 'dark') : changeAppearance(dark ? 'light' : 'dark')}>
           {dark ? <Sun size={16}/> : <Moon size={16}/>}
         </button>
-        {!sidebarCollapsed && <button className="sidebar-settings" type="button" title="Personal settings" aria-label="Personal settings"
+        {!sidebarCollapsed && <button className="sidebar-settings" type="button" title={tr("Personal settings")} aria-label={tr("Personal settings")}
           aria-current={page === 'personal' ? 'page' : undefined} disabled={!personalProfile} onClick={openPersonalSettings}>
           <Settings size={16}/>
         </button>}
@@ -145,24 +155,24 @@ export function App() {
             setSidebarCollapsed(next)
             localStorage.setItem(sidebarStorageKey, String(next))
           }}>{sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}</button>
-          <div className="page-label">{pageLabels[page]}</div>
+          <div className="page-label">{tr(pageLabels[page])}</div>
         </div>
         <div className="workspace-tools" ref={setToolbar}/>
         {page === 'tasks' && <div className="actions">
           {sourceItem(current) && <button className="button secondary" onClick={() => {
             setSource(sourceItem(current)); setPage('inbox')
-          }}><NotebookText size={16}/>Source item</button>}
-          {hasProjects && <button className="button primary" onClick={() => openTask()}><Plus size={17} /> New task</button>}
+          }}><NotebookText size={16}/>{tr("Source item")}</button>}
+          {hasProjects && <button className="button primary" onClick={() => openTask()}><Plus size={17} /> {tr("New task")}</button>}
         </div>}
-        {page === 'chat' && <button className="button primary" type="button" disabled={data.bots.length < 2} title={data.bots.length < 2 ? 'Create two bots to start a group chat.' : undefined} onClick={() => setModal({ kind: 'chat-group' })}><Users size={17} /> New group</button>}
-        {page === 'projects' && <button className="button primary" onClick={() => setModal({ kind: 'project' })}><Plus size={17} /> New project</button>}
+        {page === 'chat' && <button className="button primary" type="button" disabled={data.bots.length < 2} title={data.bots.length < 2 ? tr("Create two bots to start a group chat.") : undefined} onClick={() => setModal({ kind: 'chat-group' })}><Users size={17} /> {tr("New group")}</button>}
+        {page === 'projects' && <button className="button primary" onClick={() => setModal({ kind: 'project' })}><Plus size={17} /> {tr("New project")}</button>}
         {page === 'bots' && <div className="actions">
-          <button className="button secondary" onClick={() => setModal({ kind: 'bot' })}><Plus size={17} /> New bot</button>
-          <button className="button primary" onClick={() => setModal({ kind: 'workflow' })}><Plus size={17} /> New workflow</button>
+          <button className="button secondary" onClick={() => setModal({ kind: 'bot' })}><Plus size={17} /> {tr("New bot")}</button>
+          <button className="button primary" onClick={() => setModal({ kind: 'workflow' })}><Plus size={17} /> {tr("New workflow")}</button>
         </div>}
-        {page === 'settings' && <button className="button primary" type="button" onClick={() => setModal({ kind: 'agent-profile' })}><Plus size={17} /> Add agent</button>}
+        {page === 'settings' && <button className="button primary" type="button" onClick={() => setModal({ kind: 'agent-profile' })}><Plus size={17} /> {tr("Add agent")}</button>}
       </header>
-      {error && <div className="error-banner" role="alert"><span>{error}</span><button className="icon-button" aria-label="Dismiss error" onClick={() => setError('')}><X size={17} /></button></div>}
+      {error && <div className="error-banner" role="alert"><span>{error}</span><button className="icon-button" aria-label={tr("Dismiss error")} onClick={() => setError('')}><X size={17} /></button></div>}
 
       <AppleSelections value={appleSelection}>
         <Documents targetsVisible={page === 'targets'} showTargets={() => setPage('targets')} slots={{toolbar,sidebar,librarySettings}} openInbox={() => { setSource(undefined); setPage('inbox') }} visible={page === 'documents'} hasProjects={hasProjects}
@@ -175,60 +185,60 @@ export function App() {
       {page === 'chat' && <ChatWorkspace bots={data.bots} profile={personalProfile ?? defaultPersonalProfile} loaded={loaded} selected={selectedChat} select={setSelectedChat} newBot={() => setModal({ kind: 'bot' })} />}
 
       {page === 'tasks' && <div className="task-layout">
-        <section className="task-list" aria-label="Tasks">
-          <div className="segment" aria-label="Filter tasks">{filters.map(({ value, label }) => <button key={value} className={value === filter ? 'selected' : ''} aria-pressed={value === filter} onClick={() => setFilter(value)}>{label}</button>)}</div>
+        <section className="task-list" aria-label={tr("Tasks")}>
+          <div className="segment" aria-label={tr("Filter tasks")}>{filters.map(({ value, label }) => <button key={value} className={value === filter ? 'selected' : ''} aria-pressed={value === filter} onClick={() => setFilter(value)}>{tr(label)}</button>)}</div>
           {hasProjects || data.tasks.length > 0 ? <TaskProjects projects={data.projects} tasks={data.tasks} visibleTasks={visible} current={current} expandedProjects={expandedProjects} setExpanded={setProjectExpanded} openTask={openTask}
-            selectTask={setSelected} showInfo={(taskId) => setModal({ kind: 'task-info', taskId })} removeTask={(taskId) => setModal({ kind: 'delete-task', taskId })} /> : <p className="empty-list">{loaded ? 'No projects to show.' : 'Loading tasks…'}</p>}
+            selectTask={setSelected} showInfo={(taskId) => setModal({ kind: 'task-info', taskId })} removeTask={(taskId) => setModal({ kind: 'delete-task', taskId })} /> : <p className="empty-list">{loaded ? tr("No projects to show.") : tr("Loading tasks…")}</p>}
         </section>
         <div className="task-pane">
           {current ? <TaskDetail key={current.id} task={current} perform={perform} /> : <div className="empty-state">
             <span className="empty-icon"><Layers3 size={28} strokeWidth={1.55} /></span>
-            {noMatchingTasks ? <h1>No tasks match this filter</h1> : <>
-              <h1>{hasProjects ? 'Start a task' : 'Set up a project'}</h1>
-              <p>{hasProjects ? 'Choose a project and describe what you want to accomplish.' : 'Create a project with a workspace folder to start running tasks.'}</p>
-              <button className="button primary" onClick={() => openTask()}>{hasProjects ? <Plus size={17} /> : <Folder size={17} />} {hasProjects ? 'New task' : 'Go to Projects'}</button>
+            {noMatchingTasks ? <h1>{tr("No tasks match this filter")}</h1> : <>
+              <h1>{hasProjects ? tr("Start a task") : tr("Set up a project")}</h1>
+              <p>{hasProjects ? tr("Choose a project and describe what you want to accomplish.") : tr("Create a project with a workspace folder to start running tasks.")}</p>
+              <button className="button primary" onClick={() => openTask()}>{hasProjects ? <Plus size={17} /> : <Folder size={17} />} {hasProjects ? tr("New task") : tr("Go to Projects")}</button>
             </>}
           </div>}
         </div>
       </div>}
 
-      {page === 'projects' && <section className="content-page" aria-label="Local projects">
-        <h1>Local projects</h1>
-        {data.projects.length === 0 && <p className="muted">Choose a workspace folder to run tasks with a coding agent.</p>}
+      {page === 'projects' && <section className="content-page" aria-label={tr("Local projects")}>
+        <h1>{tr("Local projects")}</h1>
+        {data.projects.length === 0 && <p className="muted">{tr("Choose a workspace folder to run tasks with a coding agent.")}</p>}
         <div className="bot-grid">{data.projects.map((project) => <article className="bot-card" key={project.id}>
           <div className="bot-card-heading"><span className="bot-icon"><Folder size={19} /></span><h2>{project.name}</h2><span className="muted">v{project.version}</span></div>
           <p className="folder"><Folder size={15} /><code title={project.workspace}>{project.workspace}</code></p>
-          <p className="folder"><Network size={15} /> {project.workflowId ? (workflowsById.get(project.workflowId)?.name ?? 'Unavailable workflow') : defaultAgentLabel}</p>
-          <div className="actions"><button className="button secondary" onClick={() => setModal({ kind: 'project', id: project.id })}>Edit project</button><button className="button primary" onClick={() => openTask(project.id)}><Play size={15} /> Run task</button></div>
+          <p className="folder"><Network size={15} /> {project.workflowId ? (workflowsById.get(project.workflowId)?.name ?? tr('Unavailable workflow')) : tr(defaultAgentLabel)}</p>
+          <div className="actions"><button className="button secondary" onClick={() => setModal({ kind: 'project', id: project.id })}>{tr("Edit project")}</button><button className="button primary" onClick={() => openTask(project.id)}><Play size={15} /> {tr("Run task")}</button></div>
         </article>)}</div>
       </section>}
 
       {page === 'bots' && <div className="content-page bot-library">
         <section aria-labelledby="workflows-heading">
-          <h1 id="workflows-heading">Local workflows</h1>
-          {data.workflows.length === 0 ? <p className="muted">Create a workflow to reuse its Bot and human steps across projects.</p> : <div className="bot-grid">{data.workflows.map((workflow) => <article className="bot-card" key={workflow.id}>
+          <h1 id="workflows-heading">{tr("Local workflows")}</h1>
+          {data.workflows.length === 0 ? <p className="muted">{tr("Create a workflow to reuse its Bot and human steps across projects.")}</p> : <div className="bot-grid">{data.workflows.map((workflow) => <article className="bot-card" key={workflow.id}>
             <div className="bot-card-heading"><span className="bot-icon"><Network size={19} /></span><h2>{workflow.name}</h2><span className="muted">v{workflow.version}</span></div>
             <ol className="bot-steps">{workflow.steps.map((step, index) => <li key={index}>
-              {!workflow.graph && <span>{index + 1}</span>}<strong>{step.kind === 'human' ? step.role : step.kind === 'codex' ? defaultAgentLabel : (botsById.get(step.botId)?.name ?? 'Unavailable bot')}</strong>{step.kind === 'human' ? 'Human decision' : 'Coding agent'}
+              {!workflow.graph && <span>{index + 1}</span>}<strong>{step.kind === 'human' ? step.role : step.kind === 'codex' ? tr(defaultAgentLabel) : (botsById.get(step.botId)?.name ?? tr('Unavailable bot'))}</strong>{step.kind === 'human' ? tr("Human decision") : tr("Coding agent")}
             </li>)}</ol>
-            <div className="actions"><button className="button secondary" onClick={() => setModal({ kind: 'workflow', id: workflow.id })}>Edit workflow</button></div>
+            <div className="actions"><button className="button secondary" onClick={() => setModal({ kind: 'workflow', id: workflow.id })}>{tr("Edit workflow")}</button></div>
           </article>)}</div>}
         </section>
         <section aria-labelledby="bots-heading">
-          <h1 id="bots-heading">Personal bots</h1>
-          {data.bots.length === 0 ? <p className="muted">Create a bot to reuse its role and instructions in workflows.</p> : <div className="bot-grid">{data.bots.map((bot) => <article className="bot-card" key={bot.id}>
+          <h1 id="bots-heading">{tr("Personal bots")}</h1>
+          {data.bots.length === 0 ? <p className="muted">{tr("Create a bot to reuse its role and instructions in workflows.")}</p> : <div className="bot-grid">{data.bots.map((bot) => <article className="bot-card" key={bot.id}>
             <div className="bot-card-heading"><span className="bot-icon"><BotIcon size={19} /></span><h2>{bot.name}</h2><span className="muted">v{bot.version}</span></div>
             <p className="bot-description">{bot.instructions}</p>
-            <p className="muted">{bot.access === 'read-only' ? 'Read only' : 'Workspace writes'}</p>
-            <div className="actions"><button className="button secondary" onClick={() => setModal({ kind: 'bot', id: bot.id })}>Edit bot</button>
-              <button className="button primary" onClick={() => { setSelectedChat(bot.id); setPage('chat') }}><MessageCircle size={15} /> Chat</button></div>
+            <p className="muted">{bot.access === 'read-only' ? tr("Read only") : tr("Workspace writes")}</p>
+            <div className="actions"><button className="button secondary" onClick={() => setModal({ kind: 'bot', id: bot.id })}>{tr("Edit bot")}</button>
+              <button className="button primary" onClick={() => { setSelectedChat(bot.id); setPage('chat') }}><MessageCircle size={15} /> {tr("Chat")}</button></div>
           </article>)}</div>}
         </section>
       </div>}
 
-      {page === 'settings' && <section className="content-page agent-settings" aria-label="Coding agents">
-        <h1>Coding agents</h1>
-        <label className="default-agent-setting">Default for tasks and chats<select value={data.defaultAgent} onChange={(event) => {
+      {page === 'settings' && <section className="content-page agent-settings" aria-label={tr("Coding agents")}>
+        <h1>{tr("Coding agents")}</h1>
+        <label className="default-agent-setting">{tr("Default for tasks and chats")}<select value={data.defaultAgent} onChange={(event) => {
           const agent = agentIdSchema.parse(event.target.value)
           void perform(() => window.meshwork.setDefaultAgent(agent))
         }}>{data.agents.map(({ id, name }) => <option key={id} value={id}>{name}</option>)}</select></label>
@@ -236,34 +246,35 @@ export function App() {
           const { id, name, driver, builtIn } = settings
           return <article className="settings-card" key={id} aria-label={name}>
             <div className="bot-card-heading"><span className="bot-icon"><Terminal size={19} /></span><h2>{name}</h2>
-              {!builtIn && <button className="button secondary" type="button" onClick={() => setModal({ kind: 'agent-profile', agent: id })}>Edit agent</button>}
+              {!builtIn && <button className="button secondary" type="button" onClick={() => setModal({ kind: 'agent-profile', agent: id })}>{tr("Edit agent")}</button>}
             </div>
-            {!builtIn && <p className="muted">{agentDriverNames[driver]}</p>}
+            {!builtIn && <p className="muted">{tr(agentDriverNames[driver])}</p>}
             <div className="agent-setting-row">
-              <div><h3>Executable</h3><p className="runtime-path"><ChevronRight size={16} /><code>{settings.path || (loaded ? 'Not found' : 'Detecting…')}</code></p>
-                {settings.path && !settings.available && <p className="form-error">The configured executable is unavailable.</p>}
+              <div><h3>{tr("Executable")}</h3><p className="runtime-path"><ChevronRight size={16} /><code>{settings.path || (loaded ? tr("Not found") : tr("Detecting…"))}</code></p>
+                {settings.path && !settings.available && <p className="form-error">{tr("The configured executable is unavailable.")}</p>}
               </div>
               <div className="actions">
-                <button className="button secondary" onClick={() => void perform(() => window.meshwork.chooseAgentExecutable(id))}>Choose executable</button>
-                {driver !== 'command' && !settings.automatic && <button className="button secondary" onClick={() => void perform(() => window.meshwork.resetAgentExecutable(id))}>Use automatic detection</button>}
+                <button className="button secondary" onClick={() => void perform(() => window.meshwork.chooseAgentExecutable(id))}>{tr("Choose executable")}</button>
+                {driver !== 'command' && !settings.automatic && <button className="button secondary" onClick={() => void perform(() => window.meshwork.resetAgentExecutable(id))}>{tr("Use automatic detection")}</button>}
               </div>
             </div>
             <div className="agent-setting-row">
-              <div><h3>Model connection</h3><p className="agent-connection-path muted">{settings.baseUrl || 'Use the agent’s own connection'}</p>
-                {(settings.model || settings.hasApiKey) && <p className="muted">{[settings.model, settings.hasApiKey && 'API key saved'].filter(Boolean).join(' · ')}</p>}
+              <div><h3>{tr("Model connection")}</h3><p className="agent-connection-path muted">{settings.baseUrl || tr('Use the agent’s own connection')}</p>
+                {(settings.model || settings.hasApiKey) && <p className="muted">{[settings.model, settings.hasApiKey && tr('API key saved')].filter(Boolean).join(' · ')}</p>}
               </div>
-              <button className="button secondary" onClick={() => setModal({ kind: 'agent-connection', agent: id })}>Configure LLM</button>
+              <button className="button secondary" onClick={() => setModal({ kind: 'agent-connection', agent: id })}>{tr("Configure LLM")}</button>
             </div>
           </article>
         })}
       </section>}
-      {page === 'personal' && personalProfile && <PersonalSettings librarySettings={setLibrarySettings} selection={appleSelection} profile={personalProfile} appearance={appearance} preview={setAppearance}
+      {page === 'personal' && personalProfile && <PersonalSettings language={language} previewLanguage={previewLanguage} librarySettings={setLibrarySettings} selection={appleSelection} profile={personalProfile} appearance={appearance} preview={setAppearance}
         close={() => setPage(previousPage)} save={async (profile, next, selection) => {
           setPersonalProfile(await window.meshwork.savePersonalProfile(profile))
           if (selection !== appleSelection) {
             saveAppleSelection(selection)
             setAppleSelection(selection)
           }
+          saveLanguage(language)
           changeAppearance(next)
           setPage(current => current === 'personal' ? previousPage : current)
         }} />}

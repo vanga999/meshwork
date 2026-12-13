@@ -53,11 +53,15 @@ The initial release focuses on local personal workflows. Team collaboration, ext
 
 ## Documents
 
+Choose **Personal settings → Language** to preview English (default) or Simplified Chinese. **Save changes** remembers the language on this device. In a fenced code block, Tab inserts a tab or indents selected lines. Shift+Tab removes one level of indentation.
+
 On macOS a fresh library defaults to **iCloud Drive → Meshwork** when available. Existing selections and nonempty local libraries stay in place. In **Personal settings → Document library**, use **Use iCloud Drive / Meshwork** or **Choose library** to switch without transferring existing files.
 
 Use the folder button beside the filter to create folders, including nested paths. Select a folder to rename it or delete it when empty. Choose a destination in **New note**, or click the folder above a note title to move it within the library. Open today's note with **… → Daily note**. Search titles and text, filter by folder or `#tag`, and use **Open items** to find notes with unfinished Markdown checkboxes. **New task** copies just that item's text into the task form for review. Completion remains manual.
 
 Use **Drawing** for a standalone board or **Insert drawing** inside a note. Click the preview to edit again. Keep the adjacent assets folder with your note when moving it. Removing the note leaves its drawing files intact. **… → Import drawing** imports a copy of an Excalidraw v2 file. Drawings autosave and export to PNG, SVG or .excalidraw. Export the editable file before discarding conflicted edits. The library indexes up to 2,000 drawings of up to 32 MiB each and loads scenes on demand.
+
+Notes render Markdown as you type. Type `/` at the start of a line or after whitespace and search in English or Chinese, for example `/h2`, `/todo` or `/表格`. Use ↑ and ↓ to select, Enter or Tab to apply, and Escape to keep the literal text. Check off tasks and open local drawings directly in the note. Use `/draw` to insert a drawing at the cursor. In a `/code` block, use the language selector to override automatic highlighting or choose plain text. The selection is saved in the Markdown fence.
 
 Notes autosave locally. Refresh to read external changes. Save a copy if a revision conflict is detected. Check Finder for download and sync status and avoid editing the same note simultaneously on multiple devices. Libraries load up to 2,000 UTF-8 Markdown files of at most 1 MiB each (about 32 MiB total). The app database stays local.
 
