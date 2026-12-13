@@ -1,6 +1,7 @@
 import type { PlannerPage, ItemSource } from '../shared/planner.ts'
+import { saveAppearance, savedAppearance, type Appearance } from './appearance.ts'
 import { Documents } from './documents.tsx'
-import { Sun, CalendarDays, ListChecks, NotebookText, Bot as BotIcon, ChevronRight, Folder, Inbox, Layers3, MessageCircle, Network, PanelLeftClose, PanelLeftOpen, Play, Plus, Settings, Terminal, Users, X } from 'lucide-react'
+import { Sun, Moon, CalendarDays, ListChecks, NotebookText, Bot as BotIcon, ChevronRight, Folder, Inbox, Layers3, MessageCircle, Network, PanelLeftClose, PanelLeftOpen, Play, Plus, Settings, Terminal, Users, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { defaultPersonalProfile, type PersonalProfile } from '../shared/personal-profile.ts'
 import { agentDriverNames, agentIdSchema, canReviewTask, defaultAgentLabel, type AgentId, type Dashboard, type Task } from '../shared/workflow.ts'
@@ -35,6 +36,19 @@ export function App() {
   const [error, setError] = useState('')
   const [loaded, setLoaded] = useState(false)
   const [personalProfile, setPersonalProfile] = useState<PersonalProfile>()
+  const [appearance, setAppearance] = useState(savedAppearance)
+  const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
+  useEffect(() => {
+    const media = matchMedia('(prefers-color-scheme: dark)')
+    const change = () => setSystemDark(media.matches)
+    media.addEventListener('change', change)
+    return () => media.removeEventListener('change', change)
+  }, [])
+  const dark = appearance === 'dark' || (appearance === 'system' && systemDark)
+  function changeAppearance(next: Appearance) {
+    saveAppearance(next)
+    setAppearance(next)
+  }
   const [sidebarCollapsed, setSidebarCollapsed] = useState(() => localStorage.getItem(sidebarStorageKey) === 'true')
 
   useEffect(() => {
@@ -93,9 +107,15 @@ export function App() {
           <Icon size={18} /><span className="sidebar-label">{pageLabels[target]}</span>
         </button>)}
       </nav>
-      <button className="sidebar-profile" type="button" aria-haspopup="dialog" aria-label={`${nickname}, personal settings`} title={`${nickname} · Personal settings`} disabled={!personalProfile} onClick={() => setModal({ kind: 'personal-settings' })}>
-        <ProfileAvatar avatar={avatar} /><span className="sidebar-label sidebar-profile-name">{nickname}</span><Settings size={14} aria-hidden="true" />
-      </button>
+      <div className="sidebar-footer">
+        <button className="sidebar-appearance" type="button" title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
+          aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} onClick={() => changeAppearance(dark ? 'light' : 'dark')}>
+          {dark ? <Sun size={18}/> : <Moon size={18}/>}<span className="sidebar-label">{dark ? 'Light mode' : 'Dark mode'}</span>
+        </button>
+        <button className="sidebar-profile" type="button" aria-haspopup="dialog" aria-label={`${nickname}, personal settings`} title={`${nickname} · Personal settings`} disabled={!personalProfile} onClick={() => setModal({ kind: 'personal-settings' })}>
+          <ProfileAvatar avatar={avatar} /><span className="sidebar-label sidebar-profile-name">{nickname}</span><Settings size={14} aria-hidden="true" />
+        </button>
+      </div>
     </aside>
 
     <main className="main">
@@ -217,8 +237,9 @@ export function App() {
       </section>}
     </main>
 
-    {modal?.kind === 'personal-settings' && personalProfile && <PersonalSettingsDialog profile={personalProfile} close={() => setModal(undefined)} save={async (profile) => {
+    {modal?.kind === 'personal-settings' && personalProfile && <PersonalSettingsDialog profile={personalProfile} close={() => setModal(undefined)} save={async (profile, next) => {
       setPersonalProfile(await window.meshwork.savePersonalProfile(profile))
+      changeAppearance(next)
       setModal((current) => current === modal ? undefined : current)
     }} />}
     {modal?.kind === 'chat-group' && <ChatGroupDialog bots={data.bots} close={() => setModal(undefined)} save={async ({ name, botIds }) => {

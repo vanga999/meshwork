@@ -4,7 +4,7 @@
 .docs-results { flex:1; overflow:auto; min-height:80px }
 .docs-results button { display:grid; gap:4px; padding:12px; width:100%; text-align:left; background:none; border:1px solid transparent; border-radius:8px; color:var(--ink) }
 .docs-results button:hover, .docs-results .current { background:var(--raised) }
-.docs-results .current { border-color:#ffc38965 }
+.docs-results .current { border-color:light-dark(#b75c1c91, #ffc38965) }
 .docs-results .current b { color:var(--accent) }
 .docs-results button > *,.docs-location small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; direction:ltr }
 .docs span:not(.empty-icon), .docs small, .docs-location { color:var(--muted); font-size:12px }
@@ -27,3 +27,4 @@
 .docs-items .button { font-size:12px; min-height:28px; padding:4px 9px }
 .docs-warning { color:var(--danger); overflow-wrap:anywhere }
 .docs-filter.segment { margin:0 }
+.docs-delete { margin-left:auto; color:var(--danger) }

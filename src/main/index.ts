@@ -1,10 +1,12 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, realpath } from 'node:fs/promises'
-import { scanLibrary, writeNote } from '../runtime/library.ts'
+import { queryApple } from '../runtime/apple.ts'
+import { actions } from '../shared/library.ts'
+import { scanLibrary, trashNote, writeNote } from '../runtime/library.ts'
 import { statSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
-import { app, BrowserWindow, dialog, ipcMain, nativeImage, safeStorage } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, nativeImage, safeStorage, shell } from 'electron'
 import { z } from 'zod'
 import { avatarSize } from '../shared/avatar.ts'
 import { channels } from '../shared/channels.ts'
@@ -76,6 +78,7 @@ else {
     if (app.dock) app.dock.setIcon(join(app.getAppPath(), 'assets', 'dock-icon.png'))
 
     const store = new SqliteStore(join(app.getPath('userData'), 'meshwork.sqlite'))
+    register(channels.apple, queryApple)
     const libraryKey = 'document-library'
     async function libraryRoot() {
       const selected = store.getSetting(libraryKey)
@@ -96,11 +99,22 @@ else {
       store.setSetting(libraryKey, library.root)
       return library
     })
-    register(channels.saveNote, (input) => {
-      const result = writes.then(async () => writeNote(await libraryRoot(), input))
+    function queueLibraryChange<T>(operation: (root: string) => Promise<T>) {
+      const result = writes.then(async () => operation(await libraryRoot()))
       writes = result.then(() => {}, () => {})
       return result
-    })
+    }
+    register(channels.saveNote, input => queueLibraryChange(root => writeNote(root, input)))
+    register(channels.trashNote, input => queueLibraryChange(root => trashNote(root, input, async note => {
+      const count = actions(note.body).length
+      const { response } = await dialog.showMessageBox(window!, {
+        type: 'warning', message: 'Move this note to Trash?',
+        detail: [join(root, note.path), count ? `This also removes ${count} action item(s) from the planner. Task history will remain.` : '',
+          'If this folder syncs through iCloud, the note will also be removed from your other devices.'].filter(Boolean).join('\n\n'),
+        buttons: ['Cancel', 'Move to Trash'], defaultId: 0, cancelId: 0,
+      })
+      return response === 1
+    }, path => shell.trashItem(path))))
     const settings = new AgentSettingsStore(store, {
       encrypt(value) {
         if (!safeStorage.isEncryptionAvailable() || (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text')) {

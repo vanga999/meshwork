@@ -12,6 +12,7 @@
     "node": ">=24.15.0"
   },
   "scripts": {
+    "dev:apple": "pnpm build && node scripts/apple-dev.mjs && dist/native/Meshwork.app/Contents/MacOS/Electron .",
     "dev": "pnpm build && pnpm start",
     "start": "electron .",
     "typecheck": "tsc --noEmit",
