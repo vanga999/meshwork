@@ -1,3 +1,4 @@
+import { AppleSelections, loadAppleSelection, saveAppleSelection } from './apple-settings.tsx'
 import type { PlannerPage, ItemSource } from '../shared/planner.ts'
 import { saveAppearance, savedAppearance, type Appearance } from './appearance.ts'
 import { Documents } from './documents.tsx'
@@ -7,15 +8,15 @@ import { defaultPersonalProfile, type PersonalProfile } from '../shared/personal
 import { agentDriverNames, agentIdSchema, canReviewTask, defaultAgentLabel, type AgentId, type Dashboard, type Task } from '../shared/workflow.ts'
 import { ChatGroupDialog, ChatWorkspace } from './chat.tsx'
 import { AgentConnectionEditor, AgentProfileEditor, BotEditor, DeleteTaskDialog, errorMessage, ProjectEditor, TaskEditor } from './forms.tsx'
-import { PersonalSettingsDialog, ProfileAvatar } from './personal-settings.tsx'
+import { PersonalSettings, ProfileAvatar } from './personal-settings.tsx'
 import { TaskProjects } from './task-projects.tsx'
 import { TaskDetail, TaskInfoDialog } from './task.tsx'
 import { WorkflowEditor } from './workflow-editor.tsx'
 
-type Page = PlannerPage | 'documents' | 'tasks' | 'chat' | 'projects' | 'bots' | 'settings'
-type Modal = { kind: 'bot' | 'project' | 'workflow'; id?: string } | { kind: 'task'; objective?: string; item?: ItemSource; projectId?: string } | { kind: 'task-info' | 'delete-task'; taskId: string } | { kind: 'agent-connection'; agent: AgentId } | { kind: 'agent-profile'; agent?: AgentId } | { kind: 'personal-settings' | 'chat-group' }
+type Page = PlannerPage | 'documents' | 'tasks' | 'chat' | 'projects' | 'bots' | 'settings' | 'personal'
+type Modal = { kind: 'bot' | 'project' | 'workflow'; id?: string } | { kind: 'task'; objective?: string; item?: ItemSource; projectId?: string } | { kind: 'task-info' | 'delete-task'; taskId: string } | { kind: 'agent-connection'; agent: AgentId } | { kind: 'agent-profile'; agent?: AgentId } | { kind: 'chat-group' }
 type Filter = 'all' | 'active' | 'done'
-const pageLabels: Record<Page, string> = { today: 'Today', inbox: 'Inbox', calendar: 'Calendar', documents: 'Documents', tasks: 'Tasks', chat: 'Chat', projects: 'Projects', bots: 'Bots', settings: 'Agents' }
+const pageLabels: Record<Page, string> = { today: 'Today', inbox: 'Inbox', calendar: 'Calendar', documents: 'Documents', tasks: 'Tasks', chat: 'Chat', projects: 'Projects', bots: 'Bots', settings: 'Agents', personal: 'Settings' }
 const navItems = [
   { page: 'today', Icon: Sun }, { page: 'inbox', Icon: Inbox }, { page: 'calendar', Icon: CalendarDays },
   { page: 'documents', Icon: NotebookText }, { page: 'tasks', Icon: ListChecks }, { page: 'chat', Icon: MessageCircle }, { page: 'projects', Icon: Folder }, { page: 'bots', Icon: BotIcon }, { page: 'settings', Icon: Terminal }] as const
@@ -28,6 +29,7 @@ export function App() {
   const [sidebar,setSidebar] = useState<HTMLDivElement | null>(null)
   const [data, setData] = useState<Dashboard>({ bots: [], workflows: [], projects: [], tasks: [], defaultAgent: 'codex', agents: [] })
   const [page, setPage] = useState<Page>('today')
+  const [previousPage, setPreviousPage] = useState<Page>('today')
   const [source, setSource] = useState<ItemSource>()
   const sourceItem = (task?: Task) => task?.trigger.kind === 'manual' ? task.trigger.item : undefined
   const [modal, setModal] = useState<Modal>()
@@ -37,6 +39,7 @@ export function App() {
   const [expandedProjects, setExpandedProjects] = useState<Record<string, boolean>>({})
   const [error, setError] = useState('')
   const [loaded, setLoaded] = useState(false)
+  const [appleSelection, setAppleSelection] = useState(loadAppleSelection)
   const [personalProfile, setPersonalProfile] = useState<PersonalProfile>()
   const [appearance, setAppearance] = useState(savedAppearance)
   const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
@@ -114,10 +117,15 @@ export function App() {
       </div>
       <div className="sidebar-footer">
         <button className="sidebar-appearance" type="button" title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
-          aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} onClick={() => changeAppearance(dark ? 'light' : 'dark')}>
+          aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} onClick={() => page === 'personal' ? setAppearance(dark ? 'light' : 'dark') : changeAppearance(dark ? 'light' : 'dark')}>
           {dark ? <Sun size={18}/> : <Moon size={18}/>}<span className="sidebar-label">{dark ? 'Light mode' : 'Dark mode'}</span>
         </button>
-        <button className="sidebar-profile" type="button" aria-haspopup="dialog" aria-label={`${nickname}, personal settings`} title={`${nickname} · Personal settings`} disabled={!personalProfile} onClick={() => setModal({ kind: 'personal-settings' })}>
+        <button className="sidebar-profile" type="button" aria-current={page === 'personal' ? 'page' : undefined} aria-label={`${nickname}, personal settings`} title={`${nickname} · Personal settings`} disabled={!personalProfile} onClick={() => {
+          if (page !== 'personal') {
+            setPreviousPage(page)
+            setPage('personal')
+          }
+        }}>
           <ProfileAvatar avatar={avatar} /><span className="sidebar-label sidebar-profile-name">{nickname}</span><Settings size={14} aria-hidden="true" />
         </button>
       </div>
@@ -150,12 +158,14 @@ export function App() {
       </header>
       {error && <div className="error-banner" role="alert"><span>{error}</span><button className="icon-button" aria-label="Dismiss error" onClick={() => setError('')}><X size={17} /></button></div>}
 
-      <Documents slots={{toolbar,sidebar}} openInbox={() => { setSource(undefined); setPage('inbox') }} visible={page === 'documents'} hasProjects={hasProjects}
-        planner={page === 'today' || page === 'calendar' || page === 'inbox' ? page : undefined}
-        source={page === 'inbox' ? source : undefined} clearSource={() => setSource(undefined)}
-        tasks={data.tasks} showDocuments={() => setPage('documents')}
-        openTask={task => { setFilter('all'); setSelected(task.id); setProjectExpanded(task.project.id,true); setPage('tasks') }}
-        delegate={(objective,item) => setModal({ kind: 'task', objective, item })} />
+      <AppleSelections value={appleSelection}>
+        <Documents slots={{toolbar,sidebar}} openInbox={() => { setSource(undefined); setPage('inbox') }} visible={page === 'documents'} hasProjects={hasProjects}
+          planner={page === 'today' || page === 'calendar' || page === 'inbox' ? page : undefined}
+          source={page === 'inbox' ? source : undefined} clearSource={() => setSource(undefined)}
+          tasks={data.tasks} showDocuments={() => setPage('documents')}
+          openTask={task => { setFilter('all'); setSelected(task.id); setProjectExpanded(task.project.id,true); setPage('tasks') }}
+          delegate={(objective,item) => setModal({ kind: 'task', objective, item })} />
+      </AppleSelections>
       {page === 'chat' && <ChatWorkspace bots={data.bots} profile={personalProfile ?? defaultPersonalProfile} loaded={loaded} selected={selectedChat} select={setSelectedChat} newBot={() => setModal({ kind: 'bot' })} />}
 
       {page === 'tasks' && <div className="task-layout">
@@ -241,13 +251,18 @@ export function App() {
           </article>
         })}
       </section>}
+      {page === 'personal' && personalProfile && <PersonalSettings selection={appleSelection} profile={personalProfile} appearance={appearance} preview={setAppearance}
+        close={() => setPage(previousPage)} save={async (profile, next, selection) => {
+          setPersonalProfile(await window.meshwork.savePersonalProfile(profile))
+          if (selection !== appleSelection) {
+            saveAppleSelection(selection)
+            setAppleSelection(selection)
+          }
+          changeAppearance(next)
+          setPage(current => current === 'personal' ? previousPage : current)
+        }} />}
     </main>
 
-    {modal?.kind === 'personal-settings' && personalProfile && <PersonalSettingsDialog profile={personalProfile} close={() => setModal(undefined)} save={async (profile, next) => {
-      setPersonalProfile(await window.meshwork.savePersonalProfile(profile))
-      changeAppearance(next)
-      setModal((current) => current === modal ? undefined : current)
-    }} />}
     {modal?.kind === 'chat-group' && <ChatGroupDialog bots={data.bots} close={() => setModal(undefined)} save={async ({ name, botIds }) => {
       const chat = await window.meshwork.createChatGroup({ name, botIds })
       setSelectedChat(chat.id)

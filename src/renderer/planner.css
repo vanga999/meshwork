@@ -62,13 +62,14 @@
 .recent-notes span { white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
 .recent-notes svg { flex:none; color:var(--muted) }
 .recent-notes button:hover { color:var(--accent) }
+.plan-services:empty { display:none }
 .plan-services { border-top:1px solid var(--line); margin-top:28px }
 .plan-services .apple-agenda { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:6px; margin:0; padding:9px 0 }
 .plan-services .apple-agenda h3,.plan-services .apple-agenda p,.plan-services .apple-agenda .actions { margin:0 }
 .plan-services .apple-agenda p,.apple-event { flex-basis:100% }
 .plan-services .apple-agenda h3 { font-size:13px }
 .plan-services .apple-agenda h3:before { content:''; width:7px; height:7px; border-radius:50%; background:#ef745e }
-.plan-services .apple-agenda + .apple-agenda h3:before { background:#729ce8 }
+.plan-services .apple-agenda.reminders h3:before { background:#729ce8 }
 @media(max-width:970px) { .planner-today:not(.hide-inbox) { grid-template-columns:minmax(0,1fr) 242px } .inbox-paper,.plan-paper { padding:18px } }
 .plan-row .late, .planner [role=alert] { color:var(--danger) }
 .plan-link { font-size:12px }
@@ -91,7 +92,16 @@
 .plan-grid [aria-pressed=true] { background:var(--accent); color:var(--on-accent); font-weight:600 }
 .plan-grid span { font-size:10px; background:light-dark(#d5f2e7, #39574f); color:light-dark(#175441, #bbf8df); border-radius:5px; padding:0 5px }
 
-.apple-agenda .actions, .apple-agenda select { margin:10px 0 }
+.apple-connection { margin:14px 0; font-size:14px }
+.connection-row { display:flex; gap:12px; align-items:center; flex-wrap:wrap }
+.connection-row small { display:block; font-size:12px }
+.connection-row .button { margin-left:auto }
+.service-icon { width:38px; height:38px; display:grid; place-items:center; border-radius:11px; background:light-dark(#ffede9,#452927); color:var(--accent) }
+.service-icon.reminders { background:light-dark(#eaf2ff,#23364f); color:light-dark(#326cc9,#90baff) }
+.apple-connection .disconnect { margin:6px 0 0 auto }
+.apple-connection .apple-picker { margin-top:12px }
+.apple-connection .plan-link { color:var(--accent) }
+.apple-options span { overflow-wrap:anywhere }
 .apple-agenda .plan-link { color:var(--accent) }
 .apple-event { display:grid; gap:4px; padding:10px 0; border-top:1px solid var(--line) }
 .apple-event small { color:light-dark(#245e94, #a4d4fb) }
@@ -108,9 +118,7 @@
 .apple-picker { flex:1 0 100%; min-width:0; margin:6px 0; padding:10px; border:1px solid var(--line); border-radius:14px }
 .apple-picker legend { color:var(--muted); font-size:12px; padding:0 6px }
 .apple-options { max-height:min(280px,35vh); overflow:auto; margin-bottom:10px }
-.apple-options label { display:flex; align-items:center; gap:10px; padding:7px 9px; border-radius:8px; cursor:pointer }
+.form .apple-options label { display:flex; align-items:center; gap:10px; padding:7px 9px; border-radius:8px; cursor:pointer }
 .apple-options label:hover,.apple-options label:has(:checked) { background:var(--raised) }
 .apple-options input { flex:none; width:16px; height:16px; margin:0; accent-color:var(--accent) }
 .apple-options input:focus-visible { outline:2px solid var(--accent); outline-offset:2px }
-.apple-picker .secondary { margin-left:auto }
-.apple-picker .button { min-height:29px; padding:4px 12px; font-size:12px }

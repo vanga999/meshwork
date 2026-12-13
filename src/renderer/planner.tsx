@@ -1,6 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useContext, useEffect, useMemo, useState } from 'react'
 import { ArrowUpRight, CheckCheck, Clock3, CircleDashed, Inbox, CalendarClock, ChevronLeft, ChevronRight, FileText, Play, Plus, RefreshCw } from 'lucide-react'
 import { actions, toggleAction, type Library, type Note } from '../shared/library.ts'
+import { appleKinds, AppleSelections } from './apple-settings.tsx'
 import { AppleAgenda } from './apple-agenda.tsx'
 import { movePlan, shiftDay, weekGrid, capture, dayKey, inboxPath, type ItemSource, monthGrid, onDate, outstanding, reschedule, reviewedBody, type Action, type PlannerPage } from '../shared/planner.ts'
 import { canReviewTask, type Task } from '../shared/workflow.ts'
@@ -199,9 +200,10 @@ export function Planner({ openInbox, quick, setQuick, page, source, clearSource,
       </div>}
     </div>
   }
+  const selection = useContext(AppleSelections)
   const apple = !inbox && window.meshwork.platform === 'darwin' && <div className="plan-services">
-    {(['events','reminders'] as const).map(kind =>
-      <AppleAgenda key={kind} kind={kind} day={day} library={library} locked={locked}
+    {appleKinds.map(kind => selection[kind].length > 0 &&
+      <AppleAgenda selection={selection[kind]} key={kind} kind={kind} day={day} library={library} locked={locked}
         refreshKey={refreshKey} write={write} openNote={openNote}/>)}
   </div>
   return <div className={'planner planner-'+page+(compact && daily ? ' hide-inbox' : '')}>
