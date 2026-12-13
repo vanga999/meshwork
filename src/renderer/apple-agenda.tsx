@@ -66,9 +66,9 @@ export function AppleAgenda({kind,day,library,locked,refreshKey,openNote,write}:
 
   return <section className="plan-group apple-agenda">
     <h3>{events ? 'Apple Calendar' : 'Apple Reminders'}</h3>
-    {!selection && <p className="muted">macOS requests full access. Meshwork only reads {events ? 'events' : 'incomplete reminders due'} on this day from the selected {events ? 'calendar' : 'list'}.</p>}
+    {!selection && sources && <p className="muted">macOS requests full access. Meshwork only reads {events ? 'events' : 'incomplete reminders due'} on this day from the selected {events ? 'calendar' : 'list'}.</p>}
     <div className="actions">
-      <button className="plan-link" disabled={busy} onClick={() => void connect()}>{selection ? 'Change source' : 'Connect'}</button>
+      <button className="plan-link" disabled={busy} title="macOS requests full access. Meshwork reads only the selected source for this day." onClick={() => void connect()}>{selection ? 'Change source' : 'Connect'}</button>
       {(selection || sources) && <button className="plan-link" disabled={busy} onClick={() => change('')}>Disconnect</button>}
     </div>
     {!!sources?.length && <select aria-label={'Select '+kind} value="" onChange={e => change(e.target.value)}>

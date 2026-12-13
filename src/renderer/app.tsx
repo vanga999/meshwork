@@ -24,6 +24,8 @@ const filters = [{ value: 'all', label: 'All' }, { value: 'active', label: 'In p
 const active = (task: Task) => canReviewTask(task) || ['queued', 'running', 'waiting'].includes(task.status)
 
 export function App() {
+  const [toolbar,setToolbar] = useState<HTMLDivElement | null>(null)
+  const [sidebar,setSidebar] = useState<HTMLDivElement | null>(null)
   const [data, setData] = useState<Dashboard>({ bots: [], workflows: [], projects: [], tasks: [], defaultAgent: 'codex', agents: [] })
   const [page, setPage] = useState<Page>('today')
   const [source, setSource] = useState<ItemSource>()
@@ -102,11 +104,14 @@ export function App() {
   return <div className={`app${sidebarCollapsed ? ' sidebar-collapsed' : ''}`} data-platform={window.meshwork.platform}>
     <aside className="sidebar" id="workspace-sidebar">
       <div className="brand" title="Meshwork"><span className="brand-icon"><Network size={22} strokeWidth={1.8} /></span><span className="sidebar-label">Meshwork</span></div>
+      <div className="sidebar-scroll">
       <nav aria-label="Workspace navigation">
-        {navItems.map(({ page: target, Icon }) => <button key={target} className={page === target ? 'selected' : ''} aria-current={page === target ? 'page' : undefined} aria-label={pageLabels[target]} title={sidebarCollapsed ? pageLabels[target] : undefined} onClick={() => { setSource(undefined); setPage(target) }}>
+        {navItems.map(({ page: target, Icon }) => <button key={target} data-page={target} className={page === target ? 'selected' : ''} aria-current={page === target ? 'page' : undefined} aria-label={pageLabels[target]} title={sidebarCollapsed ? pageLabels[target] : undefined} onClick={() => { setSource(undefined); setPage(target) }}>
           <Icon size={18} /><span className="sidebar-label">{pageLabels[target]}</span>
         </button>)}
       </nav>
+      <div className="library-shortcuts" ref={setSidebar}/>
+      </div>
       <div className="sidebar-footer">
         <button className="sidebar-appearance" type="button" title={dark ? 'Switch to light mode' : 'Switch to dark mode'}
           aria-label={dark ? 'Switch to light mode' : 'Switch to dark mode'} onClick={() => changeAppearance(dark ? 'light' : 'dark')}>
@@ -128,6 +133,7 @@ export function App() {
           }}>{sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}</button>
           <div className="page-label">{pageLabels[page]}</div>
         </div>
+        <div className="workspace-tools" ref={setToolbar}/>
         {page === 'tasks' && <div className="actions">
           {sourceItem(current) && <button className="button secondary" onClick={() => {
             setSource(sourceItem(current)); setPage('inbox')
@@ -144,7 +150,7 @@ export function App() {
       </header>
       {error && <div className="error-banner" role="alert"><span>{error}</span><button className="icon-button" aria-label="Dismiss error" onClick={() => setError('')}><X size={17} /></button></div>}
 
-      <Documents visible={page === 'documents'} hasProjects={hasProjects}
+      <Documents slots={{toolbar,sidebar}} openInbox={() => { setSource(undefined); setPage('inbox') }} visible={page === 'documents'} hasProjects={hasProjects}
         planner={page === 'today' || page === 'calendar' || page === 'inbox' ? page : undefined}
         source={page === 'inbox' ? source : undefined} clearSource={() => setSource(undefined)}
         tasks={data.tasks} showDocuments={() => setPage('documents')}

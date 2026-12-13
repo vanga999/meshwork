@@ -3,7 +3,7 @@ const key = 'meshwork.appearance'
 
 export function savedAppearance(): Appearance {
   const value = localStorage.getItem(key)
-  return value === 'light' || value === 'system' ? value : 'dark'
+  return value === 'dark' || value === 'system' ? value : 'light'
 }
 
 export function applyAppearance(value: Appearance) {
