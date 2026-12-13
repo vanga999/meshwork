@@ -1,4 +1,6 @@
+import { sourceSchema, type ItemSource } from './planner.ts'
 import { z } from 'zod'
+import type { LibraryApi } from './library.ts'
 import type { ChatApi } from './chat.ts'
 import type { PersonalProfile } from './personal-profile.ts'
 import { workflowGraphError, workflowGraphSchema, workflowNodeLimit, type WorkflowGraph } from './workflow-graph.ts'
@@ -83,6 +85,7 @@ export const projectSchema = z.object({
 })
 
 export const taskInputSchema = z.object({
+  item: sourceSchema.optional(),
   projectId: z.uuid(),
   objective: z.string().trim().min(1).max(20_000),
   agent: agentIdSchema.optional(),
@@ -149,7 +152,7 @@ export function snapshotProject(project: Project, workflow: Workflow | undefined
 }
 
 export type WorkflowTrigger =
-  | { kind: 'manual'; objective: string }
+  | { kind: 'manual'; objective: string; item?: ItemSource }
   | { kind: 'event'; objective: string; source: string; eventId: string }
 
 export type AttemptStatus = 'running' | 'waiting' | 'completed' | 'failed' | 'interrupted' | 'cancelled'
@@ -216,7 +219,7 @@ export interface WorkflowApi {
   subscribe(listener: () => void): () => void
 }
 
-export interface DesktopApi extends WorkflowApi, ChatApi {
+export interface DesktopApi extends WorkflowApi, ChatApi, LibraryApi {
   readonly platform: NodeJS.Platform
   load(): Promise<Dashboard>
   loadPersonalProfile(): Promise<PersonalProfile>

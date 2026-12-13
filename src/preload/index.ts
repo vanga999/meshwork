@@ -4,6 +4,9 @@ import type { DesktopApi } from '../shared/workflow.ts'
 
 const api: DesktopApi = {
   platform: process.platform,
+  loadLibrary: () => ipcRenderer.invoke(channels.loadLibrary),
+  chooseLibrary: () => ipcRenderer.invoke(channels.chooseLibrary),
+  saveNote: (input) => ipcRenderer.invoke(channels.saveNote, input),
   load: () => ipcRenderer.invoke(channels.load),
   loadPersonalProfile: () => ipcRenderer.invoke(channels.loadPersonalProfile),
   savePersonalProfile: (input) => ipcRenderer.invoke(channels.savePersonalProfile, input),

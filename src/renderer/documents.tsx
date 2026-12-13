@@ -1,0 +1,237 @@
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { BookOpen, CalendarDays, FolderOpen, ListChecks, Plus, RefreshCw, Play } from 'lucide-react'
+import { actions, toggleAction, type Library, type Note } from '../shared/library.ts'
+import { dayKey, reschedule, type Action, type ItemSource, type PlannerPage } from '../shared/planner.ts'
+import type { Task } from '../shared/workflow.ts'
+import { Planner } from './planner.tsx'
+import { DialogForm, errorMessage } from './forms.tsx'
+import './documents.css'
+
+const MarkdownPreview = lazy(() => import('./markdown-preview.tsx'))
+const folder = (path: string) => path.slice(0, path.lastIndexOf('/') + 1)
+const title = (path: string) => path.slice(folder(path).length, -3)
+const tags = (body: string) => Array.from(body.matchAll(/(?:^|\s)(#[\p{L}\p{N}_-]+)/gu), m => m[1])
+
+export function Documents({ visible, hasProjects, delegate, planner, tasks, openTask, showDocuments, source, clearSource }: {
+  visible: boolean; hasProjects: boolean; delegate(objective: string, item: ItemSource): void
+  source?: ItemSource; clearSource(): void
+  planner?: PlannerPage; tasks: Task[]; openTask(task: Task): void; showDocuments(): void
+}) {
+  const [draft,setDraft] = useState('')
+  const [library, setLibrary] = useState<Library>()
+  const [note, setNote] = useState<Note>()
+  const [body, setBody] = useState('')
+  const [search, setSearch] = useState('')
+  const [openOnly, setOpenOnly] = useState(false)
+  const [scope, setScope] = useState('')
+  const [preview, setPreview] = useState(false)
+  const [creating, setCreating] = useState<'new' | 'copy'>()
+  const [name, setName] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [saving, setSaving] = useState(false)
+  const editor = useRef<HTMLTextAreaElement>(null)
+  const dirty = !!note && body !== note.body
+  const locked = dirty || saving || busy
+  const items = useMemo(() => actions(body), [body])
+  const index = useMemo(() => (library?.notes ?? []).map(n => ({
+    note: n, text: (n.path + '\n' + n.body).toLowerCase(), tags: tags(n.body), pending: actions(n.body).filter(i => !i.done),
+  })), [library])
+  const results = index.filter(n => (!openOnly || n.pending.length > 0) && (!scope || (scope.startsWith('#') ? n.tags.includes(scope) : n.note.path.startsWith(scope)))
+    && n.text.includes(search.trim().toLowerCase()))
+
+  function select(next?: Note) {
+    setNote(next)
+    setBody(next?.body ?? '')
+    setPreview(false)
+    setError('')
+  }
+
+  async function refresh(choose = false) {
+    setBusy(true)
+    try {
+      const next = await (choose ? window.meshwork.chooseLibrary() : window.meshwork.loadLibrary())
+      if (!next) return
+      setLibrary(next)
+      if (choose) { setDraft(''); setSearch(''); setScope(''); setOpenOnly(false) }
+      select(next.notes.find(n => !choose && n.path === note?.path) ?? next.notes[0])
+    } catch (e) { setError(errorMessage(e)) }
+    finally { setBusy(false) }
+  }
+
+  useEffect(() => {
+    if ((visible || planner) && !locked) void refresh()
+  }, [visible, !!planner])
+
+  useEffect(() => {
+    if (!dirty && !saving && !busy) return
+    function guard(event: BeforeUnloadEvent) {
+      if (!window.confirm('A document operation is pending. Close and discard unsaved changes?')) {
+        event.preventDefault()
+        event.returnValue = false
+      }
+    }
+    window.addEventListener('beforeunload', guard)
+    return () => window.removeEventListener('beforeunload', guard)
+  }, [dirty, saving, busy])
+
+  function update(saved: Note) {
+    setNote(saved)
+    setLibrary(prev => prev && ({ ...prev, notes: [saved, ...prev.notes.filter(n => n.path !== saved.path)] }))
+    setError('')
+  }
+
+  async function save() {
+    if (!library || !note || !dirty || saving || busy || creating) return
+    setSaving(true)
+    try {
+      update(await window.meshwork.saveNote({ root: library.root, path: note.path, revision: note.revision, body }))
+    } catch (e) { setError(errorMessage(e)) }
+    finally { setSaving(false) }
+  }
+
+  useEffect(() => {
+    if (!dirty || error || saving || busy || creating) return
+    const timer = setTimeout(() => void save(), 650)
+    return () => clearTimeout(timer)
+  }, [body, dirty, error, saving, busy, creating])
+
+  async function create(path: string, content: string) {
+    if (!library) return
+    setBusy(true)
+    try {
+      const saved = await window.meshwork.saveNote({ root: library.root, path, revision: null, body: content })
+      update(saved)
+      setBody(saved.body)
+      setCreating(undefined)
+      setOpenOnly(false)
+      setSearch('')
+      setScope('')
+      setPreview(false)
+    } finally { setBusy(false) }
+  }
+
+  function today() {
+    const day = dayKey()
+    const path = 'Daily/' + day + '.md'
+    const existing = library?.notes.find(n => n.path === path)
+    if (existing) { setOpenOnly(false); setScope(''); setSearch(''); select(existing) }
+    else void create(path, '# ' + day + '\n\n## Plan\n\n- [ ] \n\n## Notes\n\n').catch(e => setError(errorMessage(e)))
+  }
+
+  function addItem() {
+    const value = body + (body.endsWith('\n') ? '' : '\n') + '- [ ] '
+    setBody(value)
+    setPreview(false)
+    requestAnimationFrame(() => {
+      editor.current?.focus()
+      editor.current?.setSelectionRange(value.length, value.length)
+    })
+  }
+
+  async function write(path: string, revision: string | null, content: string) {
+    if (!library || locked) throw new Error('Finish saving your document first.')
+    setBusy(true)
+    try {
+      const saved = await window.meshwork.saveNote({ root: library.root, path, revision, body: content })
+      update(saved)
+      setBody(saved.body)
+      return saved
+    } catch (e) {
+      setError(errorMessage(e))
+      throw e
+    } finally { setBusy(false) }
+  }
+
+  async function send(source: Note, item: Action) {
+    if (!library || locked) return
+    const id = item.schedule?.id ?? crypto.randomUUID()
+    if (!item.schedule) await write(source.path,source.revision,reschedule(source.body,item,{id}))
+    else if (library.notes.flatMap(n => actions(n.body)).filter(i => i.schedule?.id === id).length > 1) {
+      throw new Error('Duplicate action ID. Remove the copied metadata from the duplicate line first.')
+    }
+    delegate(item.text, { id, text: item.text, root: library.root, path: source.path })
+  }
+
+  if (planner) return <Planner page={planner} source={source} clearSource={clearSource} draft={draft} setDraft={setDraft} library={library} locked={locked} error={error}
+    refresh={() => void refresh()} write={write} tasks={tasks} openTask={openTask}
+    delegate={hasProjects ? send : undefined} openNote={source => {
+      if (source && !locked) { setOpenOnly(false); setScope(''); setSearch(''); select(source) }
+      showDocuments()
+    }}/>
+  if (!visible) return null
+  return <div className="task-layout docs">
+    <section className="docs-index">
+      <div className="actions">
+        <button className="button primary" disabled={!library || locked} onClick={() => {
+          setName(scope.startsWith('#') ? '' : scope); setCreating('new')
+        }}><Plus size={16}/>New note</button>
+        <button className="icon-button" title="Open today's daily note" aria-label="Daily note" disabled={!library || locked} onClick={today}><CalendarDays size={17}/></button>
+        <button className="icon-button" title="Refresh from disk" aria-label="Refresh" disabled={locked} onClick={() => void refresh()}><RefreshCw size={16}/></button>
+      </div>
+      <input type="search" placeholder="Search titles and text" aria-label="Search documents" value={search} onChange={e => setSearch(e.target.value)}/>
+      <select value={scope} aria-label="Folder or tag" onChange={e => setScope(e.target.value)}>
+        <option value="">All notes ({index.length})</option>
+        <optgroup label="Folders">{[...new Set(index.map(n => folder(n.note.path)).filter(Boolean))].sort().map(f => <option key={f}>{f}</option>)}</optgroup>
+        <optgroup label="Tags">{[...new Set(index.flatMap(n => n.tags))].sort().map(t => <option key={t}>{t}</option>)}</optgroup>
+      </select>
+      <div className="segment docs-filter">
+        <button className={!openOnly ? 'selected' : ''} onClick={() => setOpenOnly(false)}>All notes</button>
+        <button className={openOnly ? 'selected' : ''} onClick={() => setOpenOnly(true)}>Open items · {index.reduce((count,n) => count+n.pending.length,0)}</button>
+      </div>
+      <div className="docs-results">
+        {results.map(({note:n, pending}) => <button disabled={locked} className={n.path === note?.path ? 'current' : ''} key={n.path} onClick={() => select(n)}>
+          <b>{title(n.path)}</b><span>{folder(n.path)} {new Date(n.modified).toLocaleDateString()}</span>
+          <span>{openOnly ? pending.map(i => i.text).join(" · ") : n.body.replace(/^# .*\n/, '').trim().slice(0,100)}</span>
+        </button>)}
+        {!busy && !results.length && <p className="muted">{index.length ? 'No matching notes.' : 'No notes yet.'}</p>}
+      </div>
+      {!!library?.skipped.length && <details><summary>{library.skipped.length} unavailable or over limit</summary>{library.skipped.join(', ')}</details>}
+      <div className="docs-location">
+        <button className="button secondary" disabled={locked} onClick={() => void refresh(true)}><FolderOpen size={15}/>Choose library</button>
+        <small title={library?.root}>{library?.root}</small>
+        <span>Choose a dedicated folder in iCloud Drive to sync. Switching folders leaves existing files in place.</span>
+      </div>
+    </section>
+    <section className="docs-pane">
+      {error && <div role="alert" className="docs-warning">{error}
+        {dirty && <div className="actions">
+          <button className="button secondary" disabled={saving || busy} onClick={() => { setName(note!.path.slice(0,-3)+' copy'); setCreating('copy') }}>Save a copy</button>
+          <button className="button secondary" disabled={saving || busy} onClick={() => {
+            if (window.confirm('Discard your changes and read from disk?')) void refresh()
+          }}>Discard & reload</button>
+        </div>}
+      </div>}
+      {note ? <>
+        <div className="docs-head">
+          <div><small>{folder(note.path) || 'Markdown'}</small><h2>{title(note.path)}</h2></div>
+          <div className="segment">{['Edit','Preview'].map((label,i) => <button key={label} className={preview === !!i ? 'selected' : ''} onClick={() => setPreview(!!i)}>{label}</button>)}</div>
+        </div>
+        <div className="actions">
+          <button className="button secondary" disabled={busy} onClick={addItem}><ListChecks size={16}/>Action item</button>
+          <button className="button secondary" disabled={!dirty || saving || busy} onClick={() => void save()}>Save</button>
+          <small role="status">{saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'Saved locally'}</small>
+        </div>
+        {preview ? <article className="docs-preview"><Suspense fallback="Loading preview…"><MarkdownPreview body={body}/></Suspense></article> :
+          <textarea ref={editor} aria-label="Markdown" value={body} readOnly={busy} placeholder="Write Markdown… Use #tags to organize notes." onChange={e => setBody(e.target.value)} onKeyDown={e => {
+            if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); void save() }
+          }}/>}
+        {items.length > 0 && <div className="docs-items">
+          <h3>Action items · {items.filter(i => i.done).length}/{items.length}</h3>
+          {items.map(item => <div key={item.index}>
+            <label><input type="checkbox" disabled={busy} checked={item.done} onChange={() => setBody(toggleAction(body,item))}/>{item.text}</label>
+            {!item.done && <button className="button secondary" title={hasProjects ? 'Review this item before sending' : 'Create a project first'} disabled={!hasProjects || locked} onClick={() => void send(note,item).catch(e => setError(errorMessage(e)))}><Play size={13}/>New task</button>}
+          </div>)}
+          {!hasProjects && <small>Create a project to delegate an item.</small>}
+        </div>}
+      </> : <div className="empty-state"><span className="empty-icon"><BookOpen size={26}/></span><h1>{busy ? 'Opening library…' : 'Your document library'}</h1><p>Create a Markdown note or choose a folder with existing notes.</p></div>}
+    </section>
+    {creating && <DialogForm title={creating === 'copy' ? 'Save a copy' : 'New note'} action="Create" close={() => { if (!busy) setCreating(undefined) }} submit={async () => {
+      const path = name.trim().replace(/\.md$/i,'') + '.md'
+      await create(path, creating === 'copy' ? body : '# ' + title(path) + '\n\n' + (scope.startsWith('#') ? scope+'\n\n' : ''))
+    }}>
+      <label>Note name or folder/name<input autoFocus required value={name} onChange={e => setName(e.target.value)} placeholder="Meetings/Weekly review"/></label>
+      <small>Folders are created automatically. Files use the .md extension.</small>
+    </DialogForm>}
+  </div>
+}

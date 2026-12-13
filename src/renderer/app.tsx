@@ -1,4 +1,6 @@
-import { Bot as BotIcon, ChevronRight, Folder, Inbox, Layers3, MessageCircle, Network, PanelLeftClose, PanelLeftOpen, Play, Plus, Settings, Terminal, Users, X } from 'lucide-react'
+import type { PlannerPage, ItemSource } from '../shared/planner.ts'
+import { Documents } from './documents.tsx'
+import { Sun, CalendarDays, ListChecks, NotebookText, Bot as BotIcon, ChevronRight, Folder, Inbox, Layers3, MessageCircle, Network, PanelLeftClose, PanelLeftOpen, Play, Plus, Settings, Terminal, Users, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { defaultPersonalProfile, type PersonalProfile } from '../shared/personal-profile.ts'
 import { agentDriverNames, agentIdSchema, canReviewTask, defaultAgentLabel, type AgentId, type Dashboard, type Task } from '../shared/workflow.ts'
@@ -9,18 +11,22 @@ import { TaskProjects } from './task-projects.tsx'
 import { TaskDetail, TaskInfoDialog } from './task.tsx'
 import { WorkflowEditor } from './workflow-editor.tsx'
 
-type Page = 'tasks' | 'chat' | 'projects' | 'bots' | 'settings'
-type Modal = { kind: 'bot' | 'project' | 'workflow'; id?: string } | { kind: 'task'; projectId?: string } | { kind: 'task-info' | 'delete-task'; taskId: string } | { kind: 'agent-connection'; agent: AgentId } | { kind: 'agent-profile'; agent?: AgentId } | { kind: 'personal-settings' | 'chat-group' }
+type Page = PlannerPage | 'documents' | 'tasks' | 'chat' | 'projects' | 'bots' | 'settings'
+type Modal = { kind: 'bot' | 'project' | 'workflow'; id?: string } | { kind: 'task'; objective?: string; item?: ItemSource; projectId?: string } | { kind: 'task-info' | 'delete-task'; taskId: string } | { kind: 'agent-connection'; agent: AgentId } | { kind: 'agent-profile'; agent?: AgentId } | { kind: 'personal-settings' | 'chat-group' }
 type Filter = 'all' | 'active' | 'done'
-const pageLabels: Record<Page, string> = { tasks: 'Tasks', chat: 'Chat', projects: 'Projects', bots: 'Bots', settings: 'Agents' }
-const navItems = [{ page: 'tasks', Icon: Inbox }, { page: 'chat', Icon: MessageCircle }, { page: 'projects', Icon: Folder }, { page: 'bots', Icon: BotIcon }, { page: 'settings', Icon: Terminal }] as const
+const pageLabels: Record<Page, string> = { today: 'Today', inbox: 'Inbox', calendar: 'Calendar', documents: 'Documents', tasks: 'Tasks', chat: 'Chat', projects: 'Projects', bots: 'Bots', settings: 'Agents' }
+const navItems = [
+  { page: 'today', Icon: Sun }, { page: 'inbox', Icon: Inbox }, { page: 'calendar', Icon: CalendarDays },
+  { page: 'documents', Icon: NotebookText }, { page: 'tasks', Icon: ListChecks }, { page: 'chat', Icon: MessageCircle }, { page: 'projects', Icon: Folder }, { page: 'bots', Icon: BotIcon }, { page: 'settings', Icon: Terminal }] as const
 const sidebarStorageKey = 'meshwork.sidebar-collapsed'
 const filters = [{ value: 'all', label: 'All' }, { value: 'active', label: 'In progress' }, { value: 'done', label: 'Finished' }] as const
 const active = (task: Task) => canReviewTask(task) || ['queued', 'running', 'waiting'].includes(task.status)
 
 export function App() {
   const [data, setData] = useState<Dashboard>({ bots: [], workflows: [], projects: [], tasks: [], defaultAgent: 'codex', agents: [] })
-  const [page, setPage] = useState<Page>('tasks')
+  const [page, setPage] = useState<Page>('today')
+  const [source, setSource] = useState<ItemSource>()
+  const sourceItem = (task?: Task) => task?.trigger.kind === 'manual' ? task.trigger.item : undefined
   const [modal, setModal] = useState<Modal>()
   const [filter, setFilter] = useState<Filter>('all')
   const [selected, setSelected] = useState<string>()
@@ -83,7 +89,7 @@ export function App() {
     <aside className="sidebar" id="workspace-sidebar">
       <div className="brand" title="Meshwork"><span className="brand-icon"><Network size={22} strokeWidth={1.8} /></span><span className="sidebar-label">Meshwork</span></div>
       <nav aria-label="Workspace navigation">
-        {navItems.map(({ page: target, Icon }) => <button key={target} className={page === target ? 'selected' : ''} aria-current={page === target ? 'page' : undefined} aria-label={pageLabels[target]} title={sidebarCollapsed ? pageLabels[target] : undefined} onClick={() => setPage(target)}>
+        {navItems.map(({ page: target, Icon }) => <button key={target} className={page === target ? 'selected' : ''} aria-current={page === target ? 'page' : undefined} aria-label={pageLabels[target]} title={sidebarCollapsed ? pageLabels[target] : undefined} onClick={() => { setSource(undefined); setPage(target) }}>
           <Icon size={18} /><span className="sidebar-label">{pageLabels[target]}</span>
         </button>)}
       </nav>
@@ -102,7 +108,12 @@ export function App() {
           }}>{sidebarCollapsed ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}</button>
           <div className="page-label">{pageLabels[page]}</div>
         </div>
-        {page === 'tasks' && hasProjects && <button className="button primary" onClick={() => openTask()}><Plus size={17} /> New task</button>}
+        {page === 'tasks' && <div className="actions">
+          {sourceItem(current) && <button className="button secondary" onClick={() => {
+            setSource(sourceItem(current)); setPage('inbox')
+          }}><NotebookText size={16}/>Source item</button>}
+          {hasProjects && <button className="button primary" onClick={() => openTask()}><Plus size={17} /> New task</button>}
+        </div>}
         {page === 'chat' && <button className="button primary" type="button" disabled={data.bots.length < 2} title={data.bots.length < 2 ? 'Create two bots to start a group chat.' : undefined} onClick={() => setModal({ kind: 'chat-group' })}><Users size={17} /> New group</button>}
         {page === 'projects' && <button className="button primary" onClick={() => setModal({ kind: 'project' })}><Plus size={17} /> New project</button>}
         {page === 'bots' && <div className="actions">
@@ -113,6 +124,12 @@ export function App() {
       </header>
       {error && <div className="error-banner" role="alert"><span>{error}</span><button className="icon-button" aria-label="Dismiss error" onClick={() => setError('')}><X size={17} /></button></div>}
 
+      <Documents visible={page === 'documents'} hasProjects={hasProjects}
+        planner={page === 'today' || page === 'calendar' || page === 'inbox' ? page : undefined}
+        source={page === 'inbox' ? source : undefined} clearSource={() => setSource(undefined)}
+        tasks={data.tasks} showDocuments={() => setPage('documents')}
+        openTask={task => { setFilter('all'); setSelected(task.id); setProjectExpanded(task.project.id,true); setPage('tasks') }}
+        delegate={(objective,item) => setModal({ kind: 'task', objective, item })} />
       {page === 'chat' && <ChatWorkspace bots={data.bots} profile={personalProfile ?? defaultPersonalProfile} loaded={loaded} selected={selectedChat} select={setSelectedChat} newBot={() => setModal({ kind: 'bot' })} />}
 
       {page === 'tasks' && <div className="task-layout">
@@ -221,8 +238,8 @@ export function App() {
       const project = await window.meshwork.saveProject(input, modal.id)
       if (project) setModal((current) => current === modal ? undefined : current)
     }} />}
-    {modal?.kind === 'task' && <TaskEditor projects={data.projects} projectId={modal.projectId} defaultAgent={data.defaultAgent} agents={data.agents} close={() => setModal(undefined)} start={async (input) => {
-      const task = await window.meshwork.startTask(input)
+    {modal?.kind === 'task' && <TaskEditor initialObjective={modal.objective} projects={data.projects} projectId={modal.projectId} defaultAgent={data.defaultAgent} agents={data.agents} close={() => setModal(undefined)} start={async (input) => {
+      const task = await window.meshwork.startTask({ ...input, item: modal.item })
       setProjectExpanded(task.project.id, true)
       setSelected(task.id)
       setFilter('all')

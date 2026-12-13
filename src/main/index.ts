@@ -1,4 +1,6 @@
 import { randomUUID } from 'node:crypto'
+import { mkdir, realpath } from 'node:fs/promises'
+import { scanLibrary, writeNote } from '../runtime/library.ts'
 import { statSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -74,6 +76,31 @@ else {
     if (app.dock) app.dock.setIcon(join(app.getAppPath(), 'assets', 'dock-icon.png'))
 
     const store = new SqliteStore(join(app.getPath('userData'), 'meshwork.sqlite'))
+    const libraryKey = 'document-library'
+    async function libraryRoot() {
+      const selected = store.getSetting(libraryKey)
+      if (selected) return selected
+      const local = join(app.getPath('userData'), 'Documents')
+      await mkdir(local, { recursive: true })
+      return realpath(local)
+    }
+    let writes = Promise.resolve()
+    register(channels.loadLibrary, async () => scanLibrary(await libraryRoot()))
+    register(channels.chooseLibrary, async () => {
+      const choice = await dialog.showOpenDialog(window!, {
+        title: 'Choose a dedicated Meshwork folder in iCloud Drive or on this computer',
+        properties: ['openDirectory', 'createDirectory'],
+      })
+      if (choice.canceled) return null
+      const library = await scanLibrary(await realpath(choice.filePaths[0]))
+      store.setSetting(libraryKey, library.root)
+      return library
+    })
+    register(channels.saveNote, (input) => {
+      const result = writes.then(async () => writeNote(await libraryRoot(), input))
+      writes = result.then(() => {}, () => {})
+      return result
+    })
     const settings = new AgentSettingsStore(store, {
       encrypt(value) {
         if (!safeStorage.isEncryptionAvailable() || (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text')) {
@@ -186,7 +213,12 @@ else {
       const agent = settings.select(input.agent ?? settings.defaultAgent)
       const snapshot = snapshotProject(project, workflow, (id) => store.getBot(id), agent)
       if (snapshot.steps.some((step) => step.kind === 'codex')) settings.executable(agent.id)
-      return engine.enqueue(snapshot, { kind: 'manual', objective: input.objective }, agent)
+      const item = input.item
+      if (item && store.listTasks().some(t => t.trigger.kind === 'manual' && t.trigger.item?.id === item.id
+        && t.trigger.item.root === item.root && !['failed','interrupted','cancelled','completed'].includes(t.status))) {
+        throw new Error('This item already has an active task. Open it from Tasks.')
+      }
+      return engine.enqueue(snapshot, { kind: 'manual', objective: input.objective, ...(item && { item }) }, agent)
     })
     register(channels.cancelTask, (id) => engine.cancel(uuid.parse(id)))
     register(channels.deleteTask, (id) => engine.deleteTask(uuid.parse(id)))
@@ -236,11 +268,12 @@ else {
     register(channels.setDefaultAgent, (agent) => { settings.setDefault(agentIdSchema.parse(agent)); changed() })
 
     let closing = false
-    app.on('before-quit', (event) => {
+    // Allow renderer beforeunload to cancel closing before shutting down storage.
+    app.on('will-quit', (event) => {
       if (closing) return
       event.preventDefault()
       closing = true
-      void Promise.all([engine.stop(), chat.stop()]).finally(() => { store.close(); app.quit() })
+      void Promise.all([engine.stop(), chat.stop(), writes]).finally(() => { store.close(); app.exit(0) })
     })
     engine.start()
     chat.start()

@@ -50,3 +50,15 @@ The initial release focuses on local personal workflows. Team collaboration, ext
 ## License
 
 [MIT](LICENSE)
+
+## Documents
+
+Open **Documents → Choose library** to select a dedicated local or iCloud Drive folder. The default is Documents inside the app data directory. Switching libraries does not move files. Use **New note** with a name like `Meetings/Review`, or open today's daily note with the calendar icon. Search titles and text, filter by folder or `#tag`, and use **Open items** to find notes with unfinished Markdown checkboxes. **New task** copies just that item's text into the task form for review. Completion remains manual.
+
+Notes autosave locally. Refresh to read external changes. Save a copy if a revision conflict is detected. Check Finder for download and sync status and avoid editing the same note simultaneously on multiple devices. Libraries load up to 2,000 UTF-8 Markdown files of at most 1 MiB each (about 32 MiB total). The app database stays local.
+
+## Personal planner
+
+**Today** opens by default with today's plans, due and outstanding items, active runs and tasks requiring attention. **Inbox** collects unscheduled Markdown actions. Quick capture creates one file per item under Inbox in the current library. Use the clock to set a planned day, local start time and separate deadline. **Calendar** displays these dates by month and day, without accessing Apple Calendar or automatically running tasks.
+
+Scheduling or delegating adds a Markdown comment with the item ID and dates. Remove this comment when duplicating an item. After **Mark complete**, choose **Source item → Add reviewed summary** to preview the latest successful summary. **Append and complete** writes it into the original note and checks the item. This content syncs with the library. Execution history remains local. Moving or changing the source or duplicating its ID can prevent writeback.

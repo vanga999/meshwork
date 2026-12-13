@@ -84,10 +84,10 @@ export function ProjectEditor({ project, workflows, close, save }: { project?: P
   </DialogForm>
 }
 
-export function TaskEditor({ projects, projectId, defaultAgent, agents, close, start }: { projects: Project[]; projectId?: string; defaultAgent: AgentId; agents: AgentSettings[]; close(): void; start(input: TaskInput): Promise<void> }) {
+export function TaskEditor({ initialObjective, projects, projectId, defaultAgent, agents, close, start }: { initialObjective?: string; projects: Project[]; projectId?: string; defaultAgent: AgentId; agents: AgentSettings[]; close(): void; start(input: TaskInput): Promise<void> }) {
   const [selected, setSelected] = useState(projectId ?? projects[0]?.id ?? '')
   const [agent, setAgent] = useState(defaultAgent)
-  const [objective, setObjective] = useState('')
+  const [objective, setObjective] = useState(initialObjective ?? '')
   return <DialogForm title="New task" action={<><Play size={16} /> Start task</>} close={close} submit={() => start({ projectId: selected, objective, agent })}>
     <label>Project<select value={selected} required onChange={(event) => setSelected(event.target.value)}>{projects.map((project) => <option key={project.id} value={project.id}>{project.name}</option>)}</select></label>
     <label>Coding agent<select value={agent} onChange={(event) => setAgent(agentIdSchema.parse(event.target.value))}>{agents.map(({ id, name, available }) => <option key={id} value={id}>{name}{available ? '' : ' (executable not found)'}</option>)}</select></label>
