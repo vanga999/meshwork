@@ -1,0 +1,29 @@
+.docs-index, .docs-pane { display:flex; flex-direction:column; min-height:0; min-width:0; gap:12px; padding:16px; overflow:auto; }
+.docs-index { background:var(--surface); border-right:1px solid var(--line); font-size:13px; overflow-wrap:anywhere }
+.docs-index .actions { gap:4px }
+.docs-results { flex:1; overflow:auto; min-height:80px }
+.docs-results button { display:grid; gap:4px; padding:12px; width:100%; text-align:left; background:none; border:1px solid transparent; border-radius:8px; color:var(--ink) }
+.docs-results button:hover, .docs-results .current { background:var(--raised) }
+.docs-results .current { border-color:#ffc38965 }
+.docs-results .current b { color:var(--accent) }
+.docs-results button > *,.docs-location small { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; direction:ltr }
+.docs span:not(.empty-icon), .docs small, .docs-location { color:var(--muted); font-size:12px }
+.docs-location { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; border-top:1px solid var(--line); padding-top:14px }
+.docs-location small { direction:rtl; text-align:left }
+.docs-pane { padding:24px clamp(16px,3vw,44px) }
+.docs-head, .docs-items > div { display:flex; justify-content:space-between; align-items:center; gap:12px; overflow-wrap:anywhere }
+.docs-head h2 { font-size:23px }
+.docs-head .segment { width:136px; margin:0; flex-shrink:0 }
+.docs-pane textarea, .docs-preview { flex:1; min-height:140px; resize:none; line-height:1.8; overflow:auto; padding:18px; background:var(--surface); border-radius:8px; overflow-wrap:anywhere }
+.docs-preview > * { margin:0 0 14px }
+.docs-preview pre { overflow:auto; padding:12px; background:var(--sidebar) }
+.docs-preview table { border-collapse:collapse }
+.docs-preview td,.docs-preview th { padding:6px 12px; border:1px solid var(--line) }
+.docs-preview input,.docs-items input { width:auto; accent-color:var(--accent) }
+.docs-items { max-height:30%; overflow:auto; flex-shrink:0 }
+.docs-items > div { padding:7px 0; border-bottom:1px solid var(--line) }
+.docs-items label { display:flex; align-items:center; gap:8px; min-width:0 }
+.docs-items label:has(:checked) { text-decoration:line-through; color:var(--muted) }
+.docs-items .button { font-size:12px; min-height:28px; padding:4px 9px }
+.docs-warning { color:var(--danger); overflow-wrap:anywhere }
+.docs-filter.segment { margin:0 }

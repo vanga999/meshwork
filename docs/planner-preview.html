@@ -1,0 +1,37 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meshwork · 今日工作台原型</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#171b22;color:#ecedf0;font:14px/1.7 -apple-system,BlinkMacSystemFont,sans-serif;color-scheme:dark}main{display:grid;grid-template-columns:185px minmax(340px,1fr) minmax(350px,1.1fr);min-height:100vh}nav,article,aside{padding:28px 22px}nav{background:#14171c}aside{background:#1b2028;border-left:1px solid #333b46;padding:30px}button,input,textarea,select{font:inherit;border:0;border-radius:8px;padding:9px 12px;background:#282f3b;color:inherit}button{cursor:pointer;text-align:left}button:hover{filter:brightness(1.28)}button:disabled{cursor:default;opacity:.6}nav button,.row{display:block;width:100%;background:transparent;margin:4px 0;color:#bac3ce}nav button.on,.primary{background:#ffc389;color:#241c17;font-weight:600}nav b{font-size:20px}em{color:#ffc389;font-style:normal}small,p,label{color:#a6aeb9}small{display:block;letter-spacing:.05em}nav small{margin:32px 10px 10px}h1{font-size:28px;margin:3px 0 20px}h2{font-size:20px}h3{font-size:15px;margin:26px 0 10px}.row{padding:14px;background:#222933;color:#ecedf0;border:1px solid transparent}.row.active{border-color:#ffc389}.row small{margin-top:4px}.event{border-left:3px solid #83c5fc;background:#203144}.pill{color:#9ad9c1;float:right;font-size:12px}.line{padding:15px 0;border-bottom:1px solid #333b46}form{display:flex;gap:6px;margin:18px 0}input{min-width:0;flex:1}textarea{width:100%;resize:vertical;background:#141a22;line-height:2}dialog{width:min(460px,95%);background:#1b2028;color:inherit;border:1px solid #485363;border-radius:15px;padding:25px}dialog::backdrop{background:#090d14bc}select{width:100%;margin:5px 0 15px}footer{font-size:12px;color:#a6aeb9;margin-top:32px}#detail{margin:20px 0}.link{padding:3px 5px;color:#ffc389;background:transparent}strong{color:#9ad9c1}@media(max-width:930px){main{grid-template-columns:155px 1fr}nav{grid-row:span 2}aside{grid-column:2}}@media(max-width:590px){main{display:block}nav button{display:inline-block;width:auto}nav small,nav footer{display:none}nav b{display:block}}
+</style>
+<main><nav><b><em>◈</em> Meshwork</b><small>个人空间</small><div id="tabs"></div><small>项目空间</small><button onclick="show(4)">▣　MCS 联调</button><footer>交互原型 · 示例数据<br>刷新后重置<br>未连接 iCloud 或 Agent</footer></nav>
+<article><small>12 月 12 日　星期六</small><h1 id="heading"></h1><div id="list"></div></article>
+<aside><small>文档　/　MCS 联调　/　会议纪要</small><h2>入库流程联调评审</h2><button class="link" onclick="show(2)">↗ 关联日程 · 10:00 – 10:45</button>
+<h3>会议结论</h3><textarea rows="4" id="note">本次先检查模拟环境的回调记录。需要覆盖正常入库、超时和重复回调，现场验证另行安排。</textarea>
+<h3>行动项</h3><div id="detail"></div><div id="result"></div>
+<footer>拟存放于 iCloud Drive / Meshwork / 会议纪要<br>正文可试改，演示期间仅保留在当前页面。</footer></aside></main>
+<dialog id="modal"><small>创建执行任务 · 模拟</small><h2>交给 Agent</h2><label>项目<select><option>MCS 联调 · 默认工作流</option></select></label><label>执行者<select id="agent"><option>Codex</option><option>Claude Code</option></select></label><label>将发送的任务目标与摘录<textarea id="prompt" rows="6"></textarea></label><p>仅传递上方内容。执行权限沿用项目工作流。</p><button onclick="modal.close()">取消</button> <button class="primary" onclick="run()">模拟执行</button></dialog>
+<script>
+const names=['今日','收件箱','日历','文档','执行任务'], icons=['◉','▤','▦','▧','▷'], states=['待安排','待验收','已完成']
+let page=0,state=0,items=[],who='',sent=''
+const title='整理入库回调测试清单'
+function show(i){
+page=i
+tabs.innerHTML=names.map((n,j)=>'<button class="'+(i===j?'on':'')+'" onclick="show('+j+')">'+icons[j]+'　'+n+(j===1&&items.length?' · '+items.length:'')+'</button>').join('')
+heading.textContent=names[i]
+const event='<button class="row event" onclick="show(3)">10:00 – 10:45　入库流程联调评审<small>Apple 日历 · 打开关联纪要 ↗</small></button>'
+const todo='<button class="row active" onclick="focusAction()"><span class="pill">'+states[state]+'</span>'+(state===2?'✓ ':'○ ')+title+'<small>MCS 联调 · 今天 17:00 截止</small></button>'
+const capture='<form onsubmit="add(event)"><input id="quick" required placeholder="随手记一条待办…"><button>收进待办</button></form>'
+list.innerHTML=[capture+'<h3>今日日程</h3>'+event+'<h3>我的待办</h3>'+todo+'<h3>待我处理</h3>'+(state===1?'<button class="row" onclick="show(4)">检查 '+who+' 的测试清单 →</button>':'<p>暂无待验收结果</p>'),capture+'<div id="inbox"></div>',event+'<h3>截止时间</h3>'+todo,'<button class="row active" onclick="note.focus()">入库流程联调评审<small>会议纪要 · 1 个关联行动项</small></button>',state?todo+'<p>执行者 · '+who+'</p><div id="snapshot"></div>':'<p>还没有执行记录。可从纪要中的行动项发起。</p>'][i]
+if(i===1)items.forEach((v,k)=>{let b=document.createElement('button');b.className='row';b.textContent='○ '+v+'　·　点击完成';b.onclick=()=>{items.splice(k,1);show(1)};inbox.append(b)})
+if(i===4&&state&&who)document.getElementById('snapshot').textContent='发起时的内容 · '+sent
+detail.innerHTML=todo+(state===0?'<button class="primary" onclick="draft()">交给 Agent →</button> <button onclick="finishManual()">自行完成</button>':'')
+result.innerHTML=state&&who?'<h3>'+who+' · 示例结果</h3><div class="line">正常入库 → 核对状态更新<br>超时 → 核对补偿记录<br>重复回调 → 核对是否重复入账</div><p>仅生成清单，尚未执行测试。</p>'+(state===1?'<button class="primary" onclick="state=2;show(0)">验收并完成待办</button>':'<strong>✓ 已验收，结果已关联到纪要</strong>'):''
+if(!who&&i===4&&state)list.innerHTML='<p>待办由本人完成，未创建执行任务。</p>'
+}
+function focusAction(){detail.scrollIntoView({behavior:'smooth',block:'center'});detail.animate([{opacity:.4},{opacity:1}],500)}
+function add(e){e.preventDefault();if(quick.value.trim())items.unshift(quick.value.trim());show(1)}
+function draft(){document.getElementById('prompt').value=title+'\n\n'+note.value;modal.showModal()}
+function run(){sent=document.getElementById('prompt').value;who=agent.value;modal.close();state=1;show(4)}
+function finishManual(){state=2;show(0)}
+show(0)
+</script></html>

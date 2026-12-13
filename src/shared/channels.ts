@@ -1,4 +1,7 @@
 export const channels = {
+  loadLibrary: 'meshwork:load-library',
+  chooseLibrary: 'meshwork:choose-library',
+  saveNote: 'meshwork:save-note',
   load: 'meshwork:load',
   loadPersonalProfile: 'meshwork:load-personal-profile',
   savePersonalProfile: 'meshwork:save-personal-profile',
