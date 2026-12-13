@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { appleQuery, appleEntries, meetingPath, meetingBody } from '../src/shared/apple.ts'
+import { readAgenda, selectedSources, appleQuery, appleEntries, meetingPath, meetingBody } from '../src/shared/apple.ts'
 import { actions } from '../src/shared/library.ts'
 import { capture, movePlan, weekGrid } from '../src/shared/planner.ts'
 
@@ -33,4 +33,21 @@ test('weekly drag moves only plan date and start time across year boundaries', (
   assert.deepEqual(actions(next)[0].schedule,{...plan,plan:'2027-01-01',time:'13:00'})
   assert.equal(actions(movePlan(next,actions(next)[0],'2026-12-31',''))[0].schedule?.time,undefined)
   assert.throws(() => movePlan(body,{...actions(body)[0],done:true},'2026-12-31',''))
+})
+
+test('source selections preserve legacy IDs, deduplicate multiple choices and tolerate invalid data', () => {
+  assert.deepEqual(selectedSources(null),[])
+  assert.deepEqual(selectedSources('work'),['work'])
+  assert.deepEqual(selectedSources('["home","work","home"]'),['home','work'])
+  assert.deepEqual(selectedSources('[invalid'),[])
+})
+
+test('merged agenda keeps working sources, separates shared entry IDs and orders all-day entries first', async () => {
+  const {entries,failures} = await readAgenda(['a','b','c'],async id => {
+    if (id === 'b') throw Error('Unavailable')
+    return (id === 'a' ? ['14:00','All day'] : ['09:30']).map((time,index) => ({time,title:id,id:String(index)}))
+  })
+  assert.equal(failures.length,1)
+  assert.deepEqual(entries.map(e => [e.calendar,e.time]),[['a','All day'],['c','09:30'],['a','14:00']])
+  assert.notEqual(await meetingPath(entries[1].calendar,entries[1]),await meetingPath(entries[2].calendar,entries[2]))
 })

@@ -69,6 +69,6 @@ Choose Calendar → Week. Drag an open local plan to an hourly slot or the Any r
 
 On macOS 14+ with Xcode Command Line Tools and Node-API headers, quit other Meshwork instances and run `pnpm dev:apple`. This builds the EventKit module and an ad hoc signed development copy of Electron under dist/native. Standard development mode supports local planning without Apple services.
 
-On Today or Calendar, connect Calendar and Reminders separately. macOS requests full access. Meshwork reads only the selected day's events and incomplete reminders due that day from the chosen sources. System entries appear in the side panel and cannot be dragged or edited. Refresh to reload. Disconnect clears a local selection. Revoke OS access in Privacy & Security.
+On Today or Calendar, connect Calendar and Reminders separately. macOS requests full access. Meshwork reads only the selected day's events and incomplete reminders due that day from the chosen sources. Check one or more calendars or lists and click Apply. Entries are sorted together by time and cannot be dragged or edited. Refresh to reload. Disconnect clears a local selection. Revoke OS access in Privacy & Security.
 
 Meeting note asks before writing the event title and time to your library, which may sync via iCloud Drive. The same calendar and occurrence identifiers reopen the note. Account or identifier changes can break the association. Calendar changes do not modify existing notes.
