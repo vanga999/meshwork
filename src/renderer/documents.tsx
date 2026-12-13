@@ -1,5 +1,7 @@
+import { Drawing } from './drawing.tsx'
+import { boardLink, checkBoard, embeddedPath, emptyBoard, maxBoardBytes, type Board } from '../shared/boards.ts'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { BookOpen, CalendarDays, FolderOpen, ListChecks, Plus, RefreshCw, Play, Trash2 } from 'lucide-react'
+import { BookOpen, Ellipsis, PencilRuler, Upload, CalendarDays, FolderOpen, ListChecks, Plus, RefreshCw, Play, Trash2 } from 'lucide-react'
 import { actions, toggleAction, type Library, type Note } from '../shared/library.ts'
 import { dayKey, reschedule, type Action, type ItemSource, type PlannerPage } from '../shared/planner.ts'
 import type { Task } from '../shared/workflow.ts'
@@ -13,12 +15,21 @@ const folder = (path: string) => path.slice(0, path.lastIndexOf('/') + 1)
 const title = (path: string) => path.slice(folder(path).length, -3)
 const tags = (body: string) => Array.from(body.matchAll(/(?:^|\s)(#[\p{L}\p{N}_-]+)/gu), m => m[1])
 
+function noteSummary(body: string) {
+  return body.replace(/^# .*\n/, '').replace(/ <!--mw:.*?-->/g,'')
+    .replace(/\[!\[Drawing\]\(assets\/[\da-f-]+\.excalidraw\.png\)\]\(assets\/[\da-f-]+\.excalidraw\)/g,'[Drawing]')
+    .trim().slice(0,100)
+}
+
 export function Documents({ slots, openInbox, visible, hasProjects, delegate, planner, tasks, openTask, showDocuments, source, clearSource }: {
   slots: ToolSlots; openInbox(): void
   visible: boolean; hasProjects: boolean; delegate(objective: string, item: ItemSource): void
   source?: ItemSource; clearSource(): void
   planner?: PlannerPage; tasks: Task[]; openTask(task: Task): void; showDocuments(): void
 }) {
+  const [drawing,setDrawing] = useState<Board>()
+  const insertionPoint = useRef<number | undefined>(undefined)
+  const importer = useRef<HTMLInputElement>(null)
   const [quick,setQuick] = useState('')
   const [draft,setDraft] = useState('')
   const [library, setLibrary] = useState<Library>()
@@ -28,14 +39,14 @@ export function Documents({ slots, openInbox, visible, hasProjects, delegate, pl
   const [openOnly, setOpenOnly] = useState(false)
   const [scope, setScope] = useState('')
   const [preview, setPreview] = useState(false)
-  const [creating, setCreating] = useState<'new' | 'copy'>()
+  const [creating, setCreating] = useState<'new' | 'copy' | 'drawing'>()
   const [name, setName] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [saving, setSaving] = useState(false)
   const editor = useRef<HTMLTextAreaElement>(null)
   const dirty = !!note && body !== note.body
-  const locked = dirty || saving || busy
+  const locked = dirty || saving || busy || !!drawing
   const items = useMemo(() => actions(body), [body])
   const index = useMemo(() => (library?.notes ?? []).map(n => ({
     note: n, text: (n.path + '\n' + n.body).toLowerCase(), tags: tags(n.body), pending: actions(n.body).filter(i => !i.done),
@@ -43,7 +54,51 @@ export function Documents({ slots, openInbox, visible, hasProjects, delegate, pl
   const results = index.filter(n => (!openOnly || n.pending.length > 0) && (!scope || (scope.startsWith('#') ? n.tags.includes(scope) : n.note.path.startsWith(scope)))
     && n.text.includes(search.trim().toLowerCase()))
 
+  const listedBoards = useMemo(() => (library?.boards ?? []).filter(b =>
+    !embeddedPath.test(b.path) || !!search.trim() || scope.endsWith('assets/')), [library,search,scope])
+  const boards = listedBoards.filter(b => !openOnly && b.path.startsWith(scope)
+    && b.path.toLowerCase().includes(search.trim().toLowerCase()))
+
+  function indexDrawing(board: Board) {
+    const {path,modified} = board
+    setLibrary(prev => prev && ({...prev,boards:[{path,modified},...prev.boards.filter(b => b.path !== path)]}))
+  }
+
+  async function openDrawing(path:string) {
+    if (!library || busy) return
+    setBusy(true)
+    try {
+      setDrawing(await window.meshwork.loadBoard({root:library.root,path}))
+    } catch (e) { setError(errorMessage(e)) }
+    finally { setBusy(false) }
+  }
+
+  async function newDrawing(path:string, file?:File, insert = false) {
+    if (!library) return
+    setBusy(true)
+    try {
+      if (file && file.size > maxBoardBytes) throw new Error('Drawing exceeds 32 MiB.')
+      const content = file ? await file.text() : emptyBoard
+      checkBoard(content)
+      const preview = insert ? document.createElement('canvas').toDataURL().split(',')[1] : undefined
+      const board = await window.meshwork.saveBoard({root:library.root,path,body:content,revision:null,preview})
+      setError('')
+      indexDrawing(board)
+      if (insert && note) {
+        const offset = editor.current ? insertionPoint.current ?? body.length : body.length
+        insertionPoint.current = undefined
+        setBody(body.slice(0,offset)+boardLink(path.slice(folder(note.path).length))+body.slice(offset))
+        setPreview(true)
+      } else {
+        setScope(''); setSearch(''); setOpenOnly(false)
+      }
+      setCreating(undefined)
+      setDrawing(board)
+    } finally { setBusy(false) }
+  }
+
   function select(next?: Note) {
+    insertionPoint.current = undefined
     setNote(next)
     setBody(next?.body ?? '')
     setPreview(false)
@@ -121,6 +176,7 @@ export function Documents({ slots, openInbox, visible, hasProjects, delegate, pl
     try {
       const saved = await window.meshwork.saveNote({ root: library.root, path, revision: null, body: content })
       update(saved)
+      insertionPoint.current = undefined
       setBody(saved.body)
       setCreating(undefined)
       setOpenOnly(false)
@@ -154,6 +210,7 @@ export function Documents({ slots, openInbox, visible, hasProjects, delegate, pl
     try {
       const saved = await window.meshwork.saveNote({ root: library.root, path, revision, body: content })
       update(saved)
+      insertionPoint.current = undefined
       setBody(saved.body)
       return saved
     } catch (e) {
@@ -184,29 +241,45 @@ export function Documents({ slots, openInbox, visible, hasProjects, delegate, pl
     refresh={() => void refresh()} write={write} tasks={tasks} openTask={openTask}
     delegate={hasProjects ? send : undefined} openNote={openNote}/> : visible && <div className="task-layout docs">
     <section className="docs-index">
-      <div className="actions">
-        <button className="button primary" disabled={!library || locked} onClick={() => {
+      <div className="docs-toolbar">
+        <button className="button primary" aria-label="New note" title="New note" disabled={!library || locked} onClick={() => {
           setName(scope.startsWith('#') ? '' : scope); setCreating('new')
-        }}><Plus size={16}/>New note</button>
-        <button className="icon-button" title="Open today's daily note" aria-label="Daily note" disabled={!library || locked} onClick={today}><CalendarDays size={17}/></button>
-        <button className="icon-button" title="Refresh from disk" aria-label="Refresh" disabled={locked} onClick={() => void refresh()}><RefreshCw size={16}/></button>
+        }}><Plus size={16}/><b>New note</b><b>Note</b></button>
+        <button className="button secondary" aria-label="New drawing" title="New drawing" disabled={!library || locked} onClick={() => {
+          setName(scope.startsWith('#') ? '' : scope); setCreating('drawing')
+        }}><PencilRuler size={15}/>Drawing</button>
+        <button className="icon-button" popoverTarget="document-actions" title="More actions" aria-label="More document actions" disabled={locked}><Ellipsis size={18}/></button>
+        <div className="task-row-menu docs-menu" id="document-actions" popover="auto" onClick={e => e.currentTarget.hidePopover()}>
+          <button disabled={!library || locked} onClick={today}><CalendarDays size={16}/>Daily note</button>
+          <button disabled={!library || locked} onClick={() => importer.current?.click()}><Upload size={16}/>Import drawing</button>
+          <button disabled={locked} onClick={() => void refresh()}><RefreshCw size={16}/>Refresh from disk</button>
+        </div>
+        <input type="file" hidden ref={importer} accept=".excalidraw,.json" onChange={event => {
+          const file = event.target.files?.[0]
+          event.target.value = ''
+          if (file) void newDrawing((scope.startsWith('#') ? '' : scope)+file.name.replace(/\.(excalidraw|json)$/i,'')+'.excalidraw',file).catch(e => setError(errorMessage(e)))
+        }}/>
       </div>
       <input type="search" placeholder="Search titles and text" aria-label="Search documents" value={search} onChange={e => setSearch(e.target.value)}/>
       <select value={scope} aria-label="Folder or tag" onChange={e => setScope(e.target.value)}>
-        <option value="">All notes ({index.length})</option>
-        <optgroup label="Folders">{[...new Set(index.map(n => folder(n.note.path)).flatMap(path => path ? [path,path.split('/')[0]+'/'] : []))].sort().map(f => <option key={f}>{f}</option>)}</optgroup>
+        <option value="">All documents ({index.length + listedBoards.length})</option>
+        <optgroup label="Folders">{[...new Set(index.map(n => folder(n.note.path)).concat(library?.boards.map(b => folder(b.path)) ?? []).flatMap(path => path ? [path,path.split('/')[0]+'/'] : []))].sort().map(f => <option key={f}>{f}</option>)}</optgroup>
         <optgroup label="Tags">{[...new Set(index.flatMap(n => n.tags))].sort().map(t => <option key={t}>{t}</option>)}</optgroup>
       </select>
       <div className="segment docs-filter">
-        <button className={!openOnly ? 'selected' : ''} onClick={() => setOpenOnly(false)}>All notes</button>
+        <button className={!openOnly ? 'selected' : ''} onClick={() => setOpenOnly(false)}>All</button>
         <button className={openOnly ? 'selected' : ''} onClick={() => setOpenOnly(true)}>Open items · {index.reduce((count,n) => count+n.pending.length,0)}</button>
       </div>
       <div className="docs-results">
+        {boards.map(board => <button key={board.path} disabled={locked} title={board.path} onClick={() => void openDrawing(board.path)}>
+          <b><PencilRuler size={14}/> {embeddedPath.test(board.path) ? 'Embedded drawing · '+board.path.split('/').at(-1)?.slice(0,8) : board.path.slice(folder(board.path).length).replace(/\.excalidraw$/i,'')}</b>
+          <span>{folder(board.path)} Drawing · {new Date(board.modified).toLocaleDateString()}</span>
+        </button>)}
         {results.map(({note:n, pending}) => <button disabled={locked} className={n.path === note?.path ? 'current' : ''} key={n.path} onClick={() => select(n)}>
           <b>{title(n.path)}</b><span>{folder(n.path)} {new Date(n.modified).toLocaleDateString()}</span>
-          <span>{openOnly ? pending.map(i => i.text).join(" · ") : n.body.replace(/^# .*\n/, '').replace(/ <!--mw:.*?-->/g,'').trim().slice(0,100)}</span>
+          <span>{openOnly ? pending.map(i => i.text).join(" · ") : noteSummary(n.body)}</span>
         </button>)}
-        {!busy && !results.length && <p className="muted">{index.length ? 'No matching notes.' : 'No notes yet.'}</p>}
+        {!busy && !results.length && !boards.length && <p className="muted">{index.length ? 'No matching notes.' : 'No notes yet.'}</p>}
       </div>
       {!!library?.skipped.length && <details><summary>{library.skipped.length} unavailable or over limit</summary>{library.skipped.join(', ')}</details>}
       <div className="docs-location">
@@ -230,6 +303,7 @@ export function Documents({ slots, openInbox, visible, hasProjects, delegate, pl
           <div className="segment">{['Edit','Preview'].map((label,i) => <button key={label} className={preview === !!i ? 'selected' : ''} onClick={() => setPreview(!!i)}>{label}</button>)}</div>
         </div>
         <div className="actions">
+          <button className="button secondary" disabled={busy || saving || (dirty && !!error)} onClick={() => void newDrawing(folder(note.path)+'assets/'+crypto.randomUUID()+'.excalidraw',undefined,true).catch(e => setError(errorMessage(e)))}><PencilRuler size={15}/>Insert drawing</button>
           <button className="button secondary" disabled={busy} onClick={addItem}><ListChecks size={16}/>Action item</button>
           <button className="button secondary" disabled={!dirty || saving || busy} onClick={() => void save()}>Save</button>
           <small role="status">{saving ? 'Saving…' : dirty ? 'Unsaved changes' : 'Saved locally'}</small>
@@ -237,8 +311,8 @@ export function Documents({ slots, openInbox, visible, hasProjects, delegate, pl
             <Trash2 size={15}/>Delete note
           </button>
         </div>
-        {preview ? <article className="docs-preview"><Suspense fallback="Loading preview…"><MarkdownPreview body={body}/></Suspense></article> :
-          <textarea ref={editor} aria-label="Markdown" value={body} readOnly={busy} placeholder="Write Markdown… Use #tags to organize notes." onChange={e => setBody(e.target.value)} onKeyDown={e => {
+        {preview ? <article className="docs-preview"><Suspense fallback="Loading preview…"><MarkdownPreview body={body} root={library!.root} path={note.path} boards={library!.boards} open={openDrawing}/></Suspense></article> :
+          <textarea ref={editor} aria-label="Markdown" value={body} readOnly={busy} placeholder="Write Markdown… Use #tags to organize notes." onSelect={e => { insertionPoint.current = e.currentTarget.selectionStart }} onChange={e => setBody(e.target.value)} onKeyDown={e => {
             if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); void save() }
           }}/>}
         {items.length > 0 && <div className="docs-items">
@@ -251,7 +325,12 @@ export function Documents({ slots, openInbox, visible, hasProjects, delegate, pl
         </div>}
       </> : <div className="empty-state"><span className="empty-icon"><BookOpen size={26}/></span><h1>{busy ? 'Opening library…' : 'Your document library'}</h1><p>Create a Markdown note or choose a folder with existing notes.</p></div>}
     </section>
-    {creating && <DialogForm title={creating === 'copy' ? 'Save a copy' : 'New note'} action="Create" close={() => { if (!busy) setCreating(undefined) }} submit={async () => {
+    {drawing && library && <Drawing root={library.root} board={drawing} close={saved => { indexDrawing(saved); setDrawing(undefined) }}/>}
+    {creating === 'drawing' ? <DialogForm title="New drawing" action="Create" close={() => { if (!busy) setCreating(undefined) }}
+      submit={() => newDrawing(name.trim().replace(/\.excalidraw$/i,'')+'.excalidraw')}>
+      <label>Drawing name or folder/name<input autoFocus required value={name} onChange={e => setName(e.target.value)} placeholder="Design/Process flow"/></label>
+      <small>Saved as an editable .excalidraw file in this library.</small>
+    </DialogForm> : creating && <DialogForm title={creating === 'copy' ? 'Save a copy' : 'New note'} action="Create" close={() => { if (!busy) setCreating(undefined) }} submit={async () => {
       const path = name.trim().replace(/\.md$/i,'') + '.md'
       await create(path, creating === 'copy' ? body : '# ' + title(path) + '\n\n' + (scope.startsWith('#') ? scope+'\n\n' : ''))
     }}>

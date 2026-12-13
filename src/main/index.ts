@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdir, realpath } from 'node:fs/promises'
 import { queryApple } from '../runtime/apple.ts'
 import { actions } from '../shared/library.ts'
-import { scanLibrary, trashNote, writeNote } from '../runtime/library.ts'
+import { loadBoard, saveBoard, boardPreview, scanLibrary, trashNote, writeNote } from '../runtime/library.ts'
 import { statSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -104,6 +104,9 @@ else {
       writes = result.then(() => {}, () => {})
       return result
     }
+    register(channels.loadBoard, input => queueLibraryChange(root => loadBoard(root, input)))
+    register(channels.saveBoard, input => queueLibraryChange(root => saveBoard(root, input)))
+    register(channels.boardPreview, input => queueLibraryChange(root => boardPreview(root, input)))
     register(channels.saveNote, input => queueLibraryChange(root => writeNote(root, input)))
     register(channels.trashNote, input => queueLibraryChange(root => trashNote(root, input, async note => {
       const count = actions(note.body).length
