@@ -55,6 +55,7 @@
 .plan-text small { display:flex; align-items:center; gap:4px; font-variant-numeric:tabular-nums }
 .plan-text em { font-style:normal; color:var(--accent) }
 .plan-row > .actions { gap:0; flex:none; opacity:0; pointer-events:none }
+.plan-row .delete-item:is(:hover,:focus-visible) { color:var(--danger) }
 .plan-row:hover > .actions,.plan-row:focus-within > .actions { opacity:1; pointer-events:auto }
 .inbox-paper .plan-row > .actions { position:absolute; right:0; background:var(--surface); border-radius:9px; box-shadow:0 0 8px var(--surface) }
 .plan-month { margin-bottom:24px }
@@ -80,6 +81,8 @@
 .plan-task { width:100%; align-items:flex-start; flex-direction:column; border-top:1px solid var(--line); padding:12px 0; color:var(--ink) }
 .plan-task span { overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2 }
 .planner .segment { width:202px; margin:0 }
+.planner .inbox-filters { width:auto; max-width:100% }
+.inbox-filters button { flex:auto; padding-inline:12px }
 .planner input[type=search] { min-width:175px; flex:1 }
 .plan-list > .actions:has(input[type=search]) { margin-bottom:16px }
 .plan-month h2 { margin-right:auto; color:var(--ink) }

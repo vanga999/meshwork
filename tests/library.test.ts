@@ -1,4 +1,5 @@
-import { boardPreview, loadBoard, saveBoard } from '../src/runtime/library.ts'
+import { defaultPersonalProfile, personalProfileSchema } from '../src/shared/personal-profile.ts'
+import { trashNoteDetails, boardPreview, loadBoard, saveBoard } from '../src/runtime/library.ts'
 import { boardLink, emptyBoard, linkedBoard } from '../src/shared/boards.ts'
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
@@ -221,4 +222,17 @@ test('folder navigation hides assets trees without hiding their parent or losing
   assert.ok(index.boards.some(b=>b.path===path))
   assert.ok(index.notes.some(n=>n.path==='training/assets/nested/info.md'))
   assert.equal((await loadBoard(root,{root,path})).body,emptyBoard)
+})
+
+test('trash confirmation details are opt-in for new and existing profiles', () => {
+  const legacy = {nickname:'Local user',avatar:null}
+  const note = {path:'Inbox/example.md',body:'- [ ] test',modified:0,revision:'test'}
+  assert.equal(defaultPersonalProfile.debugMode,false)
+  assert.equal(personalProfileSchema.parse(legacy).debugMode,false)
+  assert.deepEqual(trashNoteDetails('/private',note,false),{})
+  const saved = personalProfileSchema.parse(JSON.parse(JSON.stringify({...legacy,debugMode:true})))
+  const {detail} = trashNoteDetails('/private',note,saved.debugMode)
+  assert.ok(detail?.includes(join('/private',note.path)))
+  assert.match(detail!,/1 action item/)
+  assert.match(detail!,/iCloud/)
 })

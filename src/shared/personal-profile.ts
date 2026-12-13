@@ -6,7 +6,8 @@ export const nicknameLimit = 48
 export const personalProfileSchema = z.object({
   nickname: z.string().trim().min(1, 'Enter a nickname.').max(nicknameLimit),
   avatar: avatarSchema,
+  debugMode: z.boolean().default(false),
 })
 
 export type PersonalProfile = z.infer<typeof personalProfileSchema>
-export const defaultPersonalProfile: PersonalProfile = { nickname: 'Local user', avatar: null }
+export const defaultPersonalProfile: PersonalProfile = { nickname: 'Local user', avatar: null, debugMode: false }

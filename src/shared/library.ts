@@ -70,12 +70,23 @@ export function noteFolder(path:string) {
   return /^Meetings\/[a-f0-9]{32}\.md$/.test(path) ? 'Calendar/' : path.slice(0,path.lastIndexOf('/')+1)
 }
 
-export function noteTitle({path,body}:Pick<Note,'path'|'body'>) {
-  return isCalendarNote(path) ? calendarTitle(body).trim() || 'Untitled' : path.slice(path.lastIndexOf('/')+1,-3)
+export function noteTitle({path,body}:Pick<Note,'path'|'body'>, debugMode=false) {
+  if (isCalendarNote(path)) return calendarTitle(body).trim() || 'Untitled'
+  const title=path.slice(path.lastIndexOf('/')+1,-3)
+  const capture=!debugMode && /^Inbox\/(\d{4}-\d{2}-\d{2} [^/]+) ([a-f0-9]{8})\.md$/.exec(path)
+  if (capture && actions(body).some(item=>item.schedule?.id.startsWith(capture[2]))) return capture[1]
+  return title
 }
 
-export function noteLabel(note:Pick<Note,'path'|'body'>) {
-  return isCalendarNote(note.path) ? noteFolder(note.path)+noteTitle(note) : note.path
+export function noteLabel(note:Pick<Note,'path'|'body'>, debugMode=false) {
+  if (isCalendarNote(note.path)) return noteFolder(note.path)+noteTitle(note)
+  if (!debugMode && note.path.startsWith('Inbox/') && note.path.endsWith('.md'))
+    return noteFolder(note.path)+noteTitle(note)+'.md'
+  return note.path
+}
+
+export function sidebarFolders(folders:string[], debugMode=false) {
+  return debugMode ? folders : folders.filter(folder=>folder!=='Inbox/')
 }
 
 export const libraryChange = z.discriminatedUnion('kind',[

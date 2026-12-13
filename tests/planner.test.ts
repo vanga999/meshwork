@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
-import { actions, toggleAction } from '../src/shared/library.ts'
-import { capture, dayKey, inboxPath, monthGrid, onDate, outstanding, reschedule, reviewedBody } from '../src/shared/planner.ts'
+import { actions, toggleAction, noteTitle, noteLabel, sidebarFolders } from '../src/shared/library.ts'
+import { deleteItemBody, inboxFilters, matchesInbox, capture, dayKey, inboxPath, monthGrid, onDate, outstanding, reschedule, reviewedBody } from '../src/shared/planner.ts'
 import { taskInputSchema } from '../src/shared/workflow.ts'
 
 test('captured items round-trip without leaking planning metadata into task text', () => {
@@ -65,4 +65,54 @@ test('legacy checkboxes and malformed annotations remain intact, invalid task so
 test('inbox filenames cannot create directories from note content', () => {
   const id = randomUUID()
   assert.equal(inboxPath('2026-12-12',id,'../联调: 复核/..'), 'Inbox/2026-12-12 联调 复核 '+id.slice(0,8)+'.md')
+})
+
+test('Inbox defaults to scheduled actions and treats a deadline alone as scheduled', () => {
+  assert.deepEqual(inboxFilters, ['Scheduled','Unscheduled','All'])
+  const id = randomUUID()
+  const day = '2026-12-14'
+  const items = actions([
+    capture('Today',{id,plan:day}),
+    capture('Deadline',{id:randomUUID(),due:day}),
+    capture('Inbox',{id:randomUUID()}),
+    '- [ ] Note'
+  ].join('\n'))
+  assert.deepEqual(inboxFilters.map(filter=>items.filter(item=>matchesInbox(item,filter)).map(item=>item.text)), [
+    ['Today','Deadline'], ['Inbox','Note'], ['Today','Deadline','Inbox','Note']
+  ])
+})
+
+test('deleting a capture uses Trash only when the generated note has no other content', () => {
+  const id=randomUUID(), day='2026-12-14'
+  const path=inboxPath(day,id,'Review')
+  const body=capture('Review',{id,plan:day})
+  const [item]=actions(body)
+  assert.equal(deleteItemBody(path,body,item),null)
+  const done=toggleAction(body,item)
+  assert.equal(actions(done)[0].done,true)
+  assert.equal(deleteItemBody(path,done,actions(done)[0]),null)
+  assert.equal(deleteItemBody(path,done+'Keep this summary',actions(done)[0]),'Keep this summary')
+  assert.equal(deleteItemBody('Notes/Review.md',body,item),'')
+  assert.throws(()=>deleteItemBody(path,body.replace('Review','Changed'),item),/changed/)
+})
+
+test('deletion removes only the chosen line, preserving duplicate items, nested notes and CRLF', () => {
+  const body='# Plan\r\n- [ ] Check\r\n- [x] Check\r\n  - [ ] Keep\r\n'
+  const remaining=deleteItemBody('Plan.md',body,actions(body)[1])
+  assert.equal(remaining,'# Plan\r\n- [ ] Check\r\n  - [ ] Keep\r\n')
+})
+
+test('Inbox identifiers and the sidebar shortcut are visible only in debug mode', () => {
+  const id=randomUUID()
+  const path=inboxPath('2026-12-13',id,'对齐项目进度')
+  const note={path,body:capture('对齐项目进度',{id})}
+  assert.equal(noteTitle(note),'2026-12-13 对齐项目进度')
+  assert.equal(noteLabel(note),'Inbox/2026-12-13 对齐项目进度.md')
+  assert.equal(noteTitle(note,true),'2026-12-13 对齐项目进度 '+id.slice(0,8))
+  assert.equal(noteLabel(note,true),path)
+  assert.equal(noteLabel({...note,body:'# My own note'}),path)
+  assert.equal(noteLabel({...note,path:'Projects/'+path}),'Projects/'+path)
+  const folders=['Inbox/','training/','training/Inbox/']
+  assert.deepEqual(sidebarFolders(folders),folders.slice(1))
+  assert.deepEqual(sidebarFolders(folders,true),folders)
 })

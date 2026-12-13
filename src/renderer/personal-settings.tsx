@@ -29,6 +29,7 @@ export function PersonalSettings({ language, previewLanguage, librarySettings, p
     preview(saved)
     previewLanguage(savedLanguage())
   }, [preview,previewLanguage])
+  const [debugMode,setDebugMode] = useState(profile.debugMode)
   const [nickname, setNickname] = useState(profile.nickname)
   const avatar = useAvatarPicker(profile.avatar)
 
@@ -38,7 +39,7 @@ export function PersonalSettings({ language, previewLanguage, librarySettings, p
       if (busy || avatar.pending) return
       setBusy(true)
       setError('')
-      try { await save({ nickname, avatar: avatar.value() }, appearance, draft) }
+      try { await save({ nickname, avatar: avatar.value(), debugMode }, appearance, draft) }
       catch (e) { setError(errorMessage(e)) }
       finally { setBusy(false) }
     }}>
@@ -79,6 +80,13 @@ export function PersonalSettings({ language, previewLanguage, librarySettings, p
           change={ids => setDraft(current => ({ ...current, [kind]: ids }))} />)}
         <small className="muted">{tr("macOS requests full access. Changes you make in Meshwork are saved to the selected Apple calendar or list.")}</small>
       </section>}
+      <section>
+        <label className="checkbox-label">
+          <input type="checkbox" checked={debugMode} disabled={busy} onChange={e=>setDebugMode(e.target.checked)}/>
+          {tr("Debug mode")}
+        </label>
+        <small className="muted">{tr("Show the Inbox folder in the sidebar, note IDs and deletion details.")}</small>
+      </section>
       <footer className="form-footer">
         {error && <p className="form-error" role="alert">{error}</p>}
         <button type="button" className="button secondary" disabled={busy} onClick={close}>{tr("Cancel")}</button>
