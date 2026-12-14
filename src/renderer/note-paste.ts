@@ -1,3 +1,4 @@
+import { imageHref, maxImageBytes } from '../shared/note-image.ts'
 import { syntaxTree } from '@codemirror/language'
 import type { EditorView } from '@codemirror/view'
 
@@ -97,10 +98,13 @@ export function richPaste(html:string,plain:string) {
   return styledText(plain,runs)
 }
 
-export function pasteNote(event:ClipboardEvent,view:EditorView) {
+export function pasteNote(event:ClipboardEvent,view:EditorView,images?:(files:File[])=>void) {
   const {state}=view
   const data=event.clipboardData
-  if (state.readOnly || !data?.types.includes('text/html')) return false
+  if (state.readOnly || !data) return false
+  const files=images ? Array.from(data.files).filter(file=>file.type.startsWith('image/')) : []
+  const html=data.types.includes('text/html')
+  if (!files.length && !html) return false
   for (const range of state.selection.ranges) {
     let node=syntaxTree(state).resolveInner(range.from,-1)
     while (node.parent) {
@@ -108,8 +112,40 @@ export function pasteNote(event:ClipboardEvent,view:EditorView) {
       node=node.parent
     }
   }
+  if (images && files.length) {
+    images(files)
+    return true
+  }
   const text=richPaste(data.getData('text/html'),data.getData('text/plain'))
   if (!text) return false
   view.dispatch({...state.replaceSelection(text),userEvent:'input.paste',scrollIntoView:true})
   return true
+}
+
+async function imageBytes(file:File) {
+  const bitmap=await createImageBitmap(file)
+  try {
+    if (file.type==='image/png') return await file.arrayBuffer()
+    const canvas=document.createElement('canvas')
+    canvas.width=bitmap.width
+    canvas.height=bitmap.height
+    const context=canvas.getContext('2d')
+    if (!context) throw new Error('Image conversion failed.')
+    context.drawImage(bitmap,0,0)
+    const png=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/png'))
+    if (!png) throw new Error('Image conversion failed.')
+    return await png.arrayBuffer()
+  } finally { bitmap.close() }
+}
+
+export async function saveImages(files:File[],root:string,path:string) {
+  const links:string[]=[]
+  for (const file of files) {
+    if (file.size>maxImageBytes) throw new RangeError()
+    const bytes=await imageBytes(file)
+    if (bytes.byteLength>maxImageBytes) throw new RangeError()
+    const asset=await window.meshwork.saveNoteImage({root,bytes})
+    links.push('![Image]('+imageHref(path,asset)+')')
+  }
+  return links.join('\n')+'\n'
 }

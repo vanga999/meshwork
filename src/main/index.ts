@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import { queryApple, writeApple } from '../runtime/apple.ts'
 import { saveTarget } from '../runtime/targets.ts'
-import { cloudLibrary, defaultLibrary, changeLibrary, loadBoard, saveBoard, boardPreview, scanLibrary, trashNote, trashNoteDetails, writeNote } from '../runtime/library.ts'
+import { readNoteImage, saveNoteImage, cloudLibrary, defaultLibrary, changeLibrary, loadBoard, saveBoard, boardPreview, scanLibrary, trashNote, trashNoteDetails, writeNote } from '../runtime/library.ts'
 import { statSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -115,6 +115,8 @@ else {
       return library
     })
     register(channels.loadBoard, input => queueLibraryChange(root => loadBoard(root, input)))
+    register(channels.saveNoteImage, input => queueLibraryChange(root => saveNoteImage(root, input)))
+    register(channels.readNoteImage, input => queueLibraryChange(root => readNoteImage(root, input)))
     register(channels.saveBoard, input => queueLibraryChange(root => saveBoard(root, input)))
     register(channels.boardPreview, input => queueLibraryChange(root => boardPreview(root, input)))
     register(channels.saveNote, input => queueLibraryChange(root => writeNote(root, input)))

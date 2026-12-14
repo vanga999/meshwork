@@ -10,7 +10,7 @@ import { codeIndent, listIndent } from './note-indent.ts'
 import { indentUnit, syntaxTree } from '@codemirror/language'
 import { formatBlock, slashQuery, type NoteCommand } from './note-commands.ts'
 import { noteFormat, type DrawingContext } from './note-format.ts'
-import { pasteNote } from './note-paste.ts'
+import { pasteNote, saveImages } from './note-paste.ts'
 
 const external=Annotation.define<boolean>()
 
@@ -36,6 +36,7 @@ type Props = {
   busy:boolean
   change(value:string):void
   save():void
+  imageBusy?(busy:boolean):void
   insertDrawing?(range:{from:number;to:number}):void
 }
 
@@ -63,6 +64,7 @@ export default function NoteEditor(props:Props) {
   const popup=useRef<HTMLDivElement>(null)
   const latest=useRef(props)
   const active=useRef<Menu|undefined>(undefined)
+  const [imageError,setImageError]=useState('')
   const [menu,setMenu]=useState<Menu>()
   const [mode]=useState(()=>new Compartment())
   const [format]=useState(()=>new Compartment())
@@ -104,7 +106,26 @@ export default function NoteEditor(props:Props) {
         mode.of([EditorState.readOnly.of(props.busy),EditorView.editable.of(!props.busy)]),
         format.of(formatting()),
         Prec.highest(EditorView.domEventHandlers({
-          paste:pasteNote,
+          paste(event,view) {
+            const {drawing,imageBusy,editor}=latest.current
+            if (!drawing || !imageBusy) return pasteNote(event,view)
+            return pasteNote(event,view,async files=>{
+              const {state}=view
+              imageBusy(true)
+              setImageError('')
+              try {
+                const links=await saveImages(files,drawing.root,drawing.path)
+                if (editor.current!==view) return
+                if (state.doc!==view.state.doc) throw new Error()
+                view.dispatch({...state.replaceSelection(links),userEvent:'input.paste',scrollIntoView:true})
+              } catch (error) {
+                setImageError(error instanceof RangeError ? tr('Images must be 20 MiB or smaller.') : tr('Could not paste the image.'))
+              } finally {
+                imageBusy(false)
+                requestAnimationFrame(()=>{ if (editor.current===view) view.focus() })
+              }
+            })
+          },
           blur(){show()},
           keydown(event,view){
             if (event.isComposing || view.composing || event.keyCode===229) return false
@@ -193,6 +214,7 @@ export default function NoteEditor(props:Props) {
   },[menu])
 
   return <div className="note-editor" ref={host}>
+    {imageError && <button type="button" className="docs-warning" onClick={()=>setImageError('')}>{imageError} ×</button>}
     {menu && createPortal(<div className="note-menu" ref={popup} role="listbox" aria-label={tr('Block commands')} onMouseDown={e=>e.preventDefault()}>
       {menu.to===menu.from+1 && props.editor.current?.state.doc.lineAt(menu.to).to===menu.to && <span className="note-search-hint">{tr('Type to search')}</span>}
       {menu.options.map((command,i)=>{

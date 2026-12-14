@@ -1,18 +1,21 @@
+import { imagePath } from '../shared/note-image.ts'
 import { Marked } from 'marked'
 import { noteSpan } from '../shared/note-style.ts'
 
 const escapeText=(text:string)=>text.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 
-export async function notePdfHtml(title:string, body:string, drawing:(href:string)=>Promise<string>) {
+export async function notePdfHtml(title:string, body:string, preview:(href:string)=>Promise<string>) {
   const images=new Map<string,Promise<string>>()
   const loaded=new Map<string,string>()
   const markdown=new Marked({
     breaks:true,
     async:true,
     async walkTokens(token) {
-      if (token.type!=='image' || !/^assets\/[\da-f-]{36}\.excalidraw\.png$/.test(token.href)) return
+      if (token.type!=='image') return
       const href=token.href
-      if (!images.has(href)) images.set(href,drawing(href.slice(0,-4)))
+      const board=/^assets\/[\da-f-]{36}\.excalidraw\.png$/.test(href)
+      if (!board && !imagePath.test(href.replace(/^(?:\.\.\/)+/,''))) return
+      if (!images.has(href)) images.set(href,preview(board ? href.slice(0,-4) : href))
       loaded.set(href,await images.get(href)!)
     },
     renderer:{
