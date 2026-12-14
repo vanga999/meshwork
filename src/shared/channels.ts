@@ -2,6 +2,8 @@ export const channels = {
   apple: 'meshwork:apple',
   writeApple: 'meshwork:write-apple',
   loadBoard: 'meshwork:load-board',
+  saveNoteImage: 'meshwork:save-note-image',
+  readNoteImage: 'meshwork:read-note-image',
   saveBoard: 'meshwork:save-board',
   boardPreview: 'meshwork:board-preview',
   saveTarget: 'meshwork:save-target',

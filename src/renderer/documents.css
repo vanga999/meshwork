@@ -140,3 +140,10 @@ dialog.drawing[open] { display:flex; flex-direction:column; width:100vw; height:
 .tag-picker button { width:100%; color:var(--ink); padding-block:7px; border-radius:7px; text-align:left }
 .tag-picker button small { margin-left:auto }
 .tag-picker > small { display:block; padding:6px }
+.note-editor .note-image { max-width:100%; max-height:65vh; vertical-align:middle; object-fit:contain; border-radius:6px }
+
+/* Keep navigation visually steady while the current note waits for disk. */
+.docs[data-autosaving] button:disabled:not([data-unavailable]),
+button[data-autosaving]:disabled { opacity:1 }
+.docs[data-autosaving] select:disabled { opacity:1; color:var(--ink) }
+.docs-save-status { flex:none; min-width:6em; text-align:right; white-space:nowrap }

@@ -1,3 +1,4 @@
+import { imageAsset } from '../shared/note-image.ts'
 import { colorCode, fenceLanguage, languageId, languageName, languages } from './note-code.ts'
 import { parseItem } from '../shared/planner.ts'
 import { syntaxTree } from '@codemirror/language'
@@ -12,6 +13,29 @@ export type DrawingContext = {
   path:string
   boards:BoardInfo[]
   open(path:string):void
+}
+
+class ImageWidget extends WidgetType {
+  root:string
+  path:string
+  fallback:string
+  constructor(context:DrawingContext,path:string) {
+    super()
+    this.root=context.root
+    this.path=path
+    this.fallback=context.tr('Image unavailable')
+  }
+  eq(other:ImageWidget) { return this.path===other.path && this.root===other.root }
+  toDOM(view:EditorView) {
+    const image=document.createElement('img')
+    image.className='note-image'
+    image.alt=this.fallback
+    image.onload=()=>{ if (image.isConnected) view.requestMeasure() }
+    void window.meshwork.readNoteImage({root:this.root,path:this.path}).then(data=>{
+      if (image.isConnected) image.src='data:image/png;base64,'+data
+    }).catch(()=>{})
+    return image
+  }
 }
 
 class DrawingWidget extends WidgetType {
@@ -187,6 +211,11 @@ function render(view:EditorView, context:FormatContext, previous:Colors=new Map(
     } else if ((name==='Link' || name==='Image') && to<=row.to) {
       const url=node.getChild('URL')
       const {drawing}=context
+      const asset=name==='Image' && url && drawing && imageAsset(drawing.path,state.sliceDoc(url.from,url.to))
+      if (asset && drawing) {
+        hide(from,to,new ImageWidget(drawing,asset))
+        return false
+      }
       const board=url && drawing && linkedBoard(drawing.path,state.sliceDoc(url.from,url.to),drawing.boards)
       if (board && drawing) {
         hide(from,to,new DrawingWidget(drawing,board))

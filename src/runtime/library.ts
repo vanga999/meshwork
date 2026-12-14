@@ -1,3 +1,5 @@
+import { z } from 'zod'
+import { imagePath, maxImageBytes, relocateImages } from '../shared/note-image.ts'
 import { readTargets, moveTargetLinks } from './targets.ts'
 import { boardTarget, boardWrite, checkBoard, embeddedPath, maxBoardBytes, type Board, type BoardInfo } from '../shared/boards.ts'
 import { createHash, randomUUID } from 'node:crypto'
@@ -165,16 +167,44 @@ export async function loadBoard(root: string, raw: unknown) {
 // Only generated attachments own a sidecar. Never replace an unrelated PNG.
 const marker = Buffer.from('Meshwork drawing preview v1')
 const png = Buffer.from('89504e470d0a1a0a','hex')
-async function readPreview(path: string) {
+function validateImage(bytes:Buffer) {
+  if (bytes.length>maxImageBytes || !bytes.subarray(0,8).equals(png)) throw new Error('Invalid PNG attachment.')
+}
+
+export async function saveNoteImage(root:string,raw:unknown) {
+  const input=z.object({root:z.literal(root),bytes:z.instanceof(ArrayBuffer)}).parse(raw)
+  const bytes=Buffer.from(input.bytes)
+  validateImage(bytes)
+  await directory(root)
+  const folder=join(root,'assets')
+  await ensureFolder(folder)
+  await directory(folder)
+  const path='assets/image-'+randomUUID()+'.png'
+  await writeFile(join(root,path),bytes,{flag:'wx',mode:0o600,flush:true})
+  return path
+}
+
+export async function readNoteImage(root:string,raw:unknown) {
+  const {path}=z.object({root:z.literal(root),path:z.string().regex(imagePath)}).parse(raw)
+  const bytes=await readAttachment(join(root,path),maxImageBytes)
+  validateImage(bytes)
+  return bytes.toString('base64')
+}
+
+async function readAttachment(path:string,limit:number) {
   await directory(dirname(path))
   const file = await open(path,constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
   try {
     const stat = await file.stat()
-    if (!stat.isFile() || stat.size > 10 * 1024 * 1024) throw new Error('Invalid preview file.')
-    const bytes = await file.readFile()
-    if (!bytes.subarray(-marker.length).equals(marker)) throw new Error('Preview path already in use.')
-    return bytes.subarray(0,-marker.length)
+    if (!stat.isFile() || stat.size > limit) throw new Error('Invalid preview file.')
+    return await file.readFile()
   } finally { await file.close() }
+}
+
+async function readPreview(path:string) {
+  const bytes=await readAttachment(path,10*1024*1024)
+  if (!bytes.subarray(-marker.length).equals(marker)) throw new Error('Preview path already in use.')
+  return bytes.subarray(0,-marker.length)
 }
 
 export async function boardPreview(root: string, raw: unknown) {
@@ -262,7 +292,7 @@ export async function changeLibrary(root:string, raw:unknown):Promise<Library> {
     }
     const note = await current()
     // Exclusive creation works across iCloud file providers. Keep both if the source changes.
-    await writeNote(root,{root,path,body:note.body,revision:null})
+    await writeNote(root,{root,path,body:relocateImages(note.body,note.path,path),revision:null})
     try {
       await current()
       await unlink(join(root,input.path))

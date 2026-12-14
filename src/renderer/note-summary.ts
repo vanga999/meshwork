@@ -5,7 +5,8 @@ export function previewText(text: string) {
 
 export function noteText(body: string) {
   return previewText(
-    body.replace(/ <!--mw:.*?-->/g,'')
+    body.replace(/!\[Image\]\((?:\.\.\/)*assets\/image-[a-f0-9-]+\.png\)/g,'[Image]')
+      .replace(/ <!--mw:.*?-->/g,'')
       .replace(/\[!\[Drawing\]\(assets\/[\da-f-]+\.excalidraw\.png\)\]\(assets\/[\da-f-]+\.excalidraw\)/g,'[Drawing]')
   )
 }

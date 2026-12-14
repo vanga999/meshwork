@@ -2,7 +2,8 @@ import { BrowserWindow, dialog } from 'electron'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { boardPreview, scanLibrary } from '../runtime/library.ts'
+import { imageAsset } from '../shared/note-image.ts'
+import { readNoteImage, boardPreview, scanLibrary } from '../runtime/library.ts'
 import { notePdfHtml } from '../runtime/note-pdf.ts'
 import { linkedBoard } from '../shared/boards.ts'
 import { noteTarget, noteTitle } from '../shared/library.ts'
@@ -20,6 +21,8 @@ export async function exportNotePdf(parent:BrowserWindow,root:string,raw:unknown
   if (choice.canceled || !choice.filePath) return
   if (!/\.pdf$/i.test(choice.filePath)) throw new Error('Choose a PDF filename.')
   const html=await notePdfHtml(title,note.body,async href=>{
+    const path=imageAsset(note.path,href)
+    if (path) return readNoteImage(root,{root,path}).catch(()=>'')
     const board=linkedBoard(note.path,href,library.boards)
     return board ? boardPreview(root,{root,path:board.path}) : ''
   })

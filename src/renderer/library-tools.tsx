@@ -9,8 +9,8 @@ import { Modal } from './forms.tsx'
 export type ToolSlots = { toolbar: HTMLElement | null; sidebar: HTMLElement | null; librarySettings: HTMLElement | null }
 type Entry = { note: Note; text: string }
 
-export function LibraryTools({ debugMode, folders, slots, entries, counts, tasks, locked, open, openTask, create }: {
-  debugMode:boolean; folders:string[]; slots: ToolSlots; entries: Entry[]; counts:[string,number][]; tasks: Task[]; locked: boolean
+export function LibraryTools({ autosaving, debugMode, folders, slots, entries, counts, tasks, locked, open, openTask, create }: {
+  autosaving:boolean; debugMode:boolean; folders:string[]; slots: ToolSlots; entries: Entry[]; counts:[string,number][]; tasks: Task[]; locked: boolean
   open(note: Note | undefined, scope?: string): void; openTask(task: Task): void; create(): void
 }) {
   const tr=useText()
@@ -41,18 +41,18 @@ export function LibraryTools({ debugMode, folders, slots, entries, counts, tasks
       <button className="find-anything" onClick={() => setSearch('')} aria-label={tr("Search notes and tasks")}>
         <Search size={15}/><span>{tr("Search notes and tasks…")}</span><kbd>{window.meshwork.platform === 'darwin' ? '⌘K' : 'Ctrl K'}</kbd>
       </button>
-      <button className="icon-button" title={tr("New note")} aria-label={tr("Create document")} disabled={locked} onClick={create}><SquarePen size={16}/></button>
+      <button className="icon-button" title={tr("New note")} aria-label={tr("Create document")} data-autosaving={autosaving || undefined} disabled={locked} onClick={create}><SquarePen size={16}/></button>
     </>, slots.toolbar)}
     {slots.sidebar && createPortal(<>
       {!!paths.length && <details open>
         <summary>{tr("Folders")} <ChevronRight size={12}/></summary>
-        {paths.map(path => <button key={path} title={path} disabled={locked} onClick={() => open(undefined,path)}>
+        {paths.map(path => <button key={path} title={path} data-autosaving={autosaving || undefined} disabled={locked} onClick={() => open(undefined,path)}>
           <Folder size={16}/><span>{path.slice(0,-1)}</span>
         </button>)}
       </details>}
       {!!counts.length && <details open>
         <summary>{tr("Tags")} <ChevronRight size={12}/></summary>
-        {counts.map(([tag,count]) => <button key={tag} title={tag} disabled={locked} onClick={() => open(undefined,tag)}>
+        {counts.map(([tag,count]) => <button key={tag} title={tag} data-autosaving={autosaving || undefined} disabled={locked} onClick={() => open(undefined,tag)}>
           <i/><span>{tag}</span><small>{count}</small>
         </button>)}
       </details>}
@@ -62,7 +62,7 @@ export function LibraryTools({ debugMode, folders, slots, entries, counts, tasks
         onChange={e => setSearch(e.target.value)} onKeyDown={e => {
           if (e.key === 'Enter' && !e.nativeEvent.isComposing && results.length && !results[0].disabled) { results[0].action(); close() }
         }}/>
-      <div>{results.map(({label,Icon,action,disabled},i) => <button key={i} disabled={disabled} onClick={() => { action(); close() }}>
+      <div>{results.map(({label,Icon,action,disabled},i) => <button key={i} data-autosaving={autosaving || undefined} disabled={disabled} onClick={() => { action(); close() }}>
         <Icon size={16}/><span>{label}</span>
       </button>)}
       {!results.length && <p className="muted">{tr("No matching notes or tasks.")}</p>}</div>

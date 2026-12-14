@@ -21,6 +21,8 @@ export type Note = { path: string; revision: string; body: string; tags?: string
 export type Library = { targets?: Target[]; root: string; folders: string[]; notes: Note[]; boards: BoardInfo[]; skipped: string[] }
 export interface LibraryApi {
   loadBoard(input: BoardTarget): Promise<Board>
+  saveNoteImage(input:{root:string;bytes:ArrayBuffer}):Promise<string>
+  readNoteImage(input:{root:string;path:string}):Promise<string>
   saveBoard(input: BoardWrite): Promise<Board>
   boardPreview(input: BoardTarget): Promise<string>
   saveTarget(input:TargetWrite): Promise<Target>
