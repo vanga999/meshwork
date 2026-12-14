@@ -22,6 +22,10 @@
 .docs-results .current b { color:var(--accent) }
 .docs-results button:not(.note-actions) > * { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; direction:ltr }
 .docs span:not(.empty-icon), .docs small { color:var(--muted); font-size:12px }
+.docs.docs-focused { grid-template-columns:minmax(0,1fr) }
+.docs-focused > .docs-pane { padding-inline:max(16px,calc((100% - 820px) / 2)) }
+.docs-pane > .docs-focus-toggle { align-self:flex-end }
+.docs-focus-toggle { flex-shrink:0 }
 .docs-pane { padding:24px clamp(16px,3vw,44px) }
 .docs-head, .docs-items > div { display:flex; justify-content:space-between; align-items:center; gap:12px; overflow-wrap:anywhere }
 .docs-head > div:first-child { flex:1; min-width:0 }

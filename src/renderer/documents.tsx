@@ -6,7 +6,7 @@ import { FolderDialog, FolderPicker } from './folders.tsx'
 import { Drawing } from './drawing.tsx'
 import { boardLink, checkBoard, embeddedPath, emptyBoard, maxBoardBytes, type Board } from '../shared/boards.ts'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { Pin, PinOff, Copy, Target, FolderInput, FolderPlus, FolderPen, ChevronDown, BookOpen, Ellipsis, PencilRuler, Upload, CalendarDays, FolderOpen, ListChecks, Plus, RefreshCw, Play, Trash2 } from 'lucide-react'
+import { PanelLeftClose, PanelLeftOpen, Pin, PinOff, Copy, Target, FolderInput, FolderPlus, FolderPen, ChevronDown, BookOpen, Ellipsis, PencilRuler, Upload, CalendarDays, FolderOpen, Plus, RefreshCw, Play, Trash2 } from 'lucide-react'
 import { libraryFolders, calendarTitle, setCalendarTitle, isCalendarNote, noteTitle, noteFolder, noteLabel, actions, toggleAction, type Library, type Note } from '../shared/library.ts'
 import { dayKey, reschedule, type Action, type ItemSource, type PlannerPage } from '../shared/planner.ts'
 import type { Task } from '../shared/workflow.ts'
@@ -16,6 +16,7 @@ import { DialogForm, errorMessage } from './forms.tsx'
 import { folderPins, loadPins, renamePins, storePins } from './note-pins.ts'
 import './documents.css'
 
+const focusKey = 'meshwork.documents-focus'
 const NoteEditor = lazy(() => import('./note-editor.tsx'))
 const folder = (path: string) => path.slice(0, path.lastIndexOf('/') + 1)
 const title = (path: string) => path.slice(folder(path).length, -3)
@@ -79,6 +80,27 @@ export function Documents({ debugMode, targetsVisible, showTargets, slots, openI
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [focused,setFocused] = useState(() => localStorage.getItem(focusKey) === 'true')
+  useEffect(() => {
+    localStorage.setItem(focusKey,String(focused))
+  }, [focused])
+  useEffect(() => {
+    if (!visible || drawing || creating || operation || linkNote) return
+    function shortcut(event: KeyboardEvent) {
+      if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key !== '\\'
+        || event.isComposing || document.querySelector('dialog[open]')) return
+      event.preventDefault()
+      if (!event.repeat) setFocused(value => !value)
+    }
+    window.addEventListener('keydown',shortcut,true)
+    return () => window.removeEventListener('keydown',shortcut,true)
+  }, [visible,drawing,creating,operation,linkNote])
+  const focusLabel = focused ? tr("Exit focus mode") : tr("Enter focus mode")
+  const focusToggle = <button type="button" className="icon-button docs-focus-toggle"
+    aria-label={focusLabel} aria-expanded={!focused} title={focusLabel + (window.meshwork.platform === 'darwin' ? ' (⌘\\)' : ' (Ctrl+\\)')}
+    onClick={() => setFocused(value => !value)}>
+    {focused ? <PanelLeftOpen size={18}/> : <PanelLeftClose size={18}/>}
+  </button>
   const editor = useRef<import('@codemirror/view').EditorView>(null)
   const dirty = !!note && body !== note.body
   const locked = dirty || saving || busy || !!drawing
@@ -115,13 +137,13 @@ export function Documents({ debugMode, targetsVisible, showTargets, slots, openI
     finally { setBusy(false) }
   }
 
-  function insertDrawing(range?:{from:number;to:number}) {
+  function insertDrawing(range:{from:number;to:number}) {
     if (!note || busy || (dirty && error)) return
     const view=editor.current
     const separator=body.includes('\r\n') ? '\r\n' : '\n'
     const offset=(pos:number)=>view ? view.state.doc.sliceString(0,pos,separator).length : body.length
-    const from=offset(range?.from ?? view?.state.selection.main.from ?? 0)
-    const to=range ? offset(range.to) : from
+    const from=offset(range.from)
+    const to=offset(range.to)
     const path=folder(note.path)+'assets/'+crypto.randomUUID()+'.excalidraw'
     void newDrawing(path,undefined,{from,to}).catch(e=>setError(errorMessage(e)))
   }
@@ -319,15 +341,6 @@ export function Documents({ debugMode, targetsVisible, showTargets, slots, openI
     else void create(path, '# ' + day + '\n\n## Plan\n\n- [ ] \n\n## Notes\n\n').catch(e => setError(errorMessage(e)))
   }
 
-  function addItem() {
-    const value = body + (body.endsWith('\n') ? '' : '\n') + '- [ ] '
-    setBody(value)
-    requestAnimationFrame(() => {
-      editor.current?.focus()
-      editor.current?.dispatch({selection:{anchor:editor.current.state.doc.length},scrollIntoView:true})
-    })
-  }
-
   async function write(path: string, revision: string | null, content: string) {
     if (!library || locked) throw new Error(tr("Finish saving your document first."))
     setBusy(true)
@@ -385,15 +398,15 @@ export function Documents({ debugMode, targetsVisible, showTargets, slots, openI
       <small className="muted">{dirty || saving ? tr("Finish saving your note before switching libraries.") : tr("Switching libraries takes effect immediately. Existing files stay in place.")}</small>
       {error && <p role="alert" className="form-error">{error}</p>}
     </>,slots.librarySettings)}
-    <LibraryTools debugMode={debugMode} folders={folders} slots={slots} entries={index} tasks={tasks} locked={locked || !library} open={openNote} openTask={openTask}
+    <LibraryTools debugMode={debugMode} folders={folders} slots={focused ? {...slots,sidebar:null} : slots} entries={index} tasks={tasks} locked={locked || !library} open={openNote} openTask={openTask}
       create={() => { showDocuments(); setDestination(activeFolder); setName(''); setCreating('new') }}/>
     {targetsVisible && (library ? <Targets key={library.root} library={library} id={targetId} select={setTargetId}
       locked={locked} save={saveTarget} error={error} refresh={()=>void refresh()} openNote={openNote}/> :
       <div className="content-page">{error || tr('Opening library…')}<button className="button secondary" disabled={busy} onClick={()=>void refresh()}>{tr("Refresh")}</button></div>)}
     {planner ? <Planner debugMode={debugMode} trashNote={remove} openTarget={openTarget} quick={quick} setQuick={setQuick} openInbox={openInbox} page={planner} source={source} clearSource={clearSource} draft={draft} setDraft={setDraft} library={library} locked={locked} error={error}
     refresh={() => void refresh()} write={write} tasks={tasks} openTask={openTask}
-    delegate={hasProjects ? send : undefined} openNote={openNote}/> : visible && <div className="task-layout docs">
-    <section className="docs-index">
+    delegate={hasProjects ? send : undefined} openNote={openNote}/> : visible && <div className={focused ? "task-layout docs docs-focused" : "task-layout docs"}>
+    {!focused && <section className="docs-index">
       <div className="docs-toolbar">
         <button className="button primary" aria-label={tr("New note")} title={tr("New note")} disabled={!library || locked} onClick={() => {
           setDestination(activeFolder); setName(''); setCreating('new')
@@ -457,10 +470,12 @@ export function Documents({ debugMode, targetsVisible, showTargets, slots, openI
       {pinError && <p role="alert">{pinError}</p>}
       {linkNote && <LinkTargetDialog resource={{kind:'note',path:linkNote.path}} targets={library?.targets??[]} save={saveTarget} close={()=>setLinkNote(undefined)}/>}
       {!!library?.skipped.length && <details><summary>{library.skipped.length} {tr("unavailable or over limit")}</summary>{library.skipped.join(', ')}</details>}
-    </section>
+    </section>}
     <section className="docs-pane">
+      {!note && focusToggle}
       {error && <div role="alert" className="docs-warning">{error}
         {dirty && <div className="actions">
+          <button className="button secondary" disabled={saving || busy} onClick={() => void save()}>{tr("Save")}</button>
           <button className="button secondary" disabled={saving || busy} onClick={() => { setDestination(noteFolder(note!.path)); setName(noteTitle(note!,debugMode)+' copy'); setCreating('copy') }}>{tr("Save a copy")}</button>
           <button className="button secondary" disabled={saving || busy} onClick={() => {
             if (window.confirm(tr("Discard your changes and read from disk?"))) void refresh()
@@ -468,12 +483,12 @@ export function Documents({ debugMode, targetsVisible, showTargets, slots, openI
         </div>}
       </div>}
       {note ? <>
-        <Backlinks resource={{kind:'note',path:note.path}} targets={library?.targets??[]} save={saveTarget} open={openTarget} locked={locked}/>
+        {!focused && <Backlinks resource={{kind:'note',path:note.path}} targets={library?.targets??[]} save={saveTarget} open={openTarget} locked={locked}/>}
         <div className="docs-head">
-          <div><button className="note-folder" title={tr("Move note")} aria-label={tr("Move note")} disabled={locked}
+          <div>{!focused && <button className="note-folder" title={tr("Move note")} aria-label={tr("Move note")} disabled={locked}
               onClick={() => { setDestination(noteFolder(note.path)); setOperation('move') }}>
               {noteFolder(note.path) || tr('Library root')} <ChevronDown size={13}/>
-            </button>
+            </button>}
             {isCalendarNote(note.path) ?
               <input className="calendar-title" aria-label={tr("Note title")} placeholder={tr("Untitled")} readOnly={busy}
                 value={calendarTitle(body)} onChange={e => { setBody(setCalendarTitle(body,e.target.value)) }}
@@ -482,15 +497,10 @@ export function Documents({ debugMode, targetsVisible, showTargets, slots, openI
                   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); void save() }
                 }}/> : <h2>{noteTitle({path:note.path,body},debugMode)}</h2>}
           </div>
-        </div>
-        <div className="actions">
-          <button className="button secondary" disabled={busy || saving || (dirty && !!error)} onClick={() => insertDrawing()}><PencilRuler size={15}/>{tr("Insert drawing")}</button>
-          <button className="button secondary" disabled={busy} onClick={addItem}><ListChecks size={16}/>{tr("Action item")}</button>
-          <button className="button secondary" disabled={!dirty || saving || busy} onClick={() => void save()}>{tr("Save")}</button>
-          <small role="status">{saving ? tr("Saving…") : dirty ? tr("Unsaved changes") : tr("Saved locally")}</small>
           <button className="button secondary docs-delete" disabled={locked} title={tr("Move note to Trash")} onClick={() => void remove()}>
             <Trash2 size={15}/>{tr("Delete note")}
           </button>
+          {focusToggle}
         </div>
         <Suspense fallback={tr('Loading editor…')}>
           <NoteEditor key={JSON.stringify([library!.root,note.path,tr.language])} editor={editor} body={body} busy={busy}
