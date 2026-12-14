@@ -1,11 +1,12 @@
 import { useText } from './language.ts'
-import { AtSign, Bot as BotIcon, MessageCircle, Pin, Reply, Search, Send, Settings, Square, Trash2, Users, X } from 'lucide-react'
+import { AtSign, FileText, Bot as BotIcon, MessageCircle, Pin, Reply, Search, Send, Settings, Square, Trash2, Users, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
-import { chatMemberLimit, chatMessageLimit, type ChatGroupEditInput, type ChatListItem, type ChatMessage, type ChatThreadSnapshot } from '../shared/chat.ts'
+import { noteText } from './note-summary.ts'
+import { chatNoteContextLimit, chatMemberLimit, chatMessageLimit, type ChatGroupEditInput, type ChatListItem, type ChatMessage, type ChatThreadSnapshot } from '../shared/chat.ts'
 import type { PersonalProfile } from '../shared/personal-profile.ts'
 import type { Bot } from '../shared/workflow.ts'
 import { AvatarPicker, useAvatarPicker } from './avatar-picker.tsx'
-import { DialogForm, errorMessage } from './forms.tsx'
+import { Modal, DialogForm, errorMessage } from './forms.tsx'
 import { ProfileAvatar } from './personal-settings.tsx'
 
 type Conversation = { id: string; name: string; group: boolean; botIds: string[]; updatedAt: string; latest?: ChatMessage; pinned?: boolean; avatar?: string | null }
@@ -64,6 +65,74 @@ export function ChatGroupDialog({ bots, close, save, edit }: {
   </DialogForm>
 }
 
+function chatChoices(items:ChatListItem[],bots:Bot[]) {
+  const directs = new Map(items.flatMap((item) => item.conversation.kind === 'direct' ? [[item.conversation.botId, item] as const] : []))
+  const conversations: Conversation[] = [
+    ...items.flatMap(({ conversation, latest }) => conversation.kind === 'group' ? [{
+      id: conversation.id, name: conversation.name, group: true, botIds: conversation.botIds,
+      updatedAt: conversation.updatedAt, latest, pinned: conversation.pinned, avatar: conversation.avatar,
+    }] : []),
+    ...bots.map((bot) => ({
+      id: bot.id, name: bot.name, group: false, botIds: [bot.id],
+      updatedAt: directs.get(bot.id)?.conversation.updatedAt ?? '', latest: directs.get(bot.id)?.latest,
+    })),
+  ]
+  conversations.sort((left, right) => Number(Boolean(right.pinned)) - Number(Boolean(left.pinned)) || right.updatedAt.localeCompare(left.updatedAt) || left.name.localeCompare(right.name))
+  return conversations
+}
+
+export function ShareNoteDialog({bots,title,body,close,sent}:{
+  bots:Bot[]; title:string; body:string; close():void; sent(id:string):void
+}) {
+  const tr=useText()
+  const [items,setItems]=useState<ChatListItem[]>()
+  const [error,setError]=useState('')
+  const [target,setTarget]=useState<Conversation>()
+  const [query,setQuery]=useState('')
+  const [message,setMessage]=useState('')
+  useEffect(()=>{
+    void window.meshwork.listChats().then(setItems).catch(e=>setError(errorMessage(e)))
+  },[])
+  if (!target) {
+    const choices=chatChoices(items??[],bots)
+    const visible=choices.filter(chat=>chat.name.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()))
+    return <Modal title={tr('Forward to chat')} className="forward-dialog" close={close}>
+      <div className="forward-picker">
+        <div className="chat-search"><Search size={15}/>
+          <input autoFocus type="search" aria-label={tr('Search conversations')} placeholder={tr('Search conversations')}
+            value={query} onChange={event=>setQuery(event.target.value)}/>
+        </div>
+        {error ? <p role="alert" className="form-error">{error}</p>
+          : !items ? <small>{tr('Loading conversations…')}</small>
+          : !choices.length ? <small>{tr('Create a bot to start a conversation.')}</small>
+          : !visible.length ? <small>{tr('No matching conversations.')}</small>
+          : <div className="forward-choices" aria-label={tr('Conversations')}>
+            {visible.map(chat=><button type="button" key={chat.id} onClick={()=>setTarget(chat)}>
+              <ChatAvatar small id={chat.id} group={chat.group} avatar={chat.avatar}/>
+              <strong>{chat.name}</strong><small>{chat.group?tr('Group chat'):tr('Direct message')}</small>
+            </button>)}
+          </div>}
+      </div>
+    </Modal>
+  }
+  const text=noteText(body)
+  return <DialogForm title={tr('Send to')} className="forward-dialog" action={tr('Send')} close={close}
+    submit={async()=>{
+      await window.meshwork.sendChatMessage(target.id,{text:message.trim() || tr('Shared note · {}',title),mentions:[],note:{title,body:text}})
+      sent(target.id)
+    }}>
+    <div className="forward-recipient">
+      <ChatAvatar small id={target.id} group={target.group} avatar={target.avatar}/>
+      <strong>{target.name}</strong>
+      <button type="button" onClick={()=>setTarget(undefined)}>{tr('Change conversation')}</button>
+    </div>
+    <div className="share-note-title"><FileText size={18}/><strong>{title}</strong></div>
+    <label>{tr('Message (optional)')}<textarea autoFocus rows={3} maxLength={chatMessageLimit} value={message} onChange={e=>setMessage(e.target.value)}/></label>
+    <small className="muted">{tr('Sends a text snapshot to the conversation and its bots. Later edits and drawing files are excluded.')}</small>
+    {text.length>chatNoteContextLimit && <small>{tr('The chat keeps the full text. Bots receive the first 32,000 characters.')}</small>}
+  </DialogForm>
+}
+
 export function ChatWorkspace({ bots, profile, selected, select, loaded, newBot }: {
   bots: Bot[]; profile: PersonalProfile; selected?: string; select(id: string): void; loaded: boolean; newBot(): void;
 }) {
@@ -91,18 +160,7 @@ export function ChatWorkspace({ bots, profile, selected, select, loaded, newBot 
   }, [])
 
   const botsById = new Map(bots.map((bot) => [bot.id, bot]))
-  const directs = new Map(items.flatMap((item) => item.conversation.kind === 'direct' ? [[item.conversation.botId, item] as const] : []))
-  const conversations: Conversation[] = [
-    ...items.flatMap(({ conversation, latest }) => conversation.kind === 'group' ? [{
-      id: conversation.id, name: conversation.name, group: true, botIds: conversation.botIds,
-      updatedAt: conversation.updatedAt, latest, pinned: conversation.pinned, avatar: conversation.avatar,
-    }] : []),
-    ...bots.map((bot) => ({
-      id: bot.id, name: bot.name, group: false, botIds: [bot.id],
-      updatedAt: directs.get(bot.id)?.conversation.updatedAt ?? '', latest: directs.get(bot.id)?.latest,
-    })),
-  ]
-  conversations.sort((left, right) => Number(Boolean(right.pinned)) - Number(Boolean(left.pinned)) || right.updatedAt.localeCompare(left.updatedAt) || left.name.localeCompare(right.name))
+  const conversations = chatChoices(items,bots)
   const current = selected ? conversations.find(({ id }) => id === selected) : listLoaded ? conversations[0] : undefined
   const visible = conversations.filter(({ name }) => name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()))
   const currentId = current?.id
@@ -233,6 +291,10 @@ function ChatThread({ conversation, bots, profile }: { conversation: Conversatio
                 source?.scrollIntoView({ block: 'nearest' })
               }}><strong>{author(cited)}</strong><span>{cited.text}</span></button>}
               {mine && message.mentions.length > 0 && <div className="chat-mentions">{message.mentions.map((id) => <span key={id}>@{botName(bots, id)}</span>)}</div>}
+              {mine && message.note && <details className="chat-shared-note">
+                <summary><FileText size={16}/>{message.note.title}</summary>
+                <div>{message.note.body}</div>
+              </details>}
               {posted ? <p className="chat-message-text">{message.text}</p> : message.status === 'pending'
                 ? <p className="chat-reply-status"><span aria-hidden="true" />{tr("Writing a reply…")}</p>
                 : <p className="chat-reply-error">{message.error || tr('Could not get a reply.')}</p>}

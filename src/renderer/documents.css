@@ -25,7 +25,7 @@
 .docs.docs-focused { grid-template-columns:minmax(0,1fr) }
 .docs-focused > .docs-pane { padding-inline:max(16px,calc((100% - 820px) / 2)) }
 .docs-pane > .docs-focus-toggle { align-self:flex-end }
-.docs-focus-toggle { flex-shrink:0 }
+.docs-focus-toggle,.docs-share { flex-shrink:0 }
 .docs-pane { padding:24px clamp(16px,3vw,44px) }
 .docs-head, .docs-items > div { display:flex; justify-content:space-between; align-items:center; gap:12px; overflow-wrap:anywhere }
 .docs-head > div:first-child { flex:1; min-width:0 }
@@ -124,3 +124,19 @@ dialog.drawing[open] { display:flex; flex-direction:column; width:100vw; height:
 .docs .note-editor .note-code :is(.hljs-attr,.hljs-attribute,.hljs-variable,.hljs-symbol,.hljs-property) { color:light-dark(#1154a8,#88caff) }
 .docs .note-editor .note-code :is(.hljs-number,.hljs-literal,.hljs-deletion,.hljs-bullet) { color:light-dark(#b4430c,#ffac7e) }
 .docs .note-editor .note-code :is(.hljs-comment,.hljs-quote) { color:var(--muted); font-style:italic }
+
+.library-shortcuts button small { margin-left:auto; color:var(--muted) }
+.docs .row-tags:not(.empty-icon) { color:var(--accent); font-size:11px }
+.note-tags,.note-tag,.note-tags button { display:flex; align-items:center; gap:6px }
+.note-tags { flex-wrap:wrap; flex:none; max-height:100px; overflow:auto }
+.note-tag { gap:0; border-radius:16px; background:color-mix(in srgb,var(--accent) 9%,transparent); max-width:100% }
+.note-tags button { border:none; background:transparent; color:var(--muted); font-size:12px; border-radius:14px; padding:5px 9px; overflow-wrap:anywhere }
+.note-tag button { color:var(--accent) }
+.note-tag button + button { padding-left:2px }
+.note-tags button:hover:enabled,.note-tags .add-tag { background:var(--raised); color:var(--ink) }
+.note-tags .add-tag { anchor-name:--tag-button }
+.tag-picker { position-anchor:--tag-button; inset:auto; top:calc(anchor(bottom) + 4px); left:anchor(left); position-try-fallbacks:flip-inline,flip-block,flip-block flip-inline; margin:0; width:240px; max-height:260px; padding:8px; color:var(--ink); background:var(--surface); border:1px solid var(--line); border-radius:12px; box-shadow:0 6px 24px #0002 }
+.tag-picker input { padding:7px 9px; margin-bottom:4px; font-size:13px }
+.tag-picker button { width:100%; color:var(--ink); padding-block:7px; border-radius:7px; text-align:left }
+.tag-picker button small { margin-left:auto }
+.tag-picker > small { display:block; padding:6px }

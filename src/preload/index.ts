@@ -15,6 +15,7 @@ const api: DesktopApi = {
   useCloudLibrary: () => ipcRenderer.invoke(channels.useCloudLibrary),
   changeLibrary: input => ipcRenderer.invoke(channels.changeLibrary,input),
   chooseLibrary: () => ipcRenderer.invoke(channels.chooseLibrary),
+  exportNotePdf: input => ipcRenderer.invoke(channels.exportNotePdf, input),
   trashNote: input => ipcRenderer.invoke(channels.trashNote, input),
   saveNote: (input) => ipcRenderer.invoke(channels.saveNote, input),
   load: () => ipcRenderer.invoke(channels.load),

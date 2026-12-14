@@ -9,6 +9,7 @@ export const channels = {
   useCloudLibrary: 'meshwork:cloud-library',
   changeLibrary: 'meshwork:change-library',
   chooseLibrary: 'meshwork:choose-library',
+  exportNotePdf: 'meshwork:export-note-pdf',
   trashNote: 'meshwork:trash-note',
   saveNote: 'meshwork:save-note',
   load: 'meshwork:load',

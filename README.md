@@ -57,7 +57,13 @@ Choose **Personal settings → Language** to preview English (default) or Simpli
 
 On macOS a fresh library defaults to **iCloud Drive → Meshwork** when available. Existing selections and nonempty local libraries stay in place. In **Personal settings → Document library**, use **Use iCloud Drive / Meshwork** or **Choose library** to switch without transferring existing files.
 
-Use the folder button beside the filter to create folders, including nested paths. Select a folder to rename it or delete it when empty. Choose a destination in **New note**, or click the folder above a note title to move it within the library. Open today's note with **… → Daily note**. Search titles and text, filter by folder or `#tag`, and use **Open items** to find notes with unfinished Markdown checkboxes. **New task** copies just that item's text into the task form for review. Completion remains manual.
+Use the folder button beside the filter to create folders, including nested paths. Select a folder to rename it or delete it when empty. Choose a destination in **New note**, or click the folder above a note title to move it within the library. Open today's note with **… → Daily note**. Search titles, text and tags, filter by folder or tag, and use **Open items** to find notes with unfinished Markdown checkboxes. **New task** copies just that item's text into the task form for review. Completion remains manual.
+
+Choose **Add tag** below a note title to select a tag or type a new name and press Enter. Click a tag to filter notes or × to remove it. New notes inherit the active tag filter. Tags live in a hidden comment at the end of the Markdown file. Headings and inline `#` text never create tags.
+
+Choose **… → Export PDF** on a note in the list to save an A4 PDF. Embedded drawings use their saved previews. External images appear as text. The same menu contains **Move to Trash**.
+
+Use **Forward** next to the focus button to choose a direct or group conversation. Add an optional message and select **Send**. The expandable card keeps a text snapshot. Later edits and drawing files stay out of the conversation. For long notes, bots receive the first 32,000 characters on the initial turn.
 
 Use the panel button beside the note title or press `⌘\` (Windows/Linux `Ctrl+\`) to toggle focus mode. It hides the note list, folder and tag shortcuts, note path and linked targets. This device remembers the setting. Use `⌘K` or `Ctrl+K` to search without leaving focus mode.
 

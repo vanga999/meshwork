@@ -103,3 +103,21 @@ button.chat-quote:hover { background: light-dark(#30406718, #16191fcc); color: v
 .chat-group-avatar-editor h3 { font-size: 13px; }
 .chat-group-avatar-editor .chat-avatar { width: 56px; height: 56px; }
 .chat-group-avatar-editor .avatar-crop-preview { border-radius: 11px; }
+.share-note-title,.chat-shared-note summary { display:flex; align-items:center; gap:8px; font-size:14px; overflow-wrap:anywhere }
+.share-note-title svg,.chat-shared-note svg { flex:none; color:var(--accent) }
+.chat-shared-note { margin-bottom:6px; background:var(--surface); border-radius:8px; padding:10px; min-width:min(240px,45vw) }
+.chat-shared-note summary { cursor:pointer; font-weight:600 }
+.chat-shared-note summary::after { content:'›'; margin-left:auto; color:var(--muted) }
+.chat-shared-note[open] summary::after { transform:rotate(90deg) }
+.chat-shared-note > div { white-space:pre-wrap; overflow-wrap:anywhere; max-height:45vh; overflow:auto; margin-top:8px; font-size:14px; line-height:1.65 }
+.forward-dialog { width:420px }
+.forward-picker { padding:16px; display:grid; gap:12px; min-height:200px; align-content:start }
+.forward-picker .chat-search input { padding-block:9px; font-size:14px }
+.forward-choices { overflow:auto; max-height:min(50vh,380px) }
+.forward-choices button,.forward-recipient { display:flex; gap:10px; align-items:center; font-size:14px }
+.forward-choices button { width:100%; padding:9px 8px; background:none; color:inherit; border:0; border-radius:8px; text-align:left }
+.forward-choices button:hover,.forward-choices button:focus-visible,.forward-dialog .share-note-title { background:var(--raised) }
+.forward-choices strong,.forward-recipient strong { min-width:0; overflow-wrap:anywhere }
+.forward-choices small,.forward-recipient button { margin-left:auto; flex:none; color:var(--muted); font-size:12px }
+.forward-recipient button { color:var(--accent); border:0; background:none }
+.forward-dialog .share-note-title { padding:12px; border-radius:8px }

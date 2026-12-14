@@ -236,3 +236,34 @@ test('trash confirmation details are opt-in for new and existing profiles', () =
   assert.match(detail!,/1 action item/)
   assert.match(detail!,/iCloud/)
 })
+
+test('tags survive reload, edits and moves independently of Markdown headings',async t=>{
+  const root=await library(t)
+  const body='# 周会\r\n## Plan\r\n#legacy\r\n- [ ] 联调\r\n'
+  const note=await writeNote(root,{root,path:'notes.md',body,revision:null})
+  assert.equal(note.tags,undefined)
+  const tags=['英语学习','Weekly review','pre--test']
+  const tagged=await writeNote(root,{root,...note,tags:[...tags,'英语学习']})
+  assert.notEqual(note.revision,tagged.revision)
+  assert.deepEqual(tagged.tags,tags)
+  assert.equal(tagged.body,body)
+  await assert.rejects(writeNote(root,{root,...note,tags:[]}),/changed outside/)
+  const edited=await writeNote(root,{root,...tagged,body:toggleAction(body,actions(body)[0])})
+  await mkdir(join(root,'Folder'))
+  await changeLibrary(root,{root,...edited,kind:'move',folder:'Folder'})
+  const [moved]=(await scanLibrary(root)).notes
+  assert.deepEqual(moved.tags,tags)
+  assert.equal(moved.body,body.replace('[ ]','[x]'))
+  await writeNote(root,{root,...moved,tags:[]})
+  assert.equal(await readFile(join(root,moved.path),'utf8'),moved.body)
+})
+
+test('invalid tags cannot alter Markdown and metadata counts toward the size limit',async t=>{
+  const root=await library(t)
+  const input={root,path:'test.md',revision:null,body:'# Title\n<!--meshwork-tags: [bad]-->'}
+  for(const tag of ['#tag','a/b',' ','bad\nline','-->','x'.repeat(65)]) {
+    await assert.rejects(writeNote(root,{...input,tags:[tag]}))
+  }
+  await assert.rejects(writeNote(root,{...input,body:'a'.repeat(maxNoteBytes),tags:['test']}),/1 MiB/)
+  assert.equal((await writeNote(root,input)).body,input.body)
+})

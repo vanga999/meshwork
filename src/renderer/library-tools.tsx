@@ -2,15 +2,15 @@ import { useText } from './language.ts'
 import { createPortal } from 'react-dom'
 import { useEffect, useState } from 'react'
 import { ChevronRight, FileText, Folder, ListChecks, Search, SquarePen } from 'lucide-react'
-import { sidebarFolders, noteFolder, noteLabel, type Note } from '../shared/library.ts'
+import { sidebarFolders, noteLabel, type Note } from '../shared/library.ts'
 import type { Task } from '../shared/workflow.ts'
 import { Modal } from './forms.tsx'
 
 export type ToolSlots = { toolbar: HTMLElement | null; sidebar: HTMLElement | null; librarySettings: HTMLElement | null }
-type Entry = { note: Note; text: string; tags: string[] }
+type Entry = { note: Note; text: string }
 
-export function LibraryTools({ debugMode, folders, slots, entries, tasks, locked, open, openTask, create }: {
-  debugMode:boolean; folders:string[]; slots: ToolSlots; entries: Entry[]; tasks: Task[]; locked: boolean
+export function LibraryTools({ debugMode, folders, slots, entries, counts, tasks, locked, open, openTask, create }: {
+  debugMode:boolean; folders:string[]; slots: ToolSlots; entries: Entry[]; counts:[string,number][]; tasks: Task[]; locked: boolean
   open(note: Note | undefined, scope?: string): void; openTask(task: Task): void; create(): void
 }) {
   const tr=useText()
@@ -26,16 +26,7 @@ export function LibraryTools({ debugMode, folders, slots, entries, tasks, locked
     window.addEventListener('keydown',shortcut)
     return () => window.removeEventListener('keydown',shortcut)
   }, [])
-  const folderEntries = new Map<string,Note | undefined>(sidebarFolders(folders,debugMode).map(f => [f,undefined]))
-  const tags = new Map<string,Note>()
-  for (const entry of entries) {
-    let path = noteFolder(entry.note.path)
-    while (path && !folderEntries.get(path)) {
-      if (folderEntries.has(path)) folderEntries.set(path,entry.note)
-      path = path.slice(0,path.lastIndexOf('/',path.length-2)+1)
-    }
-    for (const tag of entry.tags) if (!tags.has(tag)) tags.set(tag,entry.note)
-  }
+  const paths = sidebarFolders(folders,debugMode)
   const query = search?.trim().toLowerCase()
   const results = search === undefined ? [] : [
     ...entries.filter(e => !query || e.text.includes(query)).slice(0,10).map(({note}) => ({
@@ -53,12 +44,18 @@ export function LibraryTools({ debugMode, folders, slots, entries, tasks, locked
       <button className="icon-button" title={tr("New note")} aria-label={tr("Create document")} disabled={locked} onClick={create}><SquarePen size={16}/></button>
     </>, slots.toolbar)}
     {slots.sidebar && createPortal(<>
-      {[folderEntries,tags].map((items,i) => items.size > 0 && <details open key={i}>
-        <summary>{i ? tr("Tags") : tr("Folders")} <ChevronRight size={12}/></summary>
-        {Array.from(items,([key,note]) => <button key={key} title={key} disabled={locked} onClick={() => open(note,key)}>
-          {i ? <i/> : <Folder size={16}/>}<span>{i ? key.slice(1) : key.slice(0,-1)}</span>
+      {!!paths.length && <details open>
+        <summary>{tr("Folders")} <ChevronRight size={12}/></summary>
+        {paths.map(path => <button key={path} title={path} disabled={locked} onClick={() => open(undefined,path)}>
+          <Folder size={16}/><span>{path.slice(0,-1)}</span>
         </button>)}
-      </details>)}
+      </details>}
+      {!!counts.length && <details open>
+        <summary>{tr("Tags")} <ChevronRight size={12}/></summary>
+        {counts.map(([tag,count]) => <button key={tag} title={tag} disabled={locked} onClick={() => open(undefined,tag)}>
+          <i/><span>{tag}</span><small>{count}</small>
+        </button>)}
+      </details>}
     </>, slots.sidebar)}
     {search !== undefined && <Modal title={tr("Search")} close={close} className="search-dialog">
       <input autoFocus type="search" aria-label={tr("Search notes and tasks")} placeholder={tr("Search notes and tasks…")} value={search}

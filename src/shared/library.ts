@@ -9,12 +9,15 @@ export const noteTarget = z.object({
   path: z.string().min(1).max(1024),
   revision: z.string().length(64),
 })
+export const tagName = z.string().trim().min(1).max(64).regex(/^[\p{L}\p{N}_-][\p{L}\p{M}\p{N}_ -]*$/u)
+export const noteTags = z.array(tagName).transform(tags=>[...new Set(tags)])
 export const noteWrite = noteTarget.extend({
   revision: noteTarget.shape.revision.nullable(),
   body: z.string().max(maxNoteBytes),
+  tags: noteTags.optional(),
 })
 export type NoteWrite = z.infer<typeof noteWrite>
-export type Note = { path: string; revision: string; body: string; modified: number }
+export type Note = { path: string; revision: string; body: string; tags?: string[]; modified: number }
 export type Library = { targets?: Target[]; root: string; folders: string[]; notes: Note[]; boards: BoardInfo[]; skipped: string[] }
 export interface LibraryApi {
   loadBoard(input: BoardTarget): Promise<Board>
@@ -25,6 +28,7 @@ export interface LibraryApi {
   useCloudLibrary(): Promise<Library>
   changeLibrary(input:LibraryChange): Promise<Library>
   chooseLibrary(): Promise<Library | null>
+  exportNotePdf(input: z.infer<typeof noteTarget>): Promise<void>
   trashNote(input: z.infer<typeof noteTarget>): Promise<boolean>
   saveNote(input: NoteWrite): Promise<Note>
 }

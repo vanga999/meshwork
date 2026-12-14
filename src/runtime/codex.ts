@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { resultSchema } from '../shared/workflow.ts'
 import type { AgentEndpoint } from './agent-endpoint.ts'
 import { agentPrompt, agentResultSchema } from './agent-prompt.ts'
+import { codexModel } from './codex-model.ts'
 import { CodexRpc, type Message } from './codex-rpc.ts'
 import type { Execution, StepExecutor } from './workflow-engine.ts'
 
@@ -79,10 +80,13 @@ export class CodexExecutor implements StepExecutor {
       await rpc.request('initialize', { clientInfo: { name: 'meshwork', title: 'Meshwork', version: '0.1.0' }, capabilities: null })
       signal.throwIfAborted()
       rpc.notify('initialized')
+      const model = await codexModel(rpc,workspace,execution.agent.model,!!endpoint)
+      signal.throwIfAborted()
+      if (model && !execution.agent.model) onActivity({label:'Using Codex account default',detail:model})
       const settings = {
         cwd: workspace, sandbox: step.access,
         ...(execution.chatPrompt !== undefined ? { approvalPolicy: 'never', ephemeral: true } : { approvalPolicy: 'on-request', approvalsReviewer: 'user' }),
-        model: execution.agent.model, modelProvider: endpoint ? endpointProvider : undefined,
+        model, modelProvider: endpoint ? endpointProvider : undefined,
       }
       const resumeId = execution.followUp?.threadId
       const resumed = resumeId ? await rpc.request('thread/resume', { ...settings, threadId: resumeId, excludeTurns: true }).catch((error: Error) => {
