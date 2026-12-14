@@ -257,7 +257,8 @@ export function Planner({ debugMode, trashNote, openTarget, openInbox, quick, se
     window.addEventListener('focus',refreshApple)
     return () => { clearInterval(timer); window.removeEventListener('focus',refreshApple) }
   },[enabled,selection])
-  const dates = page === 'calendar' && !week ? monthGrid(day) : [day]
+  const dates = daily ? Array.from({length:12},(_,i) => shiftDay(day,i))
+    : page === 'calendar' && !week ? monthGrid(day) : [day]
   const events = useAgenda('events',enabled ? selection.events : [],dates[0],dates.length,refreshKey)
   const reminders = useAgenda('reminders',enabled ? selection.reminders : [],dates[0],dates.length,refreshKey)
   const items = useMemo(() => dates.length > 1 ? monthItems(rows,events?.entries ?? [],reminders?.entries ?? []) : new Map<string,MonthItem[]>(),
@@ -288,10 +289,12 @@ export function Planner({ debugMode, trashNote, openTarget, openInbox, quick, se
     </div>
     {daily && <>
       <div className="day-strip">
-        {Array.from({length:12},(_,i) => {
-          const key = shiftDay(day,i)
+        {dates.map((key,i) => {
           const date = new Date(key+'T12:00:00')
-          return <button key={key} aria-pressed={i === 0} aria-label={dateLabel(key,tr.language)} onClick={() => setOffset(offset+i)}>
+          const hasItems = items.has(key)
+          return <button key={key} aria-pressed={i === 0} aria-label={dateLabel(key,tr.language)}
+            className={hasItems ? 'has-items' : undefined} aria-description={hasItems ? tr("Has scheduled items") : undefined}
+            onClick={() => setOffset(offset+i)}>
             <strong>{date.getDate()}</strong><span>{date.toLocaleDateString(tr.language,{weekday:'short'})}</span>
           </button>
         })}
@@ -373,12 +376,11 @@ export function Planner({ debugMode, trashNote, openTarget, openInbox, quick, se
         {!unscheduled.length && <p className="muted">{tr("Your inbox is clear.")}</p>}
         {unscheduled.length > 8 && <button className="plan-link" onClick={() => { setFilter('Unscheduled'); openInbox() }}>{tr("Show all")} {unscheduled.length} {tr('items')}</button>}
       </section>
-      <section className="plan-group recent-notes"><h3>{tr("Recent notes")}</h3>
+      {recent.length > 0 && <section className="plan-group recent-notes"><h3>{tr("Recent notes")}</h3>
         {recent.map(n => <button key={n.path} disabled={locked} title={noteLabel(n)} onClick={() => openNote(n)}>
           <FileText size={16}/><span>{n.body.match(/^# (.+)/m)?.[1] || n.path.split('/').pop()?.slice(0,-3)}</span>
         </button>)}
-        <button onClick={() => openNote()}><ArrowUpRight size={16}/>{tr("Documents")}</button>
-      </section>
+      </section>}
     </aside>}
     {calendarDraft && <CalendarEditor draft={calendarDraft} task={add} close={() => setCalendarDraft(undefined)} saved={next => {
       setCalendarDraft(undefined)
