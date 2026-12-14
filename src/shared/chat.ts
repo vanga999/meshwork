@@ -1,6 +1,8 @@
 import { z } from 'zod'
 import { avatarSchema } from './avatar.ts'
 
+export const chatNoteContextLimit = 32_000
+const sharedNote = z.object({ title:z.string().trim().min(1).max(1024), body:z.string().max(1024 * 1024) })
 export const chatMessageLimit = 12_000
 export const chatMemberLimit = 30
 const groupName = z.string().trim().min(1, 'Enter a group name.').max(100)
@@ -23,6 +25,7 @@ export const chatMessageSchema = z.object({
   text: z.string().trim().min(1, 'Enter a message.').max(chatMessageLimit),
   mentions: z.array(z.uuid()).max(chatMemberLimit),
   quoteId: z.uuid().optional(),
+  note: sharedNote.optional(),
 })
 
 export type ChatGroupInput = z.input<typeof chatGroupSchema>
@@ -40,7 +43,7 @@ export type ChatMessage = {
   createdAt: string
   text: string
 } & (
-  | { sender: 'user'; mentions: string[]; quoteId?: string }
+  | { sender: 'user'; mentions: string[]; quoteId?: string; note?: ChatMessageInput['note'] }
   | { sender: 'bot'; botId: string; status: 'pending' | 'completed' | 'failed'; error?: string }
 )
 

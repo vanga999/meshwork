@@ -1,3 +1,4 @@
+import { exportNotePdf } from './export-note.ts'
 import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import { queryApple, writeApple } from '../runtime/apple.ts'
@@ -121,6 +122,7 @@ else {
       const saved = store.getSetting(personalProfileSetting)
       return saved ? personalProfileSchema.parse(JSON.parse(saved)) : defaultPersonalProfile
     }
+    register(channels.exportNotePdf, async input => exportNotePdf(window!,await libraryRoot(),input,loadPersonalProfile().debugMode))
     register(channels.trashNote, input => queueLibraryChange(root => trashNote(root, input, async note => {
       const { response } = await dialog.showMessageBox(window!, {
         type: 'warning', message: 'Move this note to Trash?',

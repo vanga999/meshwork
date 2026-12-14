@@ -1,3 +1,4 @@
+import { ShareNoteDialog } from './chat.tsx'
 import { useText } from './language.ts'
 import { Backlinks, LinkTargetDialog, Targets } from './targets.tsx'
 import type { TargetWrite } from '../shared/targets.ts'
@@ -6,30 +7,28 @@ import { FolderDialog, FolderPicker } from './folders.tsx'
 import { Drawing } from './drawing.tsx'
 import { boardLink, checkBoard, embeddedPath, emptyBoard, maxBoardBytes, type Board } from '../shared/boards.ts'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { PanelLeftClose, PanelLeftOpen, Pin, PinOff, Copy, Target, FolderInput, FolderPlus, FolderPen, ChevronDown, BookOpen, Ellipsis, PencilRuler, Upload, CalendarDays, FolderOpen, Plus, RefreshCw, Play, Trash2 } from 'lucide-react'
+import { FileDown, Maximize2, Minimize2, Forward, Pin, PinOff, Copy, Target, FolderInput, FolderPlus, FolderPen, ChevronDown, BookOpen, Ellipsis, PencilRuler, Upload, CalendarDays, FolderOpen, Plus, RefreshCw, Play, Trash2 } from 'lucide-react'
 import { libraryFolders, calendarTitle, setCalendarTitle, isCalendarNote, noteTitle, noteFolder, noteLabel, actions, toggleAction, type Library, type Note } from '../shared/library.ts'
 import { dayKey, reschedule, type Action, type ItemSource, type PlannerPage } from '../shared/planner.ts'
-import type { Task } from '../shared/workflow.ts'
+import type { Bot, Task } from '../shared/workflow.ts'
 import { LibraryTools, type ToolSlots } from './library-tools.tsx'
 import { Planner } from './planner.tsx'
 import { DialogForm, errorMessage } from './forms.tsx'
 import { folderPins, loadPins, renamePins, storePins } from './note-pins.ts'
+import { noteSummary, previewText } from './note-summary.ts'
+import { NoteTagBar } from './note-tag-bar.tsx'
+import { tagCounts } from './note-tags.ts'
 import './documents.css'
 
 const focusKey = 'meshwork.documents-focus'
 const NoteEditor = lazy(() => import('./note-editor.tsx'))
 const folder = (path: string) => path.slice(0, path.lastIndexOf('/') + 1)
 const title = (path: string) => path.slice(folder(path).length, -3)
-const isTag = (scope:string) => scope.startsWith('#') && !scope.endsWith('/')
-const tags = (body: string) => Array.from(body.matchAll(/(?:^|\s)(#[\p{L}\p{N}_-]+)/gu), m => m[1])
+// Folder scopes always end in '/', which tag names cannot contain.
+const isTag = (scope:string) => !!scope && !scope.endsWith('/')
 
-function noteSummary(body: string) {
-  return body.replace(/^# .*\n/, '').replace(/ <!--mw:.*?-->/g,'')
-    .replace(/\[!\[Drawing\]\(assets\/[\da-f-]+\.excalidraw\.png\)\]\(assets\/[\da-f-]+\.excalidraw\)/g,'[Drawing]')
-    .trim().slice(0,100)
-}
-
-export function Documents({ debugMode, targetsVisible, showTargets, slots, openInbox, visible, hasProjects, delegate, planner, tasks, openTask, showDocuments, source, clearSource }: {
+export function Documents({ bots, openChat, debugMode, targetsVisible, showTargets, slots, openInbox, visible, hasProjects, delegate, planner, tasks, openTask, showDocuments, source, clearSource }: {
+  bots:Bot[]; openChat(id:string):void
   debugMode:boolean; targetsVisible:boolean; showTargets():void
   slots: ToolSlots; openInbox(): void
   visible: boolean; hasProjects: boolean; delegate(objective: string, item: ItemSource): void
@@ -64,6 +63,7 @@ export function Documents({ debugMode, targetsVisible, showTargets, slots, openI
     try { storePins(library.root,next); setPinError('') }
     catch { setPinError(tr("Could not save pinned notes on this device.")) }
   }
+  const [tags,setTags] = useState<string[]>([])
   const [body, setBody] = useState('')
   const [search, setSearch] = useState('')
   const [openOnly, setOpenOnly] = useState(false)
@@ -80,6 +80,7 @@ export function Documents({ debugMode, targetsVisible, showTargets, slots, openI
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [saving, setSaving] = useState(false)
+  const [sharing,setSharing] = useState(false)
   const [focused,setFocused] = useState(() => localStorage.getItem(focusKey) === 'true')
   useEffect(() => {
     localStorage.setItem(focusKey,String(focused))
@@ -99,15 +100,19 @@ export function Documents({ debugMode, targetsVisible, showTargets, slots, openI
   const focusToggle = <button type="button" className="icon-button docs-focus-toggle"
     aria-label={focusLabel} aria-expanded={!focused} title={focusLabel + (window.meshwork.platform === 'darwin' ? ' (⌘\\)' : ' (Ctrl+\\)')}
     onClick={() => setFocused(value => !value)}>
-    {focused ? <PanelLeftOpen size={18}/> : <PanelLeftClose size={18}/>}
+    {focused ? <Minimize2 size={18}/> : <Maximize2 size={18}/>}
   </button>
   const editor = useRef<import('@codemirror/view').EditorView>(null)
-  const dirty = !!note && body !== note.body
+  const dirty = !!note && (body !== note.body || JSON.stringify(tags)!==JSON.stringify(note.tags??[]))
   const locked = dirty || saving || busy || !!drawing
   const items = useMemo(() => actions(body), [body])
   const index = useMemo(() => (library?.notes ?? []).map(n => ({
-    note: n, text: (noteLabel(n,debugMode) + '\n' + n.body).toLowerCase(), tags: tags(n.body), pending: actions(n.body).filter(i => !i.done),
+    note: n, text: (noteLabel(n,debugMode) + '\n' + n.body + '\n' + (n.tags??[]).join(' ')).toLowerCase(), tags: n.tags??[], pending: actions(n.body).filter(i => !i.done),
   })), [library,debugMode])
+  const counts = useMemo(() => tagCounts(index), [index])
+  useEffect(() => {
+    if (isTag(scope) && !counts.some(([tag])=>tag===scope)) setScope('')
+  }, [counts,scope])
   const filtered = index.filter(n => (!openOnly || n.pending.length > 0) && (!scope || (isTag(scope) ? n.tags.includes(scope) : noteFolder(n.note.path).startsWith(scope)))
     && n.text.includes(search.trim().toLowerCase()))
 
@@ -120,7 +125,7 @@ export function Documents({ debugMode, targetsVisible, showTargets, slots, openI
 
   const listedBoards = useMemo(() => (library?.boards ?? []).filter(b =>
     !embeddedPath.test(b.path) || !!search.trim() || scope.endsWith('assets/')), [library,search,scope])
-  const boards = listedBoards.filter(b => !openOnly && b.path.startsWith(scope)
+  const boards = listedBoards.filter(b => !openOnly && !isTag(scope) && b.path.startsWith(scope)
     && b.path.toLowerCase().includes(search.trim().toLowerCase()))
 
   function indexDrawing(board: Board) {
@@ -172,6 +177,7 @@ export function Documents({ debugMode, targetsVisible, showTargets, slots, openI
 
   function select(next?: Note) {
     setNote(next)
+    setTags(next?.tags??[])
     setBody(next?.body ?? '')
     setError('')
   }
@@ -194,7 +200,7 @@ export function Documents({ debugMode, targetsVisible, showTargets, slots, openI
     popup.querySelector('button')?.focus({preventScroll:true})
   }
 
-  function noteAction(action:'pin'|'link'|'move'|'copy'|'trash') {
+  function noteAction(action:'pin'|'link'|'move'|'copy'|'pdf'|'trash') {
     menu.current?.hidePopover()
     const n=menuNote
     if (!n || locked || !library?.notes.includes(n)) return
@@ -206,6 +212,12 @@ export function Documents({ debugMode, targetsVisible, showTargets, slots, openI
       return
     }
     if (action==='link') return setLinkNote(n)
+    if (action==='pdf') {
+      setBusy(true)
+      void window.meshwork.exportNotePdf({root:library.root,path:n.path,revision:n.revision})
+        .catch(e=>setError(errorMessage(e))).finally(()=>setBusy(false))
+      return
+    }
     if (action==='trash') return void remove(n)
     if (n!==note) select(n)
     setDestination(noteFolder(n.path))
@@ -289,7 +301,7 @@ export function Documents({ debugMode, targetsVisible, showTargets, slots, openI
     if (!library || !note || !dirty || saving || busy || creating) return
     setSaving(true)
     try {
-      update(await window.meshwork.saveNote({ root: library.root, path: note.path, revision: note.revision, body }))
+      update(await window.meshwork.saveNote({ root: library.root, path: note.path, revision: note.revision, body, tags }))
     } catch (e) { setError(errorMessage(e)) }
     finally { setSaving(false) }
   }
@@ -298,7 +310,7 @@ export function Documents({ debugMode, targetsVisible, showTargets, slots, openI
     if (!dirty || error || saving || busy || creating) return
     const timer = setTimeout(() => void save(), 650)
     return () => clearTimeout(timer)
-  }, [body, dirty, error, saving, busy, creating])
+  }, [body, tags, dirty, error, saving, busy, creating])
 
   async function remove(target = note) {
     if (!library || !target || locked) return false
@@ -319,17 +331,18 @@ export function Documents({ debugMode, targetsVisible, showTargets, slots, openI
     finally { setBusy(false) }
   }
 
-  async function create(path: string, content: string) {
+  async function create(path: string, content: string, initialTags:string[] = []) {
     if (!library) return
     setBusy(true)
     try {
-      const saved = await window.meshwork.saveNote({ root: library.root, path, revision: null, body: content })
+      const saved = await window.meshwork.saveNote({ root: library.root, path, revision: null, body: content, tags:initialTags })
       update(saved)
       setBody(saved.body)
+      setTags(saved.tags??[])
       setCreating(undefined)
       setOpenOnly(false)
       setSearch('')
-      setScope(noteFolder(saved.path))
+      setScope(isTag(scope) && saved.tags?.includes(scope) ? scope : noteFolder(saved.path))
     } finally { setBusy(false) }
   }
 
@@ -345,9 +358,10 @@ export function Documents({ debugMode, targetsVisible, showTargets, slots, openI
     if (!library || locked) throw new Error(tr("Finish saving your document first."))
     setBusy(true)
     try {
-      const saved = await window.meshwork.saveNote({ root: library.root, path, revision, body: content })
+      const saved = await window.meshwork.saveNote({ root: library.root, path, revision, body: content, tags:library.notes.find(n=>n.path===path)?.tags })
       update(saved)
       setBody(saved.body)
+      setTags(saved.tags??[])
       return saved
     } catch (e) {
       setError(errorMessage(e))
@@ -370,14 +384,15 @@ export function Documents({ debugMode, targetsVisible, showTargets, slots, openI
     showDocuments()
   }
 
-  function noteRow({note:n,pending}: (typeof index)[number]) {
+  function noteRow({note:n,pending,tags}: (typeof index)[number]) {
     return <div className="note-row" key={n.path} onContextMenu={event=>{
       event.preventDefault()
       showNoteMenu(n,event.currentTarget,{x:event.clientX,y:event.clientY})
     }}>
       <button disabled={locked} className={n.path === note?.path ? 'current' : ''} onClick={() => select(n)}>
         <b>{pins.has(n.path) && <Pin size={13} className="note-pin" aria-label={tr("Pinned in folder")}/>}{noteTitle(n,debugMode)}</b><span>{noteFolder(n.path)} {new Date(n.modified).toLocaleDateString(tr.language)}</span>
-        <span>{openOnly ? pending.map(i => i.text).join(" · ") : noteSummary(n.body)}</span>
+        <span>{openOnly ? pending.map(i => previewText(i.text)).join(" · ") : noteSummary(n.body)}</span>
+        {!!tags.length && <span className="row-tags">{tags.join(' · ')}</span>}
       </button>
       <button className="icon-button note-actions" title={tr("Note actions")} aria-label={tr("Note actions for")+' '+noteTitle(n,debugMode)}
         disabled={locked} popoverTarget="note-actions" onClick={event=>{
@@ -398,7 +413,7 @@ export function Documents({ debugMode, targetsVisible, showTargets, slots, openI
       <small className="muted">{dirty || saving ? tr("Finish saving your note before switching libraries.") : tr("Switching libraries takes effect immediately. Existing files stay in place.")}</small>
       {error && <p role="alert" className="form-error">{error}</p>}
     </>,slots.librarySettings)}
-    <LibraryTools debugMode={debugMode} folders={folders} slots={focused ? {...slots,sidebar:null} : slots} entries={index} tasks={tasks} locked={locked || !library} open={openNote} openTask={openTask}
+    <LibraryTools debugMode={debugMode} folders={folders} slots={focused ? {...slots,sidebar:null} : slots} entries={index} counts={counts} tasks={tasks} locked={locked || !library} open={openNote} openTask={openTask}
       create={() => { showDocuments(); setDestination(activeFolder); setName(''); setCreating('new') }}/>
     {targetsVisible && (library ? <Targets key={library.root} library={library} id={targetId} select={setTargetId}
       locked={locked} save={saveTarget} error={error} refresh={()=>void refresh()} openNote={openNote}/> :
@@ -437,7 +452,7 @@ export function Documents({ debugMode, targetsVisible, showTargets, slots, openI
       }}>
         <option value="">{tr("All documents (")}{index.length + listedBoards.length})</option>
         <optgroup label={tr("Folders")}>{folders.map(f => <option key={f}>{f}</option>)}</optgroup>
-        <optgroup label={tr("Tags")}>{[...new Set(index.flatMap(n => n.tags))].sort().map(t => <option key={t}>{t}</option>)}</optgroup>
+        <optgroup label={tr("Tags")}>{counts.map(([tag,count]) => <option key={tag} value={tag}>{tag} ({count})</option>)}</optgroup>
       </select>
       <button className="icon-button" title={tr("New folder")} aria-label={tr("New folder")} disabled={!library || locked} onClick={() => setOperation('create')}><FolderPlus size={17}/></button>
       {activeFolder && !virtualCalendar && <>
@@ -465,6 +480,7 @@ export function Documents({ debugMode, targetsVisible, showTargets, slots, openI
         <button onClick={()=>noteAction('link')}><Target size={16}/>{tr("Link to target")}</button>
         <button onClick={()=>noteAction('move')}><FolderInput size={16}/>{tr("Move note")}</button>
         <button onClick={()=>noteAction('copy')}><Copy size={16}/>{tr("Save a copy")}</button>
+        <button onClick={()=>noteAction('pdf')}><FileDown size={16}/>{tr("Export PDF")}</button>
         <button onClick={()=>noteAction('trash')} className="task-menu-delete"><Trash2 size={16}/>{tr("Move to Trash")}</button>
       </div>
       {pinError && <p role="alert">{pinError}</p>}
@@ -497,11 +513,15 @@ export function Documents({ debugMode, targetsVisible, showTargets, slots, openI
                   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); void save() }
                 }}/> : <h2>{noteTitle({path:note.path,body},debugMode)}</h2>}
           </div>
-          <button className="button secondary docs-delete" disabled={locked} title={tr("Move note to Trash")} onClick={() => void remove()}>
-            <Trash2 size={15}/>{tr("Delete note")}
-          </button>
+          <button type="button" className="icon-button docs-share" title={tr("Forward to chat")} aria-label={tr("Forward to chat")}
+            disabled={locked} onClick={()=>setSharing(true)}><Forward size={18} aria-hidden="true"/></button>
           {focusToggle}
         </div>
+        {!focused && <NoteTagBar key={note.path} tags={tags} counts={counts} locked={locked} busy={busy}
+          change={next=>{
+            setTags(next)
+            if (isTag(scope) && !next.includes(scope)) setScope('')
+          }} filter={tag=>{setScope(scope===tag?'':tag); setSearch(''); setOpenOnly(false)}}/>}
         <Suspense fallback={tr('Loading editor…')}>
           <NoteEditor key={JSON.stringify([library!.root,note.path,tr.language])} editor={editor} body={body} busy={busy}
             drawing={{root:library!.root,path:note.path,boards:library!.boards,open:openDrawing}} insertDrawing={insertDrawing} change={setBody} save={save}/>
@@ -516,6 +536,8 @@ export function Documents({ debugMode, targetsVisible, showTargets, slots, openI
         </div>}
       </> : <div className="empty-state"><span className="empty-icon"><BookOpen size={26}/></span><h1>{busy ? tr("Opening library…") : tr("Your document library")}</h1><p>{tr("Create a Markdown note or choose a folder with existing notes.")}</p></div>}
     </section>
+    {sharing && note && <ShareNoteDialog bots={bots} title={noteTitle(note,debugMode)} body={body}
+      close={()=>setSharing(false)} sent={id=>{setSharing(false); openChat(id)}}/>}
     {drawing && library && <Drawing root={library.root} board={drawing} close={saved => { indexDrawing(saved); setDrawing(undefined) }}/>}
     {operation === 'move' && note ? <DialogForm title={tr("Move note")} action={tr("Move")} close={() => { if (!busy) setOperation(undefined) }}
       submitDisabled={destination === folder(note.path)} submit={() => organize()}>
@@ -529,7 +551,7 @@ export function Documents({ debugMode, targetsVisible, showTargets, slots, openI
       <small>{tr("Saved as an editable .excalidraw file in this library.")}</small>
     </DialogForm> : creating && <DialogForm title={creating === 'copy' ? tr("Save a copy") : tr("New note")} action={tr("Create")} close={() => { if (!busy) setCreating(undefined) }} submit={async () => {
       const path = destination+name.trim().replace(/\.md$/i,'') + '.md'
-      await create(path, creating === 'copy' ? body : '# ' + title(path) + '\n\n' + (isTag(scope) ? scope+'\n\n' : ''))
+      await create(path, creating === 'copy' ? body : '# ' + title(path) + '\n\n', creating === 'copy' ? tags : isTag(scope) ? [scope] : [])
     }}>
       <FolderPicker folders={folders} value={destination} change={setDestination}/>
       <label>{tr("Note name")}<input autoFocus required value={name} onChange={e => setName(e.target.value)} placeholder={tr("Weekly review")}/></label>

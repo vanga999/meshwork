@@ -1,3 +1,4 @@
+import { chatMessageSchema } from '../src/shared/chat.ts'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { once, EventEmitter } from 'node:events'
@@ -229,4 +230,37 @@ test('chat preserves edited groups and messages across database reopen and resol
     assert.match(reply.error!, /closed/)
     assert.deepEqual(reopened.listChats(), [{ conversation: saved, latest: note }])
   } finally { reopened.close() }
+})
+
+test('shared notes keep full snapshots and bounded context in direct and group messages',async t=>{
+  const store=new SqliteStore(':memory:')
+  const events=new EventEmitter()
+  const prompts:string[]=[]
+  const reviewer=makeBot('Reviewer'), tester=makeBot('Tester')
+  store.saveBot(reviewer)
+  store.saveBot(tester)
+  const chat=new ChatEngine(store,{
+    async execute(execution) {
+      prompts.push(execution.chatPrompt!)
+      return moderates(execution) ? plan() : result('OK')
+    },
+  },()=>({id:'codex'}),id=>events.emit(id))
+  t.after(async()=>{await chat.stop();store.close()})
+  const note={title:'周会',body:'会议纪要'+ 'a'.repeat(33000)+'最后一段'}
+  const input=chatMessageSchema.parse({text:'Summarize',mentions:[],note})
+  chat.send(reviewer.id,input)
+  const [posted]=await waitForReplies(chat,events,reviewer.id)
+  assert.equal(posted.sender,'user')
+  assert.deepEqual(posted.note,note)
+  assert.match(prompts[0],/会议纪要/)
+  assert.match(prompts[0],/"truncated":true/)
+  assert.doesNotMatch(prompts[0],/最后一段/)
+  chat.send(reviewer.id,{text:'Explain',mentions:[],quoteId:posted.id})
+  await waitForReplies(chat,events,reviewer.id)
+  assert.match(prompts[1],/Message explicitly quoted by the user: .*会议纪要/)
+  const group=chat.createGroup({name:'Group',botIds:[reviewer.id,tester.id]})
+  chat.send(group.id,{text:'Discuss',mentions:[],note:{title:'Plan',body:'Group snapshot'}})
+  await waitForReplies(chat,events,group.id)
+  assert.match(prompts[2],/Group snapshot/)
+  assert.doesNotMatch(prompts[2],/会议纪要/)
 })

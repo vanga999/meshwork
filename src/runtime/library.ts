@@ -4,7 +4,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { lstat, mkdir, open, readdir, realpath, rename, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join } from 'node:path'
-import { actions, libraryChange, maxNoteBytes, noteTarget, noteWrite, type Library, type Note } from '../shared/library.ts'
+import { actions, libraryChange, maxNoteBytes, noteTags, noteTarget, noteWrite, type Library, type Note } from '../shared/library.ts'
 
 const hash = (body: string) => createHash('sha256').update(body).digest('hex')
 
@@ -51,7 +51,7 @@ export async function scanLibrary(root: string): Promise<Library> {
         if (entry.isFile() && /\.md$/i.test(path)) {
           if (remaining <= 0 || notes.length >= 2000) { skipped.push(path); continue }
           const note = await readDocument(root, path)
-          notes.push(note)
+          notes.push(unpackNote(note))
           remaining -= Buffer.byteLength(note.body)
         }
       } catch { skipped.push(path) }
@@ -100,10 +100,25 @@ export async function trashNote(root: string, raw: unknown, confirm: (note: Note
   return true
 }
 
+// Keep revisions and size checks over the complete file, but expose only Markdown to editors.
+function unpackNote(note:Note):Note {
+  const footer=/\r?\n<!--meshwork-tags: (\[[^\r\n]*\])-->(?:\r?\n)?$/.exec(note.body)
+  if (!footer) return note
+  try {
+    const tags=noteTags.parse(JSON.parse(footer[1]))
+    return {...note,body:note.body.slice(0,footer.index),tags}
+  } catch { return note }
+}
+
 export async function writeNote(root: string, raw: unknown): Promise<Note> {
   const input = noteWrite.parse(raw)
+  if (input.tags?.length) {
+    const newline=input.body.includes('\r\n') ? '\r\n' : '\n'
+    const data=JSON.stringify(input.tags).replaceAll('--','\\u002d\\u002d')
+    input.body+=newline+'<!--meshwork-tags: '+data+'-->'+newline
+  }
   if (Buffer.byteLength(input.body) > maxNoteBytes || input.body.includes('\0')) throw new Error('Use UTF-8 text up to 1 MiB.')
-  return writeDocument(root,input,false)
+  return unpackNote(await writeDocument(root,input,false))
 }
 
 async function writeDocument(root: string, input: {root:string; path:string; body:string; revision:string|null}, board: boolean) {

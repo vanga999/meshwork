@@ -1,12 +1,7 @@
 import { syntaxTree } from '@codemirror/language'
 import type { EditorView } from '@codemirror/view'
 
-// Only these canonical declarations may become live editor decorations.
-const declaration = /^(?:(?:background-)?color:#[0-9a-f]{6}(?:[0-9a-f]{2})?|font-weight:bold|font-style:italic|text-decoration:(?:underline|line-through|underline line-through))$/
-export function noteSpan(tag:string) {
-  const value = /^<span style="([^"]+)">$/.exec(tag)?.[1]
-  if (value && value.split(';').every(part=>declaration.test(part))) return value
-}
+export { noteSpan } from '../shared/note-style.ts'
 
 type Format = { color?:string; background?:string; bold?:boolean; italic?:boolean; underline?:boolean; strike?:boolean }
 type Run = { text:string; style:string }
