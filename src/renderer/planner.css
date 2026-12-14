@@ -18,6 +18,8 @@
 .day-strip { display:flex; justify-content:space-between; margin:0 -4px 22px }
 .day-strip button { display:grid; flex:1; max-width:57px; gap:3px; padding:10px 0; color:var(--muted); background:none; border:1px solid transparent; border-radius:16px; font-size:12px }
 .day-strip strong { font-size:17px; font-weight:570; color:var(--ink) }
+.day-strip .has-items { position:relative }
+.day-strip .has-items::after { content:""; position:absolute; bottom:3px; left:50%; transform:translateX(-50%); width:5px; height:5px; border-radius:50%; background:var(--accent) }
 .day-strip button:hover { background:var(--raised) }
 .day-strip [aria-pressed=true] { border-color:var(--line); color:var(--accent); box-shadow:0 1px 4px #00000008 }
 .day-strip [aria-pressed=true] strong { color:inherit; font-weight:680 }

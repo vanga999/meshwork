@@ -1,6 +1,7 @@
 import { colorCode, fenceLanguage, languageId, languageName, languages } from './note-code.ts'
 import { parseItem } from '../shared/planner.ts'
 import { syntaxTree } from '@codemirror/language'
+import { noteSpan } from './note-paste.ts'
 import { Decoration, EditorView, ViewPlugin, WidgetType, type ViewUpdate } from '@codemirror/view'
 import type { Range } from '@codemirror/state'
 import { embeddedPath, linkedBoard, type BoardInfo } from '../shared/boards.ts'
@@ -114,6 +115,7 @@ function render(view:EditorView, context:FormatContext, previous:Colors=new Map(
     if (to>from) ranges.push(Decoration.mark({class:'note-'+name}).range(from,to))
   }
   const line=(at:number,name:string)=>ranges.push(Decoration.line({class:'note-'+name}).range(doc.lineAt(at).from))
+  let span:{from:number;to:number;style:string}|undefined
   syntaxTree(state).iterate({from:viewport.from,to:viewport.to,enter(ref){
     const {name,from,to,node}=ref
     const row=doc.lineAt(from)
@@ -162,6 +164,18 @@ function render(view:EditorView, context:FormatContext, previous:Colors=new Map(
         }
       }
       return false
+    } else if (name==='HTMLTag') {
+      const tag=raw()
+      const css=noteSpan(tag)
+      if (css) span={from,to,style:css}
+      else if (tag==='</span>') {
+        if (span && span.from>=row.from && span.to<from) {
+          hide(span.from,span.to)
+          ranges.push(Decoration.mark({attributes:{style:span.style}}).range(span.to,from))
+          hide(from,to)
+        }
+        span=undefined
+      } else if (/^<span\b/i.test(tag)) span=undefined
     } else if (name==='HorizontalRule') {
       line(from,'rule')
       hide(from,to)

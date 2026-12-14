@@ -10,6 +10,7 @@ import { codeIndent, listIndent } from './note-indent.ts'
 import { indentUnit, syntaxTree } from '@codemirror/language'
 import { formatBlock, slashQuery, type NoteCommand } from './note-commands.ts'
 import { noteFormat, type DrawingContext } from './note-format.ts'
+import { pasteNote } from './note-paste.ts'
 
 const external=Annotation.define<boolean>()
 
@@ -103,6 +104,7 @@ export default function NoteEditor(props:Props) {
         mode.of([EditorState.readOnly.of(props.busy),EditorView.editable.of(!props.busy)]),
         format.of(formatting()),
         Prec.highest(EditorView.domEventHandlers({
+          paste:pasteNote,
           blur(){show()},
           keydown(event,view){
             if (event.isComposing || view.composing || event.keyCode===229) return false
