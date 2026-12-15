@@ -1,13 +1,13 @@
 import { useText } from './language.ts'
 import { needsReview } from '../shared/targets.ts'
-import { useContext, useEffect, useMemo, useState } from 'react'
+import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, CheckCheck, Clock3, CircleDashed, Inbox, CalendarClock, ChevronLeft, ChevronRight, FileText, Play, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { noteLabel, actions, toggleAction, type Library, type Note } from '../shared/library.ts'
 import { appleKinds, AppleSelections } from './apple-settings.tsx'
 import { monthItems, type MonthItem } from '../shared/month.ts'
 import { CalendarEditor, type CalendarDraft } from './calendar-editor.tsx'
 import { AppleAgenda, useAgenda } from './apple-agenda.tsx'
-import { deleteItemBody, inboxFilters, matchesInbox, type InboxFilter, movePlan, shiftDay, weekGrid, capture, dayKey, inboxPath, type ItemSource, monthGrid, onDate, outstanding, reschedule, reviewedBody, type Action, type PlannerPage } from '../shared/planner.ts'
+import { deleteItemBody, inboxFilters, matchesInbox, type InboxFilter, movePlan, dayStripStart, shiftDay, weekGrid, capture, dayKey, inboxPath, type ItemSource, monthGrid, onDate, outstanding, reschedule, reviewedBody, type Action, type PlannerPage } from '../shared/planner.ts'
 import { canReviewTask, type Task } from '../shared/workflow.ts'
 import { DialogForm, errorMessage } from './forms.tsx'
 import './planner.css'
@@ -148,14 +148,33 @@ export function Planner({ debugMode, trashNote, openTarget, openInbox, quick, se
   const [filter,setFilter] = useState<InboxFilter>('Scheduled')
   const [showDone,setShowDone] = useState(false)
   const [query,setQuery] = useState('')
-  const [offset,setOffset] = useState(0)
+  const paper = useRef<HTMLElement>(null)
+  const [strip,setStrip] = useState({start:0,offset:0,count:12})
+  const {start,offset,count} = strip
+  function selectDay(next:number) {
+    setStrip(current => ({...current,offset:next,start:dayStripStart(current.start,next,current.count)}))
+  }
+  function resetDay() {
+    setStrip(current => ({...current,start:0,offset:0}))
+  }
+  useEffect(() => {
+    if (page !== 'today' || !paper.current) return
+    const observer = new ResizeObserver(([entry]) => {
+      const width = entry.contentRect.width
+      const count = width <= 430 ? 7 : width <= 550 ? 9 : 12
+      setStrip(current => current.count === count ? current :
+        {...current,count,start:dayStripStart(current.start,current.offset,count)})
+    })
+    observer.observe(paper.current)
+    return () => observer.disconnect()
+  },[page])
   const [compact,setCompact] = useState(false)
   const day = page === 'calendar' ? selected : shiftDay(today,offset)
   useEffect(() => {
     const timer = setInterval(() => setToday(dayKey()), 30000)
     return () => clearInterval(timer)
   }, [])
-  useEffect(() => { setFailure(''); setQuery(''); setShowDone(false); setOffset(0) }, [page])
+  useEffect(() => { setFailure(''); setQuery(''); setShowDone(false); resetDay() }, [page])
   useEffect(() => {
     if (page !== 'inbox') setFilter('Scheduled')
   }, [page])
@@ -257,7 +276,7 @@ export function Planner({ debugMode, trashNote, openTarget, openInbox, quick, se
     window.addEventListener('focus',refreshApple)
     return () => { clearInterval(timer); window.removeEventListener('focus',refreshApple) }
   },[enabled,selection])
-  const dates = daily ? Array.from({length:12},(_,i) => shiftDay(day,i))
+  const dates = daily ? Array.from({length:count},(_,i) => shiftDay(today,start+i))
     : page === 'calendar' && !week ? monthGrid(day) : [day]
   const events = useAgenda('events',enabled ? selection.events : [],dates[0],dates.length,refreshKey)
   const reminders = useAgenda('reminders',enabled ? selection.reminders : [],dates[0],dates.length,refreshKey)
@@ -269,7 +288,7 @@ export function Planner({ debugMode, trashNote, openTarget, openInbox, quick, se
         changed={refreshApple} edit={entry => setCalendarDraft({day,kind,entry})} write={write} openNote={openNote}/>)}
   </div>
   return <div className={'planner planner-'+page+(compact && daily ? ' hide-inbox' : '')}>
-    <section className="plan-paper">
+    <section ref={paper} className="plan-paper">
     <div className="plan-heading">
       <div><h1>{inbox ? tr("Inbox") : !daily ? tr("Calendar") : day === today ? tr("Today") : new Date(day+'T12:00:00').toLocaleDateString(tr.language,{weekday:'long'})}</h1>
         <small>{inbox ? tr("Personal actions") : new Date(day+'T12:00:00').toLocaleDateString(tr.language,{year:'numeric',month:'long',day:'numeric'})}</small>
@@ -280,9 +299,9 @@ export function Planner({ debugMode, trashNote, openTarget, openInbox, quick, se
         {page === 'calendar' && <div className="segment plan-mode"><button className={!week ? 'selected' : ''} onClick={() => setWeek(false)}>{tr("Month")}</button>
         <button className={week ? 'selected' : ''} onClick={() => setWeek(true)}>{tr("Week")}</button></div>}
         {daily && <>
-          <button className="button secondary" onClick={() => setOffset(0)}>{tr("Today")}</button>
-          <button className="icon-button" aria-label={tr("Previous day")} onClick={() => setOffset(offset-1)}><ChevronLeft size={16}/></button>
-          <button className="icon-button" aria-label={tr("Next day")} onClick={() => setOffset(offset+1)}><ChevronRight size={16}/></button>
+          <button className="button secondary" onClick={resetDay}>{tr("Today")}</button>
+          <button className="icon-button" aria-label={tr("Previous day")} onClick={() => selectDay(offset-1)}><ChevronLeft size={16}/></button>
+          <button className="icon-button" aria-label={tr("Next day")} onClick={() => selectDay(offset+1)}><ChevronRight size={16}/></button>
           {compact && <button className="icon-button" aria-label={tr("Show inbox")} onClick={() => setCompact(false)}><Inbox size={16}/></button>}
         </>}
       </div>
@@ -292,9 +311,9 @@ export function Planner({ debugMode, trashNote, openTarget, openInbox, quick, se
         {dates.map((key,i) => {
           const date = new Date(key+'T12:00:00')
           const hasItems = items.has(key)
-          return <button key={key} aria-pressed={i === 0} aria-label={dateLabel(key,tr.language)}
+          return <button key={key} aria-pressed={key === day} aria-label={dateLabel(key,tr.language)}
             className={hasItems ? 'has-items' : undefined} aria-description={hasItems ? tr("Has scheduled items") : undefined}
-            onClick={() => setOffset(offset+i)}>
+            onClick={() => selectDay(start+i)}>
             <strong>{date.getDate()}</strong><span>{date.toLocaleDateString(tr.language,{weekday:'short'})}</span>
           </button>
         })}

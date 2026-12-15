@@ -105,6 +105,10 @@ export function reviewedBody(body: string, item: Action, summary: string) {
   return lines.join('\n')
 }
 
+export function dayStripStart(start:number,selected:number,count:number) {
+  return Math.max(selected-count+1,Math.min(start,selected))
+}
+
 export function shiftDay(day:string, offset:number) {
   const date = new Date(day+'T12:00:00')
   date.setDate(date.getDate()+offset)
