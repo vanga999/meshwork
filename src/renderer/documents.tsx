@@ -8,8 +8,8 @@ import { FolderDialog, FolderPicker } from './folders.tsx'
 import { Drawing } from './drawing.tsx'
 import { boardLink, checkBoard, embeddedPath, emptyBoard, maxBoardBytes, type Board } from '../shared/boards.ts'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
-import { FileDown, Maximize2, Minimize2, Forward, Pin, PinOff, Copy, Target, FolderInput, FolderPlus, FolderPen, ChevronDown, BookOpen, Ellipsis, PencilRuler, Upload, CalendarDays, FolderOpen, Plus, RefreshCw, Play, Trash2 } from 'lucide-react'
-import { libraryFolders, calendarTitle, setCalendarTitle, isCalendarNote, noteTitle, noteFolder, noteLabel, actions, toggleAction, type Library, type Note } from '../shared/library.ts'
+import { ListTree, FileDown, Maximize2, Minimize2, Forward, Pin, PinOff, Copy, Target, FolderInput, FolderPlus, FolderPen, ChevronDown, BookOpen, Ellipsis, PencilRuler, Upload, CalendarDays, FolderOpen, Plus, RefreshCw, Play, Trash2 } from 'lucide-react'
+import { libraryFolders, editableTitle, noteBody, noteEdit, noteTitle, noteFolder, noteLabel, actions, toggleAction, type Library, type Note } from '../shared/library.ts'
 import { dayKey, reschedule, type Action, type ItemSource, type PlannerPage } from '../shared/planner.ts'
 import type { Bot, Task } from '../shared/workflow.ts'
 import { LibraryTools, type ToolSlots } from './library-tools.tsx'
@@ -21,6 +21,7 @@ import { NoteTagBar } from './note-tag-bar.tsx'
 import { tagCounts } from './note-tags.ts'
 import './documents.css'
 
+const outlineKey = 'meshwork.note-outline'
 const focusKey = 'meshwork.documents-focus'
 const NoteEditor = lazy(() => import('./note-editor.tsx'))
 const folder = (path: string) => path.slice(0, path.lastIndexOf('/') + 1)
@@ -65,6 +66,7 @@ export function Documents({ bots, openChat, debugMode, targetsVisible, showTarge
     catch { setPinError(tr("Could not save pinned notes on this device.")) }
   }
   const [tags,setTags] = useState<string[]>([])
+  const [draftTitle,setDraftTitle] = useState<string>()
   const [body, setBody] = useState('')
   const [search, setSearch] = useState('')
   const [openOnly, setOpenOnly] = useState(false)
@@ -82,6 +84,8 @@ export function Documents({ bots, openChat, debugMode, targetsVisible, showTarge
   const [busy, setBusy] = useState(false)
   const [saving, setSaving] = useState(false)
   const [sharing,setSharing] = useState(false)
+  const [outline,setOutline] = useState(() => localStorage.getItem(outlineKey)==='true')
+  useEffect(()=>{ localStorage.setItem(outlineKey,String(outline)) },[outline])
   const [focused,setFocused] = useState(() => localStorage.getItem(focusKey) === 'true')
   useEffect(() => {
     localStorage.setItem(focusKey,String(focused))
@@ -104,12 +108,14 @@ export function Documents({ bots, openChat, debugMode, targetsVisible, showTarge
     {focused ? <Minimize2 size={18}/> : <Maximize2 size={18}/>}
   </button>
   const editor = useRef<import('@codemirror/view').EditorView>(null)
-  const dirty = !!note && (body !== note.body || JSON.stringify(tags)!==JSON.stringify(note.tags??[]))
+  const savedTitle = note ? editableTitle(note) : ''
+  const currentTitle = draftTitle ?? savedTitle
+  const dirty = !!note && (currentTitle !== savedTitle || body !== noteBody(note) || JSON.stringify(tags)!==JSON.stringify(note.tags??[]))
   const autosaving = (dirty || saving) && !error && !busy && !drawing && !creating
   const locked = dirty || saving || busy || !!drawing
   const items = useMemo(() => actions(body), [body])
   const index = useMemo(() => (library?.notes ?? []).map(n => ({
-    note: n, text: (noteLabel(n,debugMode) + '\n' + n.body + '\n' + (n.tags??[]).join(' ')).toLowerCase(), tags: n.tags??[], pending: actions(n.body).filter(i => !i.done),
+    note: n, text: (noteLabel(n,debugMode) + '\n' + (n.title??'') + '\n' + n.body + '\n' + (n.tags??[]).join(' ')).toLowerCase(), tags: n.tags??[], pending: actions(n.body).filter(i => !i.done),
   })), [library,debugMode])
   const counts = useMemo(() => tagCounts(index), [index])
   useEffect(() => {
@@ -180,7 +186,8 @@ export function Documents({ bots, openChat, debugMode, targetsVisible, showTarge
   function select(next?: Note) {
     setNote(next)
     setTags(next?.tags??[])
-    setBody(next?.body ?? '')
+    setDraftTitle(undefined)
+    setBody(next ? noteBody(next) : '')
     setError('')
   }
 
@@ -293,8 +300,9 @@ export function Documents({ bots, openChat, debugMode, targetsVisible, showTarge
     return () => window.removeEventListener('beforeunload', guard)
   }, [dirty, saving, busy])
 
-  function update(saved: Note) {
-    setNote(saved)
+  function update(saved: Note, open=false) {
+    if (open) select(saved)
+    else setNote(saved) // Keep edits typed while autosave was running.
     setLibrary(prev => prev && ({ ...prev, notes: [saved, ...prev.notes.filter(n => n.path !== saved.path)] }))
     setError('')
   }
@@ -303,7 +311,7 @@ export function Documents({ bots, openChat, debugMode, targetsVisible, showTarge
     if (!library || !note || !dirty || saving || busy || creating) return
     setSaving(true)
     try {
-      update(await window.meshwork.saveNote({ root: library.root, path: note.path, revision: note.revision, body, tags }))
+      update(await window.meshwork.saveNote({ root: library.root, path: note.path, revision: note.revision, ...noteEdit(note,currentTitle,body), tags }))
     } catch (e) { setError(errorMessage(e)) }
     finally { setSaving(false) }
   }
@@ -312,7 +320,7 @@ export function Documents({ bots, openChat, debugMode, targetsVisible, showTarge
     if (!dirty || error || saving || busy || creating) return
     const timer = setTimeout(() => void save(), 650)
     return () => clearTimeout(timer)
-  }, [body, tags, dirty, error, saving, busy, creating])
+  }, [body, currentTitle, tags, dirty, error, saving, busy, creating])
 
   async function remove(target = note) {
     if (!library || !target || locked) return false
@@ -337,10 +345,8 @@ export function Documents({ bots, openChat, debugMode, targetsVisible, showTarge
     if (!library) return
     setBusy(true)
     try {
-      const saved = await window.meshwork.saveNote({ root: library.root, path, revision: null, body: content, tags:initialTags })
-      update(saved)
-      setBody(saved.body)
-      setTags(saved.tags??[])
+      const saved = await window.meshwork.saveNote({ root: library.root, path, revision: null, ...noteEdit({path,body:''},title(path),content), tags:initialTags })
+      update(saved,true)
       setCreating(undefined)
       setOpenOnly(false)
       setSearch('')
@@ -353,17 +359,16 @@ export function Documents({ bots, openChat, debugMode, targetsVisible, showTarge
     const path = 'Daily/' + day + '.md'
     const existing = library?.notes.find(n => n.path === path)
     if (existing) { setOpenOnly(false); setScope(''); setSearch(''); select(existing) }
-    else void create(path, '# ' + day + '\n\n## Plan\n\n- [ ] \n\n## Notes\n\n').catch(e => setError(errorMessage(e)))
+    else void create(path, '## Plan\n\n- [ ] \n\n## Notes\n\n').catch(e => setError(errorMessage(e)))
   }
 
   async function write(path: string, revision: string | null, content: string) {
     if (!library || locked) throw new Error(tr("Finish saving your document first."))
     setBusy(true)
     try {
-      const saved = await window.meshwork.saveNote({ root: library.root, path, revision, body: content, tags:library.notes.find(n=>n.path===path)?.tags })
-      update(saved)
-      setBody(saved.body)
-      setTags(saved.tags??[])
+      const previous=library.notes.find(n=>n.path===path)
+      const saved = await window.meshwork.saveNote({ root: library.root, path, revision, body: content, tags:previous?.tags, title:previous?.title })
+      update(saved,true)
       return saved
     } catch (e) {
       setError(errorMessage(e))
@@ -393,7 +398,7 @@ export function Documents({ bots, openChat, debugMode, targetsVisible, showTarge
     }}>
       <button disabled={locked} className={n.path === note?.path ? 'current' : ''} onClick={() => select(n)}>
         <b>{pins.has(n.path) && <Pin size={13} className="note-pin" aria-label={tr("Pinned in folder")}/>}{noteTitle(n,debugMode)}</b><span>{noteFolder(n.path)} {new Date(n.modified).toLocaleDateString(tr.language)}</span>
-        <span>{openOnly ? pending.map(i => previewText(i.text)).join(" · ") : noteSummary(n.body)}</span>
+        <span>{openOnly ? pending.map(i => previewText(i.text)).join(" · ") : noteSummary(noteBody(n))}</span>
         {!!tags.length && <span className="row-tags">{tags.join(' · ')}</span>}
       </button>
       <button className="icon-button note-actions" title={tr("Note actions")} aria-label={tr("Note actions for")+' '+noteTitle(n,debugMode)}
@@ -507,15 +512,18 @@ export function Documents({ bots, openChat, debugMode, targetsVisible, showTarge
               onClick={() => { setDestination(noteFolder(note.path)); setOperation('move') }}>
               {noteFolder(note.path) || tr('Library root')} <ChevronDown size={13}/>
             </button>}
-            {isCalendarNote(note.path) ?
-              <input className="calendar-title" aria-label={tr("Note title")} placeholder={tr("Untitled")} readOnly={busy}
-                value={calendarTitle(body)} onChange={e => { setBody(setCalendarTitle(body,e.target.value)) }}
+            <input className="note-title" maxLength={1024} aria-label={tr("Note title")} placeholder={tr("Untitled")} readOnly={busy}
+                value={currentTitle} onChange={e => setDraftTitle(e.target.value)}
                 onKeyDown={e => {
                   if (e.key === 'Enter' && !e.nativeEvent.isComposing) editor.current?.focus()
                   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 's') { e.preventDefault(); void save() }
-                }}/> : <h2>{noteTitle({path:note.path,body},debugMode)}</h2>}
+                }}/>
           </div>
           <span role="status" className="docs-save-status">{autosaving ? tr('Saving…') : ''}</span>
+          <button type="button" className="icon-button outline-toggle" aria-expanded={outline}
+            title={tr("Table of contents")} aria-label={tr("Table of contents")} onClick={()=>setOutline(!outline)}>
+            <ListTree size={18}/>
+          </button>
           <button type="button" className="icon-button docs-share" title={tr("Forward to chat")} aria-label={tr("Forward to chat")}
             disabled={locked} onClick={()=>setSharing(true)}><Forward size={18} aria-hidden="true"/></button>
           {focusToggle}
@@ -525,10 +533,12 @@ export function Documents({ bots, openChat, debugMode, targetsVisible, showTarge
             setTags(next)
             if (isTag(scope) && !next.includes(scope)) setScope('')
           }} filter={tag=>{setScope(scope===tag?'':tag); setSearch(''); setOpenOnly(false)}}/>}
-        <Suspense fallback={tr('Loading editor…')}>
-          <NoteEditor key={JSON.stringify([library!.root,note.path,tr.language])} editor={editor} body={body} busy={busy}
-            drawing={{root:library!.root,path:note.path,boards:library!.boards,open:openDrawing}} imageBusy={setBusy} insertDrawing={insertDrawing} change={setBody} save={save}/>
-        </Suspense>
+        <div className="note-workspace">
+          <Suspense fallback={tr('Loading editor…')}>
+            <NoteEditor closeOutline={outline ? ()=>setOutline(false) : undefined} key={JSON.stringify([library!.root,note.path,tr.language])} editor={editor} body={body} busy={busy}
+              drawing={{root:library!.root,path:note.path,boards:library!.boards,open:openDrawing}} imageBusy={setBusy} insertDrawing={insertDrawing} change={setBody} save={save}/>
+          </Suspense>
+        </div>
         {items.length > 0 && <div className="docs-items">
           <h3>{tr("Action items ·")} {items.filter(i => i.done).length}/{items.length}</h3>
           {items.map(item => <div key={item.index}>
@@ -554,7 +564,7 @@ export function Documents({ bots, openChat, debugMode, targetsVisible, showTarge
       <small>{tr("Saved as an editable .excalidraw file in this library.")}</small>
     </DialogForm> : creating && <DialogForm title={creating === 'copy' ? tr("Save a copy") : tr("New note")} action={tr("Create")} close={() => { if (!busy) setCreating(undefined) }} submit={async () => {
       const path = destination+name.trim().replace(/\.md$/i,'') + '.md'
-      await create(path, creating === 'copy' ? relocateImages(body,note!.path,path) : '# ' + title(path) + '\n\n', creating === 'copy' ? tags : isTag(scope) ? [scope] : [])
+      await create(path, creating === 'copy' ? relocateImages(body,note!.path,path) : '', creating === 'copy' ? tags : isTag(scope) ? [scope] : [])
     }}>
       <FolderPicker folders={folders} value={destination} change={setDestination}/>
       <label>{tr("Note name")}<input autoFocus required value={name} onChange={e => setName(e.target.value)} placeholder={tr("Weekly review")}/></label>

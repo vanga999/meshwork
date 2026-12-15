@@ -7,7 +7,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { defaultLibrary, cloudLibrary, changeLibrary, scanLibrary, trashNote, writeNote } from '../src/runtime/library.ts'
-import { isAssetFolder, libraryFolders, actions, toggleAction, maxNoteBytes } from '../src/shared/library.ts'
+import { noteTitle, noteEdit, noteBody, editableTitle, isAssetFolder, libraryFolders, actions, toggleAction, maxNoteBytes } from '../src/shared/library.ts'
 
 async function library(t: TestContext) {
   const root = await realpath(await mkdtemp(join(tmpdir(), 'meshwork-test-')))
@@ -266,4 +266,37 @@ test('invalid tags cannot alter Markdown and metadata counts toward the size lim
   }
   await assert.rejects(writeNote(root,{...input,body:'a'.repeat(maxNoteBytes),tags:['test']}),/1 MiB/)
   assert.equal((await writeNote(root,input)).body,input.body)
+})
+
+test('note title is independent of section headings, tags and the linked path',async t=>{
+  const root=await library(t)
+  const path='training/BJJ动作整理.md'
+  const fresh=await writeNote(root,{root,path,revision:null,...noteEdit({path,body:''},'BJJ动作整理','')})
+  assert.equal(fresh.body,'')
+  const body='# 站立摔法\r\n\r\n- [ ] 抱单腿摔'
+  const title='BJJ 新标题 --> "训练"'
+  const edited=await writeNote(root,{root,...fresh,...noteEdit(fresh,title,body),tags:['mma']})
+  const [loaded]=(await scanLibrary(root)).notes
+  assert.equal(loaded.path,path)
+  assert.equal(noteTitle(loaded),title)
+  assert.equal(noteBody(loaded),body)
+  assert.deepEqual(loaded.tags,['mma'])
+  const checked=await writeNote(root,{root,...edited,body:toggleAction(body,actions(body)[0])})
+  const [moved]=(await changeLibrary(root,{root,...checked,kind:'move',folder:''})).notes
+  assert.equal(editableTitle(moved),title)
+  assert.equal(noteBody(moved),body.replace('[ ]','[x]'))
+  await assert.rejects(writeNote(root,{root,...moved,title:'first\nsecond'}))
+})
+
+test('only legacy duplicate titles and calendar titles are separated from the editor',()=>{
+  const path='training/BJJ动作整理.md'
+  const section='# 站立摔法\n\n- 抱单腿摔'
+  const legacy={path,body:'# BJJ动作整理\n\n'+section}
+  assert.equal(noteBody(legacy),section)
+  assert.equal(noteBody({path,body:section}),section)
+  assert.equal(noteTitle({path,body:section}),'BJJ动作整理')
+  assert.equal(noteBody({...legacy,title:'BJJ动作整理'}),legacy.body)
+  const calendar={path:'Meetings/'+'a'.repeat(32)+'.md',body:'# 周会\n\n'+section}
+  assert.equal(noteBody(calendar),section)
+  assert.equal(noteEdit(calendar,'例会',noteBody(calendar)).body,'# 例会\n\n'+section)
 })

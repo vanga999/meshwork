@@ -6,7 +6,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { lstat, mkdir, open, readdir, realpath, rename, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join } from 'node:path'
-import { actions, libraryChange, maxNoteBytes, noteTags, noteTarget, noteWrite, type Library, type Note } from '../shared/library.ts'
+import { actions, libraryChange, maxNoteBytes, noteName, noteTags, noteTarget, noteWrite, type Library, type Note } from '../shared/library.ts'
 
 const hash = (body: string) => createHash('sha256').update(body).digest('hex')
 
@@ -105,17 +105,27 @@ export async function trashNote(root: string, raw: unknown, confirm: (note: Note
 // Keep revisions and size checks over the complete file, but expose only Markdown to editors.
 function unpackNote(note:Note):Note {
   const footer=/\r?\n<!--meshwork-tags: (\[[^\r\n]*\])-->(?:\r?\n)?$/.exec(note.body)
-  if (!footer) return note
+  if (footer) {
+    try {
+      const tags=noteTags.parse(JSON.parse(footer[1]))
+      note={...note,body:note.body.slice(0,footer.index),tags}
+    } catch { return note }
+  }
+  const title=/\r?\n<!--meshwork-title: ("[^\r\n]*")-->(?:\r?\n)?$/.exec(note.body)
+  if (!title) return note
   try {
-    const tags=noteTags.parse(JSON.parse(footer[1]))
-    return {...note,body:note.body.slice(0,footer.index),tags}
+    return {...note,body:note.body.slice(0,title.index),title:noteName.parse(JSON.parse(title[1]))}
   } catch { return note }
 }
 
 export async function writeNote(root: string, raw: unknown): Promise<Note> {
   const input = noteWrite.parse(raw)
+  const newline=input.body.includes('\r\n') ? '\r\n' : '\n'
+  if (input.title!==undefined) {
+    const data=JSON.stringify(input.title).replaceAll('-','\\u002d').replaceAll('<','\\u003c')
+    input.body+=newline+'<!--meshwork-title: '+data+'-->'+newline
+  }
   if (input.tags?.length) {
-    const newline=input.body.includes('\r\n') ? '\r\n' : '\n'
     const data=JSON.stringify(input.tags).replaceAll('--','\\u002d\\u002d')
     input.body+=newline+'<!--meshwork-tags: '+data+'-->'+newline
   }

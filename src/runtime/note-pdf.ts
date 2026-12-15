@@ -56,5 +56,5 @@ th { background:#f3f4f6 }
 tr,img { break-inside:avoid }
 img { display:block; margin:1em auto; max-width:100%; max-height:235mm }
 a { color:#285ca4 }
-</style></head><body>${/^\s*#\s+/.test(body)?'':'<h1>'+name+'</h1>'}${content}</body></html>`
+</style></head><body>${/^# ([^\r\n]*)/.exec(body)?.[1].trim()===title?'':'<h1>'+name+'</h1>'}${content}</body></html>`
 }
