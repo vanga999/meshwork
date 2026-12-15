@@ -1,3 +1,4 @@
+import { ChatMarkdown } from './chat-markdown.ts'
 import { useText } from './language.ts'
 import { AtSign, FileText, Bot as BotIcon, MessageCircle, Pin, Reply, Search, Send, Settings, Square, Trash2, Users, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
@@ -295,7 +296,8 @@ function ChatThread({ conversation, bots, profile }: { conversation: Conversatio
                 <summary><FileText size={16}/>{message.note.title}</summary>
                 <div>{message.note.body}</div>
               </details>}
-              {posted ? <p className="chat-message-text">{message.text}</p> : message.status === 'pending'
+              {mine ? <p className="chat-message-text">{message.text}</p>
+                : posted ? <ChatMarkdown text={message.text}/> : message.status === 'pending'
                 ? <p className="chat-reply-status"><span aria-hidden="true" />{tr("Writing a reply…")}</p>
                 : <p className="chat-reply-error">{message.error || tr('Could not get a reply.')}</p>}
             </div>

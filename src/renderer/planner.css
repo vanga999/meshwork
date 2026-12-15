@@ -23,8 +23,6 @@
 .day-strip button:hover { background:var(--raised) }
 .day-strip [aria-pressed=true] { border-color:var(--line); color:var(--accent); box-shadow:0 1px 4px #00000008 }
 .day-strip [aria-pressed=true] strong { color:inherit; font-weight:680 }
-@container (max-width:550px) { .day-strip button:nth-child(n+10) { display:none } }
-@container (max-width:430px) { .day-strip button:nth-child(n+8) { display:none } }
 .day-summary { display:flex; align-items:center; gap:8px; padding:15px 17px; flex-wrap:wrap; border:1px solid var(--line); border-radius:17px; background:var(--canvas); margin-bottom:16px; font-size:13px }
 .day-summary strong { font-weight:570; margin-right:3px }
 .day-summary span,.source-tag { display:inline-flex; align-items:center; gap:5px; padding:4px 9px; font-weight:550; font-size:12px; border-radius:20px }

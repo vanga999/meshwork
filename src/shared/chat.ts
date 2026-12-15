@@ -58,7 +58,14 @@ export type ChatThreadSnapshot = {
   discussionError?: string
 }
 
+export function chatWebUrl(value:unknown) {
+  if (typeof value!=='string' || !/^https?:\/\//i.test(value)) return
+  const url=URL.parse(value)
+  if (url && !url.username && !url.password) return url.href
+}
+
 export interface ChatApi {
+  openChatLink(url:string): Promise<void>
   listChats(): Promise<ChatListItem[]>
   loadChat(id: string): Promise<ChatThreadSnapshot>
   createChatGroup(input: ChatGroupInput): Promise<ChatConversation>

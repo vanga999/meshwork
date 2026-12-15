@@ -24,6 +24,7 @@ const api: DesktopApi = {
   loadPersonalProfile: () => ipcRenderer.invoke(channels.loadPersonalProfile),
   savePersonalProfile: (input) => ipcRenderer.invoke(channels.savePersonalProfile, input),
   listChats: () => ipcRenderer.invoke(channels.listChats),
+  openChatLink: url => ipcRenderer.invoke(channels.openChatLink,url),
   loadChat: (id) => ipcRenderer.invoke(channels.loadChat, id),
   createChatGroup: (input) => ipcRenderer.invoke(channels.createChatGroup, input),
   updateChatGroup: (id, input) => ipcRenderer.invoke(channels.updateChatGroup, id, input),
