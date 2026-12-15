@@ -11,7 +11,7 @@ import { app, BrowserWindow, dialog, ipcMain, nativeImage, safeStorage, shell } 
 import { z } from 'zod'
 import { avatarSize } from '../shared/avatar.ts'
 import { channels } from '../shared/channels.ts'
-import { chatGroupEditSchema, chatGroupSchema, chatMessageSchema } from '../shared/chat.ts'
+import { chatWebUrl, chatGroupEditSchema, chatGroupSchema, chatMessageSchema } from '../shared/chat.ts'
 import { defaultPersonalProfile, personalProfileSchema } from '../shared/personal-profile.ts'
 import { agentDriver, agentIdSchema, botSchema, projectSchema, resolveWorkflowSteps, snapshotProject, taskInputSchema, taskMessageLimit, workflowSchema, type Bot, type Project, type Workflow } from '../shared/workflow.ts'
 import { withAgentEndpoint } from '../runtime/agent-endpoint.ts'
@@ -163,6 +163,11 @@ else {
       defaultAgent: settings.defaultAgent, agents: settings.list(),
     }))
     register(channels.listChats, () => store.listChats())
+    register(channels.openChatLink, raw => {
+      const url=chatWebUrl(raw)
+      if (!url) throw new Error('Invalid web address.')
+      return shell.openExternal(url)
+    })
     register(channels.loadChat, (id) => chat.load(uuid.parse(id)))
     register(channels.createChatGroup, (raw) => chat.createGroup(chatGroupSchema.parse(raw)))
     register(channels.updateChatGroup, (id, raw) => {

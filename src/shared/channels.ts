@@ -18,6 +18,7 @@ export const channels = {
   loadPersonalProfile: 'meshwork:load-personal-profile',
   savePersonalProfile: 'meshwork:save-personal-profile',
   listChats: 'meshwork:list-chats',
+  openChatLink: 'meshwork:open-chat-link',
   loadChat: 'meshwork:load-chat',
   createChatGroup: 'meshwork:create-chat-group',
   updateChatGroup: 'meshwork:update-chat-group',

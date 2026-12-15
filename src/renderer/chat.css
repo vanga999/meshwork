@@ -43,7 +43,7 @@
 .chat-group-settings { flex: none; }
 .chat-discussion-error { max-width: 900px; margin: 15px auto 0; }
 .chat-history { min-width: 0; overflow: auto; overscroll-behavior: contain; padding: 15px clamp(13px, 2.5vw, 28px); }
-.chat-message-list { display: grid; gap: 19px; max-width: 900px; margin-inline: auto; }
+.chat-message-list { display: grid; grid-template-columns: minmax(0, 1fr); gap: 19px; max-width: 900px; margin-inline: auto; }
 .chat-message { display: flex; align-items: flex-start; gap: 9px; padding-block: 2px; scroll-margin-block: 12px; }
 .chat-message-mine { flex-direction: row-reverse; }
 .chat-message:focus { outline: none; }
@@ -121,3 +121,23 @@ button.chat-quote:hover { background: light-dark(#30406718, #16191fcc); color: v
 .forward-choices small,.forward-recipient button { margin-left:auto; flex:none; color:var(--muted); font-size:12px }
 .forward-recipient button { color:var(--accent); border:0; background:none }
 .forward-dialog .share-note-title { padding:12px; border-radius:8px }
+
+.chat-markdown { line-height:1.65; overflow-wrap:anywhere }
+.chat-markdown :is(p,ul,ol,pre,blockquote,h1,h2,h3,h4,h5,h6,.chat-table) { margin:0 0 .75em }
+.chat-markdown :is(h1,h2,h3,h4,h5,h6) { font-size:1.08em; line-height:1.4; letter-spacing:normal; margin-top:1em }
+.chat-markdown :is(h1,h2) { font-size:1.2em }
+.chat-markdown :is(ul,ol) { padding-inline-start:1.5em }
+.chat-markdown li + li { margin-top:.35em }
+.chat-markdown li > :is(ul,ol) { margin-top:.35em }
+.chat-markdown blockquote { color:var(--muted); border-inline-start:3px solid var(--line); padding-inline-start:.8em }
+.chat-markdown a { color:var(--accent); text-underline-offset:3px }
+.chat-markdown code { font: .92em/1.55 ui-monospace,monospace; background:var(--raised); padding:.12em .3em; border-radius:4px }
+.chat-markdown pre { overflow:auto; padding:10px 12px; background:var(--raised); border-radius:8px }
+.chat-markdown pre code { padding:0 }
+.chat-markdown hr { border:0; border-top:1px solid var(--line); margin:1em 0 }
+.chat-table { overflow:auto }
+.chat-table table { border-collapse:collapse; width:100% }
+.chat-table :is(th,td) { border:1px solid var(--line); padding:5px 9px; text-align:start; overflow-wrap:normal }
+.chat-table th { background:var(--raised) }
+.chat-markdown > :first-child { margin-top:0 }
+.chat-markdown :last-child { margin-bottom:0 }
