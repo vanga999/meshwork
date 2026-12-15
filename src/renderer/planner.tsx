@@ -2,7 +2,7 @@ import { useText } from './language.ts'
 import { needsReview } from '../shared/targets.ts'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, CheckCheck, Clock3, CircleDashed, Inbox, CalendarClock, ChevronLeft, ChevronRight, FileText, Play, Plus, RefreshCw, Trash2 } from 'lucide-react'
-import { noteLabel, actions, toggleAction, type Library, type Note } from '../shared/library.ts'
+import { noteTitle, noteLabel, actions, toggleAction, type Library, type Note } from '../shared/library.ts'
 import { appleKinds, AppleSelections } from './apple-settings.tsx'
 import { monthItems, type MonthItem } from '../shared/month.ts'
 import { CalendarEditor, type CalendarDraft } from './calendar-editor.tsx'
@@ -397,7 +397,7 @@ export function Planner({ debugMode, trashNote, openTarget, openInbox, quick, se
       </section>
       {recent.length > 0 && <section className="plan-group recent-notes"><h3>{tr("Recent notes")}</h3>
         {recent.map(n => <button key={n.path} disabled={locked} title={noteLabel(n)} onClick={() => openNote(n)}>
-          <FileText size={16}/><span>{n.body.match(/^# (.+)/m)?.[1] || n.path.split('/').pop()?.slice(0,-3)}</span>
+          <FileText size={16}/><span>{noteTitle(n,debugMode)}</span>
         </button>)}
       </section>}
     </aside>}

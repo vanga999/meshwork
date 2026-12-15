@@ -26,3 +26,8 @@ test('PDF restricts images to embedded board previews and escapes raw markup',as
   assert.equal(html.match(/data:image\/png;base64,YWJj/g)?.length,2)
   assert.doesNotMatch(html,/<script>|javascript:|example\.org/)
 })
+
+test('PDF keeps the note title above a different first section',async()=>{
+  const html=await notePdfHtml('BJJ动作整理','# 站立摔法',async()=>'')
+  assert.match(html,/<h1>BJJ动作整理<\/h1>\s*<h1>站立摔法<\/h1>/)
+})

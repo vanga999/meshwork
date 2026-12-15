@@ -2,6 +2,7 @@ import { imageAsset } from '../shared/note-image.ts'
 import { colorCode, fenceLanguage, languageId, languageName, languages } from './note-code.ts'
 import { parseItem } from '../shared/planner.ts'
 import { syntaxTree } from '@codemirror/language'
+import { linkAt } from './note-link.ts'
 import { noteSpan } from './note-paste.ts'
 import { Decoration, EditorView, ViewPlugin, WidgetType, type ViewUpdate } from '@codemirror/view'
 import type { Range } from '@codemirror/state'
@@ -67,6 +68,20 @@ class DrawingWidget extends WidgetType {
       }).catch(()=>{})
     return button
   }
+}
+
+// Keep IME composition out of the marker when typing into an empty list item.
+class Bullet extends WidgetType {
+  shape:number
+  constructor(depth:number) { super(); this.shape=depth%3 }
+  eq(other:Bullet) { return this.shape===other.shape }
+  toDOM() {
+    const marker=document.createElement('span')
+    marker.className=['note-bullet','note-bullet note-bullet-ring','note-bullet note-bullet-square'][this.shape]
+    marker.setAttribute('aria-hidden','true')
+    return marker
+  }
+  ignoreEvent() { return false }
 }
 
 class Checkbox extends WidgetType {
@@ -151,10 +166,17 @@ function render(view:EditorView, context:FormatContext, previous:Colors=new Map(
     } else if (name==='ListMark') {
       if (node.nextSibling?.name==='Task') hide(from,node.nextSibling.from)
       else if (to-from===1) {
-        const nested=node.parent?.parent?.parent?.name==='ListItem'
-        style(from,to,nested?'bullet note-bullet-nested':'bullet')
-        // Keep the caret out of the gap between the Markdown marker and its separator.
-        if (/^[ \t]/.test(row.text.slice(to-row.from))) atomic.push(Decoration.mark({}).range(from,to+1))
+        let depth=0
+        for (let ancestor=node.parent?.parent?.parent;ancestor;ancestor=ancestor.parent) {
+          if (ancestor.name==='ListItem') depth++
+        }
+        // Keep the Markdown whitespace editable while aligning wrapped text with the first word.
+        if (!row.text.slice(0,from-row.from).trim()) {
+          ranges.push(Decoration.line({class:'note-list-line',attributes:{style:'--note-depth:'+depth}}).range(row.from))
+          if (from>row.from) style(row.from,from,'list-indent')
+        }
+        const end=to+Number(/^[ \t]/.test(row.text.slice(to-row.from)))
+        hide(from,end,new Bullet(depth))
       }
       else style(from,to,'number')
     } else if (name==='TaskMarker') {
@@ -208,8 +230,8 @@ function render(view:EditorView, context:FormatContext, previous:Colors=new Map(
     } else if (['StrongEmphasis','Emphasis','InlineCode','Strikethrough'].includes(name)) {
       style(from,to,name)
       for (const mark of [node.firstChild,node.lastChild]) if (mark) hide(mark.from,mark.to)
-    } else if ((name==='Link' || name==='Image') && to<=row.to) {
-      const url=node.getChild('URL')
+    } else if ((name==='Link' || name==='Autolink' || name==='Image') && to<=row.to) {
+      const url=node.getChildren('URL').at(-1)
       const {drawing}=context
       const asset=name==='Image' && url && drawing && imageAsset(drawing.path,state.sliceDoc(url.from,url.to))
       if (asset && drawing) {
@@ -221,8 +243,21 @@ function render(view:EditorView, context:FormatContext, previous:Colors=new Map(
         hide(from,to,new DrawingWidget(drawing,board))
         return false
       }
-      style(from,to,'link')
-      if (url && !(view.hasFocus && state.selection.main.head>=from && state.selection.main.head<=to)) {
+      const href=name!=='Image' && linkAt(state,from)?.href
+      if (href) {
+        const [open,close]=node.getChildren('LinkMark')
+        if (close && open.to<close.from) {
+          hide(from,open.to)
+          hide(close.from,to)
+          for (const escape of node.getChildren('Escape')) {
+            if (escape.from<close.from) hide(escape.from,escape.from+1)
+          }
+          ranges.push(Decoration.mark({class:'note-link',attributes:{
+            role:'link','data-link-from':String(from),'aria-description':href,
+          }}).range(open.to,close.from))
+        }
+      } else if (url && !(view.hasFocus && state.selection.main.head>=from && state.selection.main.head<=to)) {
+        style(from,to,'link')
         hide(from,node.firstChild!.to)
         hide(node.getChildren('LinkMark')[1].from,to)
       }

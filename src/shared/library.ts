@@ -11,13 +11,15 @@ export const noteTarget = z.object({
 })
 export const tagName = z.string().trim().min(1).max(64).regex(/^[\p{L}\p{N}_-][\p{L}\p{M}\p{N}_ -]*$/u)
 export const noteTags = z.array(tagName).transform(tags=>[...new Set(tags)])
+export const noteName = z.string().max(1024).regex(/^[^\r\n\0]*$/)
 export const noteWrite = noteTarget.extend({
   revision: noteTarget.shape.revision.nullable(),
   body: z.string().max(maxNoteBytes),
   tags: noteTags.optional(),
+  title: noteName.optional(),
 })
 export type NoteWrite = z.infer<typeof noteWrite>
-export type Note = { path: string; revision: string; body: string; tags?: string[]; modified: number }
+export type Note = { path: string; revision: string; body: string; title?: string; tags?: string[]; modified: number }
 export type Library = { targets?: Target[]; root: string; folders: string[]; notes: Note[]; boards: BoardInfo[]; skipped: string[] }
 export interface LibraryApi {
   loadBoard(input: BoardTarget): Promise<Board>
@@ -76,15 +78,41 @@ export function noteFolder(path:string) {
   return /^Meetings\/[a-f0-9]{32}\.md$/.test(path) ? 'Calendar/' : path.slice(0,path.lastIndexOf('/')+1)
 }
 
-export function noteTitle({path,body}:Pick<Note,'path'|'body'>, debugMode=false) {
+type NoteContent = Pick<Note,'path'|'body'|'title'>
+
+export function noteTitle({path,body,title:custom}:NoteContent, debugMode=false) {
   if (isCalendarNote(path)) return calendarTitle(body).trim() || 'Untitled'
+  if (custom!==undefined) return custom.trim() || 'Untitled'
   const title=path.slice(path.lastIndexOf('/')+1,-3)
   const capture=!debugMode && /^Inbox\/(\d{4}-\d{2}-\d{2} [^/]+) ([a-f0-9]{8})\.md$/.exec(path)
   if (capture && actions(body).some(item=>item.schedule?.id.startsWith(capture[2]))) return capture[1]
   return title
 }
 
-export function noteLabel(note:Pick<Note,'path'|'body'>, debugMode=false) {
+export function editableTitle(note:NoteContent) {
+  return isCalendarNote(note.path) ? calendarTitle(note.body) : note.title ?? noteTitle(note)
+}
+
+export function noteBody(note:NoteContent) {
+  // Older notes started with an automatically inserted filename heading.
+  const heading=/^# ([^\r\n]*)(?:\r?\n(?:\r?\n)?|$)/.exec(note.body)
+  if (!heading) return note.body
+  if (isCalendarNote(note.path) || (note.title===undefined && heading[1]===noteTitle(note)))
+    return note.body.slice(heading[0].length)
+  return note.body
+}
+
+export function noteEdit(note:NoteContent,title:string,body:string) {
+  if (!isCalendarNote(note.path)) {
+    if (note.path.startsWith('Inbox/') && note.title===undefined && title===noteTitle(note)) return {body}
+    return {title,body}
+  }
+  const newline=note.body.includes('\r\n')?'\r\n':'\n'
+  return {body:'# '+title+newline+newline+body}
+}
+
+export function noteLabel(note:NoteContent, debugMode=false) {
+  if (!debugMode && note.title!==undefined) return noteFolder(note.path)+noteTitle(note)+'.md'
   if (isCalendarNote(note.path)) return noteFolder(note.path)+noteTitle(note)
   if (!debugMode && note.path.startsWith('Inbox/') && note.path.endsWith('.md'))
     return noteFolder(note.path)+noteTitle(note)+'.md'

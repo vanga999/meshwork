@@ -26,12 +26,12 @@
 .docs-focused > .docs-pane { padding-inline:max(16px,calc((100% - 820px) / 2)) }
 .docs-pane > .docs-focus-toggle { align-self:flex-end }
 .docs-focus-toggle,.docs-share { flex-shrink:0 }
-.docs-pane { padding:24px clamp(16px,3vw,44px) }
+.docs-pane { container-type:inline-size; padding:24px clamp(16px,3vw,44px) }
 .docs-head, .docs-items > div { display:flex; justify-content:space-between; align-items:center; gap:12px; overflow-wrap:anywhere }
 .docs-head > div:first-child { flex:1; min-width:0 }
-.docs-head .calendar-title { display:block; padding:0; border:0; background:transparent; font-weight:700; line-height:1.25 }
-.docs-head .calendar-title:focus { box-shadow:0 1px var(--accent); border-radius:0 }
-.docs-head h2,.docs-head .calendar-title { font-size:29px; letter-spacing:-.03em }
+.docs-head .note-title { display:block; width:100%; padding:0; border:0; background:transparent; font-weight:700; line-height:1.25 }
+.docs-head .note-title:focus { box-shadow:0 1px var(--accent); border-radius:0 }
+.docs-head .note-title { font-size:29px; letter-spacing:-.03em }
 .docs-items input { width:auto; accent-color:var(--accent) }
 .docs-items { max-height:30%; overflow:auto; flex-shrink:0 }
 .docs-items > div { padding:7px 0; border-bottom:1px solid var(--line) }
@@ -98,10 +98,22 @@ dialog.drawing[open] { display:flex; flex-direction:column; width:100vw; height:
 .note-editor input[type=checkbox] { width:16px; height:16px; margin:0 4px 0 0; vertical-align:-2px; cursor:pointer; accent-color:var(--accent) }
 .docs .note-editor :is(.note-number,.note-link):not(.empty-icon) { color:var(--accent) }
 .note-link { text-decoration:underline }
-/* Keep a full-height text box for browser caret hit testing. */
-.docs .note-editor .note-bullet:not(.empty-icon) { position:relative; padding-inline:5px; color:transparent }
-.note-bullet::before { content:'•'; position:absolute; left:50%; transform:translateX(-50%); color:var(--accent); pointer-events:none }
-.note-bullet-nested::before { content:'◦' }
+.note-editor .cm-line.note-list-line {
+  --list-indent:calc(var(--note-depth) * 1.5625em);
+  --list-prefix:calc(var(--list-indent) + 1.5em);
+  padding-inline-start:calc(5px + var(--list-prefix));
+  text-indent:calc(-1 * var(--list-prefix));
+}
+.note-list-indent { display:inline-block; width:var(--list-indent); text-indent:0; white-space:pre }
+.note-bullet {
+  display:inline-block; position:relative; width:1.5em; height:1em; vertical-align:-.12em;
+}
+.note-bullet::before {
+  content:''; position:absolute; left:.45em; top:50%; transform:translate(-50%,-50%);
+  width:.35em; height:.35em; box-sizing:border-box; border-radius:50%; background:var(--accent); pointer-events:none;
+}
+.note-bullet-ring::before { background:transparent; border:1px solid var(--accent) }
+.note-bullet-square::before { border-radius:0 }
 .note-TableHeader { background:var(--raised) }
 .note-TableHeader,.note-TableRow { border-bottom:1px solid var(--line) }
 .note-cell { display:inline-block; min-width:10ch; padding-inline:6px; border-right:1px solid var(--line) }
@@ -147,3 +159,38 @@ dialog.drawing[open] { display:flex; flex-direction:column; width:100vw; height:
 button[data-autosaving]:disabled { opacity:1 }
 .docs[data-autosaving] select:disabled { opacity:1; color:var(--ink) }
 .docs-save-status { flex:none; min-width:6em; text-align:right; white-space:nowrap }
+
+.outline-toggle { flex:none }
+.outline-toggle[aria-expanded=true] { color:var(--accent); background:var(--raised) }
+.note-workspace { flex:1; min-height:160px; display:flex; border-top:1px solid var(--line) }
+.note-workspace > .note-editor { min-width:0; min-height:0; border:0 }
+.note-outline { flex:none; width:clamp(180px,24%,260px); border-left:1px solid var(--line); overflow:auto; padding:0 0 12px 12px; font-size:13px }
+.note-outline > div { display:flex; align-items:center; justify-content:space-between; padding:10px 0 6px 10px; position:sticky; top:0; background:var(--surface) }
+.note-outline > p { margin:4px 10px; color:var(--muted) }
+.note-outline > button { display:block; width:100%; text-align:left; border:0; background:none; color:var(--muted); border-radius:6px; padding:6px 8px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.note-outline > button:hover { background:var(--raised); color:var(--ink) }
+.note-outline > button[aria-current] { color:var(--accent); background:color-mix(in srgb,var(--accent) 8%,transparent); font-weight:600 }
+@container (max-width:620px) {
+  .note-workspace { flex-direction:column }
+  .note-workspace > .note-outline { order:-1; width:100%; max-height:40%; padding:0 0 6px; border:0; border-bottom:1px solid var(--line) }
+}
+
+.note-link[data-link-from] { cursor:pointer; text-underline-offset:3px }
+.note-link[data-link-from]:hover { background:color-mix(in srgb,var(--accent) 9%,transparent) }
+.note-link-tools,.note-link-dialog {
+  position:fixed; margin:0; border-radius:9px; border:1px solid var(--line); color:var(--ink);
+  background:var(--surface); box-shadow:0 5px 22px #0002; max-width:calc(100vw - 16px);
+}
+.note-link-tools { display:flex; align-items:center; padding:5px; gap:3px; z-index:110 }
+.note-link-tools > button:first-child {
+  max-width:310px; padding:5px 10px; font-size:13px; background:none; border:0;
+  color:var(--ink); overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+.note-link-tools > button:first-child:hover { color:var(--accent); text-decoration:underline }
+.note-link-tools .icon-button { flex:none }
+.note-link-dialog { width:440px }
+.note-link-dialog::backdrop { background:transparent }
+.note-link-dialog form { display:grid; grid-template-columns:1fr auto; gap:10px 12px; padding:16px; align-items:center }
+.note-link-dialog label { grid-column:1; display:grid; grid-template-columns:40px minmax(0,1fr); gap:8px; align-items:center }
+.note-link-dialog .icon-button { grid-column:2; grid-row:1; justify-self:end }
+.note-link-dialog small { grid-column:1/-1; color:var(--danger); padding-left:48px }

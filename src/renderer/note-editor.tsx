@@ -1,11 +1,13 @@
 import { useText } from './language.ts'
-import { Fragment, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { Braces, PencilRuler, Link, Table, Heading1, Heading2, Heading3, Heading4, List, ListOrdered, Minus, Quote, SquareCheck, Type } from 'lucide-react'
+import { X, Braces, PencilRuler, Link, Table, Heading1, Heading2, Heading3, Heading4, List, ListOrdered, Minus, Quote, SquareCheck, Type } from 'lucide-react'
 import { Annotation, Compartment, EditorState, Prec, Transaction } from '@codemirror/state'
 import { EditorView, keymap, placeholder } from '@codemirror/view'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import { markdown, markdownLanguage } from '@codemirror/lang-markdown'
+import { useNoteLinks } from './note-link-ui.tsx'
+import { noteOutline, type Section } from './note-outline.ts'
 import { codeIndent, listIndent } from './note-indent.ts'
 import { indentUnit, syntaxTree } from '@codemirror/language'
 import { formatBlock, slashQuery, type NoteCommand } from './note-commands.ts'
@@ -31,6 +33,7 @@ type Menu = { options:NoteCommand[], index:number, from:number, to:number }
 type Props = {
   drawing?:Omit<DrawingContext,'tr'>
   label?:string
+  closeOutline?():void
   editor:RefObject<EditorView|null>
   body:string
   busy:boolean
@@ -60,6 +63,7 @@ function query(view:EditorView, drawings:boolean):Menu|undefined {
 
 export default function NoteEditor(props:Props) {
   const tr=useText()
+  const links=useNoteLinks(props.editor)
   const host=useRef<HTMLDivElement>(null)
   const popup=useRef<HTMLDivElement>(null)
   const latest=useRef(props)
@@ -80,6 +84,11 @@ export default function NoteEditor(props:Props) {
     const view=latest.current.editor.current
     const match=active.current
     if (!view || !match || view.state.readOnly) return
+    if (command[0]==='link') {
+      show()
+      links.insert(match.from,match.to)
+      return
+    }
     if (command[0]==='drawing') {
       show()
       latest.current.insertDrawing?.({from:match.from,to:match.to})
@@ -106,6 +115,7 @@ export default function NoteEditor(props:Props) {
         mode.of([EditorState.readOnly.of(props.busy),EditorView.editable.of(!props.busy)]),
         format.of(formatting()),
         Prec.highest(EditorView.domEventHandlers({
+          ...links.handlers,
           paste(event,view) {
             const {drawing,imageBusy,editor}=latest.current
             if (!drawing || !imageBusy) return pasteNote(event,view)
@@ -133,6 +143,13 @@ export default function NoteEditor(props:Props) {
               latest.current.save()
               return true
             }
+            const {from,to}=view.state.selection.main
+            if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase()==='k' && !view.state.readOnly &&
+                from<to && view.state.doc.lineAt(from).to>=to) {
+              event.stopPropagation()
+              links.insert(from,to,view.state.sliceDoc(from,to))
+              return true
+            }
             const current=active.current
             if (!current) return false
             const {options,index}=current
@@ -151,6 +168,7 @@ export default function NoteEditor(props:Props) {
           ...defaultKeymap,...historyKeymap
         ]),
         EditorView.updateListener.of(update=>{
+          if (update.docChanged) links.dismiss()
           if (update.docChanged && update.transactions.some(t=>t.isUserEvent('input') || t.isUserEvent('delete'))) {
             show(query(update.view,!!latest.current.insertDrawing))
           } else if (update.selectionSet || update.docChanged) show()
@@ -213,7 +231,9 @@ export default function NoteEditor(props:Props) {
     }
   },[menu])
 
-  return <div className="note-editor" ref={host}>
+  return <>
+  {links.ui}
+  <div className="note-editor" ref={host}>
     {imageError && <button type="button" className="docs-warning" onClick={()=>setImageError('')}>{imageError} ×</button>}
     {menu && createPortal(<div className="note-menu" ref={popup} role="listbox" aria-label={tr('Block commands')} onMouseDown={e=>e.preventDefault()}>
       {menu.to===menu.from+1 && props.editor.current?.state.doc.lineAt(menu.to).to===menu.to && <span className="note-search-hint">{tr('Type to search')}</span>}
@@ -230,4 +250,44 @@ export default function NoteEditor(props:Props) {
       })}
     </div>,host.current?.closest('dialog')??document.body)}
   </div>
+  {props.closeOutline && <Outline editor={props.editor} body={props.body} close={props.closeOutline}/>}
+  </>
+}
+
+function Outline({editor,body,close}:Pick<Props,'editor'|'body'> & {close():void}) {
+  const tr=useText()
+  const [sections,setSections]=useState<Section[]>([])
+  const [active,setActive]=useState<number>()
+  useEffect(()=>{
+    const view=editor.current!
+    const entries=noteOutline(view.state)
+    setSections(entries)
+    const scroller=view.scrollDOM
+    function track() {
+      const top=view.lineBlockAtHeight(scroller.scrollTop+16).from
+      const selected=entries.findLast(item=>item.from<=top)
+      setActive(selected?.from)
+    }
+    track()
+    scroller.addEventListener('scroll',track)
+    return ()=>scroller.removeEventListener('scroll',track)
+  },[editor,body])
+
+  function jump({from,anchor}:Section) {
+    const view=editor.current!
+    view.dispatch({selection:{anchor},effects:EditorView.scrollIntoView(from,{y:'start',yMargin:12})})
+    view.focus()
+    setActive(from)
+  }
+
+  return <nav className="note-outline" aria-label={tr('Table of contents')}>
+    <div>
+      <strong>{tr('Table of contents')}</strong>
+      <button className="icon-button" aria-label={tr('Close table of contents')} onClick={close}><X size={15}/></button>
+    </div>
+    {!sections.length && <p>{tr('Add headings to the note to build a table of contents.')}</p>}
+    {sections.map(section=><button key={section.from} title={section.label}
+      style={{paddingInlineStart:10+section.depth*14}} aria-current={active===section.from?'location':undefined}
+      onClick={()=>jump(section)}>{section.label}</button>)}
+  </nav>
 }
