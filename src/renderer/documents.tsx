@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom'
 import { FolderDialog, FolderPicker } from './folders.tsx'
 import { Drawing } from './drawing.tsx'
 import { boardLink, checkBoard, embeddedPath, emptyBoard, maxBoardBytes, type Board } from '../shared/boards.ts'
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ListTree, FileDown, Maximize2, Minimize2, Forward, Pin, PinOff, Copy, Target, FolderInput, FolderPlus, FolderPen, ChevronDown, BookOpen, Ellipsis, PencilRuler, Upload, CalendarDays, FolderOpen, Plus, RefreshCw, Play, Trash2 } from 'lucide-react'
 import { isStandalone, plannerSources, withSavedSource, libraryFolders, editableTitle, noteBody, noteEdit, noteTitle, noteFolder, noteLabel, actions, toggleAction, type Library, type Note } from '../shared/library.ts'
 import { dayKey, inboxPath, reschedule, type Action, type ItemSource, type PlannerPage } from '../shared/planner.ts'
@@ -272,7 +272,7 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
     } finally { setBusy(false) }
   }
 
-  const [libraryChanged,setLibraryChanged]=useState(false)
+  const [pendingRefresh,setPendingRefresh]=useState(0)
   const [syncError,setSyncError]=useState('')
   const [calendarVersion,setCalendarVersion]=useState(0)
   const [syncRequest,setSyncRequest]=useState(0)
@@ -290,7 +290,7 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
     let active=true
     const timer=setTimeout(()=>{
       void window.meshwork.syncTasks().then(result=>{
-        if (result.changed) setLibraryChanged(true)
+        if (result.changed) setPendingRefresh(n=>n+1)
         if (result.refresh) setCalendarVersion(n=>n+1)
         if (active) {
           const first=result.errors[0]
@@ -302,27 +302,61 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
   },[syncing,taskCalendar,library,locked,creating,syncRequest])
   useEffect(()=>{
     function changed(e:StorageEvent) {
-      if (e.key==='meshwork.notch.change') setLibraryChanged(true)
+      if (e.key==='meshwork.notch.change') setPendingRefresh(n=>n+1)
     }
     window.addEventListener('storage',changed)
     return ()=>window.removeEventListener('storage',changed)
   },[])
+  const showingLibrary = visible || !!planner || targetsVisible
   useEffect(()=>{
-    if (!libraryChanged || locked || creating) return
-    setLibraryChanged(false)
-    void refresh()
-  },[libraryChanged,locked,creating])
+    if (!showingLibrary || window.meshwork.platform !== 'darwin') return
+    function resume() {
+      if (!document.hidden) setPendingRefresh(n=>n+1)
+    }
+    document.addEventListener('visibilitychange',resume)
+    return ()=>document.removeEventListener('visibilitychange',resume)
+  },[showingLibrary])
+
+  // Keep the editor interactive. Discard stale reads if editing or navigation
+  // starts during a scan, and retry once the current document is safe to update.
+  useLayoutEffect(()=>{
+    if (!pendingRefresh || locked || creating || !showingLibrary) return
+    let active=true
+    const timer=setTimeout(()=>{
+      void window.meshwork.loadLibrary().then(next=>{
+        if (!active) return
+        setPendingRefresh(0)
+        applyLibrary(next,'background')
+      },e=>{
+        if (active) { setPendingRefresh(0); setError(errorMessage(e)) }
+      })
+    },200)
+    return ()=>{ active=false; clearTimeout(timer) }
+  },[pendingRefresh,locked,creating,showingLibrary,library,note,activeFolder])
+
+  function applyLibrary(next:Library,mode:'choose'|'refresh'|'background') {
+    const choose=mode==='choose'
+    const background=mode==='background'
+    // CodeMirror rebuilds its formatting extensions when the board list changes.
+    if (background && library && library.root===next.root &&
+        JSON.stringify(library.boards)===JSON.stringify(next.boards)) {
+      next={...next,boards:library.boards}
+    }
+    setLibrary(next)
+    if (next.root !== library?.root) { setPins(loadPins(next.root)); setPinError('') }
+    if (!choose && activeFolder && !libraryFolders(next).includes(activeFolder)) setScope('')
+    if (choose) { setTargetId(undefined); setQuick(''); setDraft(''); setSearch(''); setScope(''); setOpenOnly(false) }
+    const current=next.notes.find(n=>!choose && n.path===note?.path) ?? next.notes[0]
+    if (background && current?.path===note?.path && current?.revision===note?.revision) setNote(current)
+    else select(current)
+  }
 
   async function refresh(choose:boolean|'cloud' = false) {
     setBusy(true)
     try {
       const next = await (choose === 'cloud' ? window.meshwork.useCloudLibrary() : choose ? window.meshwork.chooseLibrary() : window.meshwork.loadLibrary())
       if (!next) return
-      setLibrary(next)
-      if (next.root !== library?.root) { setPins(loadPins(next.root)); setPinError('') }
-      if (!choose && activeFolder && !libraryFolders(next).includes(activeFolder)) setScope('')
-      if (choose) { setTargetId(undefined); setQuick(''); setDraft(''); setSearch(''); setScope(''); setOpenOnly(false) }
-      select(next.notes.find(n => !choose && n.path === note?.path) ?? next.notes[0])
+      applyLibrary(next,choose ? 'choose' : 'refresh')
     } catch (e) { setError(errorMessage(e)) }
     finally { setBusy(false) }
   }
