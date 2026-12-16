@@ -29,6 +29,7 @@ export function PersonalSettings({ language, previewLanguage, librarySettings, p
     preview(saved)
     previewLanguage(savedLanguage())
   }, [preview,previewLanguage])
+  const [notchEnabled,setNotchEnabled] = useState(profile.notchEnabled !== false)
   const [debugMode,setDebugMode] = useState(profile.debugMode)
   const [nickname, setNickname] = useState(profile.nickname)
   const avatar = useAvatarPicker(profile.avatar)
@@ -39,7 +40,7 @@ export function PersonalSettings({ language, previewLanguage, librarySettings, p
       if (busy || avatar.pending) return
       setBusy(true)
       setError('')
-      try { await save({ nickname, avatar: avatar.value(), debugMode }, appearance, draft) }
+      try { await save({ nickname, avatar: avatar.value(), debugMode, notchEnabled }, appearance, draft) }
       catch (e) { setError(errorMessage(e)) }
       finally { setBusy(false) }
     }}>
@@ -70,6 +71,14 @@ export function PersonalSettings({ language, previewLanguage, librarySettings, p
             </button>)}
         </div>
       </section>
+      {window.meshwork.platform==='darwin' && <section className="notch-setting" aria-labelledby="notch-title">
+        <div>
+          <h3 id="notch-title"><label htmlFor="notch-enabled">{tr("Show notch panel")}</label></h3>
+          <small className="muted" id="notch-help">{tr("Hover at the top center of the built-in display to see Today and write quick notes.")}</small>
+        </div>
+        <input id="notch-enabled" role="switch" type="checkbox" aria-describedby="notch-help"
+          checked={notchEnabled} disabled={busy} onChange={e=>setNotchEnabled(e.target.checked)}/>
+      </section>}
       <section className="library-settings" aria-labelledby="library-title">
         <h3 id="library-title">{tr("Document library")}</h3>
         <div ref={librarySettings}/>

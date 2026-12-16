@@ -287,6 +287,20 @@ textarea { resize: vertical; }
 .profile-fields:has(.avatar-crop) { grid-template-columns:1fr }
 .profile-fields .profile-avatar { width:64px; height:64px }
 .profile-fields input { border-color:var(--line); border-radius:10px; background:var(--canvas); padding:9px 12px; font-weight:400 }
+.notch-setting { display:flex; align-items:center; justify-content:space-between; gap:16px }
+.notch-setting h3 label { font:inherit; cursor:pointer }
+.notch-setting small { display:block; margin-top:5px }
+.notch-setting input[role=switch] {
+  appearance:none; flex:none; width:40px; height:24px; padding:2px; margin:0;
+  border:0; border-radius:14px; background:var(--muted); cursor:pointer;
+}
+.notch-setting input:checked { background:var(--accent) }
+.notch-setting input::before {
+  content:''; display:block; width:20px; height:20px; border-radius:50%; background:white;
+  box-shadow:0 1px 3px #0003; transition:transform .15s ease;
+}
+.notch-setting input:checked::before { transform:translateX(16px) }
+.notch-setting input:focus-visible { outline:2px solid var(--accent); outline-offset:3px }
 .theme-row { display:flex; align-items:center; justify-content:space-between; gap:14px }
 .preferences .appearance-options { width:min(100%,336px); margin:0 }
 .preferences .form-footer { position:sticky; bottom:0; background:var(--surface); padding:18px 0; align-items:center; flex-wrap:wrap; box-shadow:0 -1px var(--line) }

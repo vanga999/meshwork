@@ -3,6 +3,12 @@ import { channels } from '../shared/channels.ts'
 import type { DesktopApi } from '../shared/workflow.ts'
 
 const api: DesktopApi = {
+  notch: action => ipcRenderer.invoke(channels.notch,action),
+  onNotchVisible(listener) {
+    const callback = (_:unknown,visible:boolean) => listener(visible)
+    ipcRenderer.on(channels.notchVisible,callback)
+    return () => ipcRenderer.removeListener(channels.notchVisible,callback)
+  },
   platform: process.platform,
   writeApple: input => ipcRenderer.invoke(channels.writeApple,input),
   connectApple: kind => ipcRenderer.invoke(channels.apple,{kind,connect:true}),

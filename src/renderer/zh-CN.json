@@ -1,4 +1,5 @@
 {
+  "In {} min": "{} 分钟后",
   "Today": "今天",
   "Inbox": "收件箱",
   "Calendar": "日历",
@@ -657,5 +658,20 @@
   "awaiting-review": "等待审核",
   "failed": "已停止",
   "interrupted": "已中断",
-  "cancelled": "已取消"
+  "cancelled": "已取消",
+  "Open Meshwork": "打开 Meshwork 主窗口",
+  "Show notch panel": "显示刘海悬浮窗",
+  "Hover at the top center of the built-in display to see Today and write quick notes.": "鼠标悬停在内置屏幕顶部中央，即可查看今日安排和快速写笔记。",
+  "Quick note": "快速写笔记",
+  "Write a note or paste an image…": "写点什么，或按 ⌘V 粘贴图片…",
+  "Remove image {}": "移除第 {} 张图片",
+  "Image note": "图片笔记",
+  "Could not update images.": "无法更新图片，请检查图片格式和本地存储空间。",
+  "Could not clear image drafts.": "笔记已保存，图片草稿未能清除。",
+  "Save to Notes": "存入笔记",
+  "No upcoming events": "今天没有后续日程",
+  "No pending items": "没有未完成的待办",
+  "Saved · Write another": "已保存 · 再写一条",
+  "Resume draft": "继续写草稿",
+  "Back": "返回"
 }

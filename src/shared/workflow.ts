@@ -221,6 +221,8 @@ export interface WorkflowApi {
 }
 
 export interface DesktopApi extends WorkflowApi, ChatApi, LibraryApi, AppleApi {
+  notch(action:'ready'|'edit'|'browse'|'close'|'openMain'):Promise<void>
+  onNotchVisible(listener:(visible:boolean)=>void):()=>void
   readonly platform: NodeJS.Platform
   load(): Promise<Dashboard>
   loadPersonalProfile(): Promise<PersonalProfile>
