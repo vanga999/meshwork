@@ -36,16 +36,55 @@ static NSDate *parseDate(NSDateFormatter *date, NSString *day, NSString *clock) 
   return result && [[date stringFromDate:result] isEqual:value] ? result : nil;
 }
 
+// Only events created by the task bridge may be updated through this path.
+static NSString *taskURL(NSString *key) {
+  return [@"meshwork://task/" stringByAppendingString:key];
+}
+
+static NSDictionary *taskSnapshot(EKEvent *event, NSString *key, EKCalendar *cal, NSDateFormatter *day) {
+  if (!event || ![event isKindOfClass:EKEvent.class] || ![event.URL.absoluteString isEqual:taskURL(key)] ||
+      ![event.calendar.calendarIdentifier isEqual:cal.calendarIdentifier] || event.hasAttendees ||
+      event.hasRecurrenceRules || event.isDetached || event.status == EKEventStatusCanceled ||
+      !event.startDate || !event.endDate || !event.title.length) return @{@"key":key};
+  NSMutableDictionary *row=[@{@"key":key, @"title":event.title, @"day":[day stringFromDate:event.startDate],
+    @"endDay":[day stringFromDate:event.allDay ? [event.endDate dateByAddingTimeInterval:-1] : event.endDate]} mutableCopy];
+  if (!event.allDay) {
+    NSDateFormatter *time=[day copy];
+    time.dateFormat=@"HH:mm";
+    row[@"start"]=[time stringFromDate:event.startDate];
+    row[@"end"]=[time stringFromDate:event.endDate];
+  }
+  addTarget(row,event,day);
+  return row;
+}
+
 static NSArray *writeItem(NSDictionary *args, EKEventStore *store, EKCalendar *cal, BOOL events,
                           NSCalendar *local, NSDateFormatter *date, NSString **failure) {
   if (!cal.allowsContentModifications) { *failure = @"This source is read-only."; return nil; }
   NSString *operation = args[@"operation"];
   EKCalendarItem *item = nil;
   BOOL create = [operation isEqual:@"create"];
+  NSString *key=args[@"taskKey"];
+  NSDateFormatter *dayKey=[date copy];
+  if (key && create) {
+    // Recover a committed create if the app stopped before persisting its local ID.
+    NSDate *start=[date dateFromString:args[@"day"]];
+    if (!start) { *failure=@"Invalid date."; return nil; }
+    NSDate *end=[local dateByAddingUnit:NSCalendarUnitDay value:1 toDate:start options:0];
+    NSPredicate *predicate=[store predicateForEventsWithStartDate:start endDate:end calendars:@[cal]];
+    EKEvent *found=nil;
+    for (EKEvent *event in [store eventsMatchingPredicate:predicate]) {
+      if (![event.URL.absoluteString isEqual:taskURL(key)]) continue;
+      if (found) { *failure=@"Multiple events match this task."; return nil; }
+      found=event;
+    }
+    if (found) return @[taskSnapshot(found,key,cal,dayKey)];
+  }
   if (create) {
     if (events) item = [EKEvent eventWithEventStore:store];
     else item = [EKReminder reminderWithEventStore:store];
     item.calendar = cal;
+    if (key) item.URL=[NSURL URLWithString:taskURL(key)];
   } else {
     NSDictionary *target = args[@"target"];
     if (events) {
@@ -68,6 +107,9 @@ static NSArray *writeItem(NSDictionary *args, EKEventStore *store, EKCalendar *c
         !item.lastModifiedDate || ![revision(item) isEqual:target[@"revision"]]) {
       *failure = @"This item changed or is no longer editable. Refresh and try again."; return nil;
     }
+  }
+  if (key && !create && !taskSnapshot((EKEvent *)item,key,cal,dayKey)[@"target"]) {
+    *failure=@"The linked event is no longer editable."; return nil;
   }
   NSError *error = nil;
   BOOL ok = NO;
@@ -117,6 +159,11 @@ static NSArray *writeItem(NSDictionary *args, EKEventStore *store, EKCalendar *c
                 : [store saveReminder:(EKReminder *)item commit:YES error:&error];
   }
   if (!ok) { *failure = error.localizedDescription ?: @"Apple could not save this change."; return nil; }
+  if (key && ![operation isEqual:@"delete"]) {
+    NSMutableDictionary *saved=[taskSnapshot((EKEvent *)item,key,cal,dayKey) mutableCopy];
+    if (item.calendarItemIdentifier) saved[@"localId"]=item.calendarItemIdentifier;
+    return @[saved];
+  }
   return @[];
 }
 
@@ -167,6 +214,13 @@ static NSArray *readItems(NSDictionary *args, NSString **failure) {
   date.locale = [NSLocale localeWithLocaleIdentifier:@"en_US_POSIX"];
   date.timeZone = local.timeZone;
   date.dateFormat = @"yyyy-MM-dd";
+  if (args[@"taskLinks"]) {
+    for (NSDictionary *link in args[@"taskLinks"]) {
+      EKEvent *event=(EKEvent *)[store calendarItemWithIdentifier:link[@"localId"]];
+      [result addObject:taskSnapshot(event,link[@"key"],cal,date)];
+    }
+    return result;
+  }
   if (args[@"operation"]) return writeItem(args,store,cal,events,local,date,failure);
   NSDate *start = [date dateFromString:args[@"day"]];
   if (!start) { *failure = @"Invalid date."; return nil; }
@@ -295,5 +349,6 @@ NAPI_MODULE_INIT() {
   napi_create_function(env,"query",NAPI_AUTO_LENGTH,query,nullptr,&fn);
   napi_set_named_property(env,exports,"query",fn);
   napi_set_named_property(env,exports,"write",fn);
+  napi_set_named_property(env,exports,"taskEvents",fn);
   return exports;
 }

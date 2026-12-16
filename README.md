@@ -105,11 +105,19 @@ On macOS 14+ with Xcode Command Line Tools and Node-API headers, quit other Mesh
 
 Click your profile at the bottom of the sidebar and open Calendar & Reminders in Settings to manage each connection. macOS requests full access. Meshwork reads events for visible dates and filters reminders from selected lists by due date, including completed items. Month cells show titles and start times alongside local plans and deadlines. Select a date to expand all its entries. Check one or more calendars or lists and click Save changes to display them in Today and Calendar. Meshwork refreshes after saving, on window focus and once per minute while visible. Disconnect clears a local selection. Revoke OS access in Privacy & Security.
 
-Double-click a date or click **New**. **Event** and **Reminder** save directly to the selected writable calendar or list. Select an iCloud source for account sync. **Task** and quick capture stay in the Meshwork library. Double-click an editable Apple entry or use **Edit** in the day agenda to reschedule or delete it. Recurring event changes apply to one occurrence. Editing or deleting a recurring reminder affects future repeats. Change existing recurrence rules in Apple. Invitations with attendees and read-only sources are view-only.
+Double-click a date or click **New**. **Event** and **Reminder** save directly to the selected writable calendar or list. Select an iCloud source for account sync. **Task** and quick capture stay in the Meshwork library by default. Optional task sync can also create events. Double-click an editable Apple entry or use **Edit** in the day agenda to reschedule or delete it. Recurring event changes apply to one occurrence. Editing or deleting a recurring reminder affects future repeats. Change existing recurrence rules in Apple. Invitations with attendees and read-only sources are view-only.
 
 Check a reminder in the day agenda to complete it. Use **Show completed** to reopen it. Reminders with no due date are omitted. If an item changes elsewhere during editing, keep a copy of your changes and refresh before retrying.
 
 The **Note** button lets you choose a folder (default `Calendar/`) before saving the event title and time. The library may sync via iCloud Drive. Edit the note title to update its first Markdown heading. Older calendar notes appear under `Calendar/` while their files remain in `Meetings/`. The same calendar and occurrence identifiers reopen the note. Account or identifier changes can break the association. Calendar changes do not modify existing notes.
+
+### Sync scheduled tasks to Apple Calendar
+
+Start with `pnpm dev:apple`. In **Personal settings → Calendar & Reminders**, connect Apple Calendar and select a writable calendar. Enable **Sync scheduled tasks to Apple Calendar**, choose a destination and a default duration (30 minutes initially), then save changes. Sync is off by default. Enabling it also exports existing open, dated tasks in the current library. People with access to the calendar can see their titles and times.
+
+- **Schedule.** Today, Inbox, Calendar and note checkboxes use the planned date, falling back to the deadline. Tasks without a time become all-day events. Undated tasks stay local. Click the clock beside a task to edit its title and schedule.
+- **Update.** Titles and start times sync both ways. Completing a task adds ✅ to the event title. Reopening it removes the marker. Deleting a task or clearing all dates removes its event. Missing or inaccessible events leave the task intact. Conflicting changes pause sync for that pair.
+- **Scope.** Meshwork checks after saves, on window focus, and every minute while visible. Refresh Today or Calendar to check manually. Links are stored locally. Enable sync on one Mac per library to avoid duplicates. Turning off sync keeps existing events. Switching calendars pauses old links until you select the original calendar again.
 
 ## Targets and reviews
 

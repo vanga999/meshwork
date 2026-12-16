@@ -8,8 +8,8 @@ import { DialogForm, errorMessage } from './forms.tsx'
 export type CalendarDraft = {day:string; kind?:AppleKind; entry?:AgendaEntry}
 type Repeat = 'none'|'daily'|'weekly'|'monthly'|'yearly'
 
-export function CalendarEditor({draft,close,saved,task}:{
-  draft:CalendarDraft; close():void; saved(day:string):void
+export function CalendarEditor({syncing,draft,close,saved,task}:{
+  syncing:boolean; draft:CalendarDraft; close():void; saved(day:string):void
   task(title:string,day:string,time?:string):Promise<void>
 }) {
   const tr=useText()
@@ -86,7 +86,7 @@ export function CalendarEditor({draft,close,saved,task}:{
         }}>{type === 'events' ? tr("Event") : type === 'reminders' ? tr("Reminder") : tr("Task")}</button>)}
     </div>}
     <label>{tr("Title")}<input autoFocus required maxLength={local ? 2000 : 500} value={title} onChange={e => setTitle(e.target.value)}/></label>
-    {local ? <small className="muted">{tr("Saved in Meshwork only.")}</small> : entry ? <small>{entry.source} {scope}</small> :
+    {local ? <small className="muted">{syncing ? tr("Also syncs to Apple Calendar.") : tr("Saved in Meshwork only.")}</small> : entry ? <small>{entry.source} {scope}</small> :
       !selection[kind].length ? <p>{tr("Connect")} {destination} {tr('in Personal settings → Calendar & Reminders first.')}</p> :
       sources?.length ? <label>{event ? tr("Calendar") : tr("Reminder list")}<select value={calendar} onChange={e => setCalendar(e.target.value)}>
         {sources.map(s => <option key={s.id} value={s.id}>{s.account} · {s.title}</option>)}

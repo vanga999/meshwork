@@ -61,12 +61,16 @@ export function deleteItemBody(path:string, body:string, item:Action):string|nul
   return remaining
 }
 
-export function reschedule(body: string, item: Action, data: Schedule) {
+export function reschedule(body: string, item: Action, data: Schedule, title=item.text, done=item.done) {
   const lines = body.split('\n')
   const line = lines[item.index]
   const end = item.schedule ? line.lastIndexOf(' <!--mw:') : line.trimEnd().length
   const trailing = line.slice(line.trimEnd().length)
-  lines[item.index] = line.slice(0,end) + marker(data) + trailing
+  const text=title.trim()
+  if (!text || /[\r\n\0]/.test(text)) throw new Error('Use a single-line task title.')
+  const before=title===item.text && done===item.done ? line.slice(0,end)
+    : line.slice(0,item.offset)+(done?'x':' ')+'] '+text
+  lines[item.index] = before + marker(data) + trailing
   return lines.join('\n')
 }
 

@@ -1,6 +1,6 @@
 import { useText } from './language.ts'
 import { CalendarDays, ListChecks, ChevronDown } from 'lucide-react'
-import { createContext, useState } from 'react'
+import { createContext, useEffect, useState } from 'react'
 import { selectedSources, type AppleKind, type AppleSource } from '../shared/apple.ts'
 import { errorMessage } from './forms.tsx'
 
@@ -74,5 +74,49 @@ export function AppleSourcePicker({ kind, selection, change }: {
     {(sources || error) && selection.length > 0 && <button type="button" className="plan-link disconnect" disabled={busy}
       onClick={() => { change([]); setSources(undefined); setError('') }}>{tr("Disconnect")}</button>}
     {error && <p className="form-error" role="alert">{error}</p>}
+  </div>
+}
+
+export function TaskCalendarSettings({selection,calendar,minutes,enabled,change}:{
+  selection:string[]; calendar:string; minutes:number; enabled:boolean
+  change(enabled:boolean,calendar:string,minutes:number):void
+}) {
+  const tr=useText()
+  const [sources,setSources]=useState<AppleSource[]>()
+  const [error,setError]=useState('')
+  useEffect(()=>{
+    if (!enabled) return
+    let active=true
+    setError('')
+    setSources(undefined)
+    window.meshwork.connectApple('events').then(list=>{
+      if (active) setSources(list.filter(s=>s.writable && selection.includes(s.id)))
+    },e=>{if (active) setError(errorMessage(e))})
+    return ()=>{active=false}
+  },[enabled,selection])
+  return <div className="task-calendar-settings">
+    <label className="checkbox-label">
+      <input type="checkbox" checked={enabled} disabled={!selection.length && !enabled}
+        onChange={e=>change(e.target.checked,calendar,minutes)}/>
+      {tr('Sync scheduled tasks to Apple Calendar')}
+    </label>
+    {!selection.length && <small className="muted">{tr('Connect and select a writable calendar first.')}</small>}
+    {enabled && <>
+      <small className="muted">{tr('Includes existing open tasks in this library. Task titles and dates are shared with the calendar. Changes to linked titles and start times sync both ways. Deleting a task removes its event.')}</small>
+      <label>{tr('Task calendar')}
+        <select required value={sources?.some(s=>s.id===calendar)?calendar:''} onChange={e=>change(true,e.target.value,minutes)}>
+          <option value="">{sources ? tr('Choose a writable calendar') : tr('Loading…')}</option>
+          {sources?.map(s=><option key={s.id} value={s.id}>{s.account} · {s.title}</option>)}
+        </select>
+      </label>
+      {!sources?.length && sources && <small role="alert">{tr('Connect and select a writable calendar first.')}</small>}
+      <label>{tr('Default duration')}
+        <select value={minutes} onChange={e=>change(true,calendar,Number(e.target.value))}>
+          {[15,30,45,60,90,120].map(m=><option key={m} value={m}>{tr('{} minutes',m)}</option>)}
+        </select>
+      </label>
+      <small className="muted">{tr('Tasks without a time become all-day events. Existing links stay in their original calendar.')}</small>
+      {error && <small role="alert">{error}</small>}
+    </>}
   </div>
 }

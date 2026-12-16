@@ -1,6 +1,7 @@
 import { exportNotePdf } from './export-note.ts'
 import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
+import { recordTaskRemoval, syncTaskCalendar } from '../runtime/task-calendar.ts'
 import { queryApple, writeApple } from '../runtime/apple.ts'
 import { saveTarget } from '../runtime/targets.ts'
 import { readNoteImage, saveNoteImage, cloudLibrary, defaultLibrary, changeLibrary, loadBoard, saveBoard, boardPreview, scanLibrary, trashNote, trashNoteDetails, writeNote } from '../runtime/library.ts'
@@ -88,7 +89,7 @@ else {
 
     const store = new SqliteStore(join(app.getPath('userData'), 'meshwork.sqlite'))
     register(channels.apple, queryApple)
-    register(channels.writeApple, writeApple)
+    register(channels.writeApple, input => queueLibraryChange(()=>writeApple(input)))
     const libraryKey = 'document-library'
     async function libraryRoot() {
       const selected = store.getSetting(libraryKey)
@@ -127,20 +128,42 @@ else {
     register(channels.readNoteImage, input => queueLibraryChange(root => readNoteImage(root, input)))
     register(channels.saveBoard, input => queueLibraryChange(root => saveBoard(root, input)))
     register(channels.boardPreview, input => queueLibraryChange(root => boardPreview(root, input)))
-    register(channels.saveNote, input => queueLibraryChange(root => writeNote(root, input)))
+    let syncGeneration=0
+    async function syncCalendar(root:string) {
+      const generation=syncGeneration
+      const config=loadPersonalProfile().taskCalendar
+      if (!config || root!==config.root || process.platform!=='darwin') return {changed:false,refresh:false,errors:[]}
+      return syncTaskCalendar(store,config,undefined,()=>generation===syncGeneration && store.getSetting(libraryKey)===root)
+    }
+    register(channels.syncTasks, () => queueLibraryChange(syncCalendar))
+    register(channels.saveNote, input => queueLibraryChange(async root => {
+      const note=await writeNote(root,input)
+      if (loadPersonalProfile().taskCalendar?.root===root) {
+        recordTaskRemoval(store,root,note.path,note.body)
+        // The notch can complete an item even when the main window is closed.
+        if (!window) void queueLibraryChange(syncCalendar).catch(error=>console.warn('Calendar sync deferred',error))
+      }
+      return note
+    }))
     function loadPersonalProfile() {
       const saved = store.getSetting(personalProfileSetting)
       return saved ? personalProfileSchema.parse(JSON.parse(saved)) : defaultPersonalProfile
     }
     register(channels.exportNotePdf, async input => exportNotePdf(window!,await libraryRoot(),input,loadPersonalProfile().debugMode))
-    register(channels.trashNote, input => queueLibraryChange(root => trashNote(root, input, async note => {
-      const { response } = await dialog.showMessageBox(window!, {
-        type: 'warning', message: 'Move this note to Trash?',
-        ...trashNoteDetails(root, note, loadPersonalProfile().debugMode),
-        buttons: ['Cancel', 'Move to Trash'], defaultId: 0, cancelId: 0,
-      })
-      return response === 1
-    }, path => shell.trashItem(path))))
+    register(channels.trashNote, input => queueLibraryChange(async root => {
+      const removed=await trashNote(root, input, async note => {
+        const { response } = await dialog.showMessageBox(window!, {
+          type: 'warning', message: 'Move this note to Trash?',
+          ...trashNoteDetails(root, note, loadPersonalProfile().debugMode),
+          buttons: ['Cancel', 'Move to Trash'], defaultId: 0, cancelId: 0,
+        })
+        return response === 1
+      }, path => shell.trashItem(path))
+      if (removed && loadPersonalProfile().taskCalendar?.root===root) {
+        recordTaskRemoval(store,root,(input as {path:string}).path)
+      }
+      return removed
+    }))
     const settings = new AgentSettingsStore(store, {
       encrypt(value) {
         if (!safeStorage.isEncryptionAvailable() || (process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text')) {
@@ -193,6 +216,7 @@ else {
       const profile = parsed.data
       verifyAvatar(profile.avatar, 'profile')
       store.setSetting(personalProfileSetting, JSON.stringify(profile))
+      syncGeneration++
       notch?.enable(profile.notchEnabled !== false)
       return profile
     })

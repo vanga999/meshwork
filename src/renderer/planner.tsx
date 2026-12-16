@@ -14,6 +14,7 @@ import './planner.css'
 
 type Row = { note: Note; item: Action }
 type Props = {
+  syncing:boolean; calendarVersion:number; requestSync():void; syncError:string
   debugMode:boolean
   trashNote(note:Note):Promise<boolean>
   openTarget(id:string):void
@@ -118,15 +119,16 @@ function Week({day,rows,select,move,locked}: {
 
 function ScheduleDialog({ row: {note,item}, day, close, write }: { row: Row; day: string; close(): void; write: Props['write'] }) {
   const tr=useText()
+  const [title,setTitle]=useState(item.text)
   const [plan, setPlan] = useState(item.schedule?.plan ?? (item.schedule?.due ? '' : day))
   const [due, setDue] = useState(item.schedule?.due ?? '')
   const [time, setTime] = useState(item.schedule?.time ?? '')
-  return <DialogForm title={tr("Schedule item")} action={tr("Save schedule")} close={close} submit={async () => {
+  return <DialogForm title={tr("Schedule item")} submitDisabled={!title.trim()} action={tr("Save schedule")} close={close} submit={async () => {
     const data = {id:item.schedule?.id ?? crypto.randomUUID(), plan:plan || undefined, due:due || undefined, time:plan && time || undefined}
-    await write(note.path,note.revision,reschedule(note.body,item,data))
+    await write(note.path,note.revision,reschedule(note.body,item,data,title))
     close()
   }}>
-    <p>{item.text}</p>
+    <label>{tr("Title")}<input required maxLength={2000} value={title} onChange={e=>setTitle(e.target.value)}/></label>
     <label>{tr("Plan for")}<input type="date" value={plan} onChange={e => setPlan(e.target.value)}/></label>
     <label>{tr("Start time")}<input type="time" disabled={!plan} value={time} onChange={e => setTime(e.target.value)}/></label>
     <label>{tr("Due date")}<input type="date" value={due} onChange={e => setDue(e.target.value)}/></label>
@@ -134,7 +136,7 @@ function ScheduleDialog({ row: {note,item}, day, close, write }: { row: Row; day
   </DialogForm>
 }
 
-export function Planner({ debugMode, trashNote, openTarget, openInbox, quick, setQuick, page, source, clearSource, draft, setDraft, library, tasks, openTask, openNote, delegate, write, error, refresh, locked }: Props) {
+export function Planner({ syncing, calendarVersion, requestSync, syncError, debugMode, trashNote, openTarget, openInbox, quick, setQuick, page, source, clearSource, draft, setDraft, library, tasks, openTask, openNote, delegate, write, error, refresh, locked }: Props) {
   const tr=useText()
   const [today,setToday] = useState(() => dayKey())
   const [week,setWeek] = useState(false)
@@ -278,7 +280,7 @@ export function Planner({ debugMode, trashNote, openTarget, openInbox, quick, se
   },[enabled,selection])
   const dates = daily ? Array.from({length:count},(_,i) => shiftDay(today,start+i))
     : page === 'calendar' && !week ? monthGrid(day) : [day]
-  const events = useAgenda('events',enabled ? selection.events : [],dates[0],dates.length,refreshKey)
+  const events = useAgenda('events',enabled ? selection.events : [],dates[0],dates.length,refreshKey+calendarVersion)
   const reminders = useAgenda('reminders',enabled ? selection.reminders : [],dates[0],dates.length,refreshKey)
   const items = useMemo(() => dates.length > 1 ? monthItems(rows,events?.entries ?? [],reminders?.entries ?? []) : new Map<string,MonthItem[]>(),
     [rows,events,reminders,dates.length])
@@ -325,6 +327,7 @@ export function Planner({ debugMode, trashNote, openTarget, openInbox, quick, se
         <span><Inbox size={13}/>{unscheduled.length} {tr("in inbox")}</span>
       </div>
     </>}
+    {syncing && syncError && <p role="alert" className="docs-warning">{tr('Task calendar sync')} · {syncError}</p>}
     {(failure || error) && <p role="alert" className="docs-warning">{failure || error}</p>}
     {!!library?.skipped.length && <p className="muted">{library.skipped.length} {tr("files skipped. See Documents for details.")}</p>}
     {page === 'calendar' && <>
@@ -401,10 +404,11 @@ export function Planner({ debugMode, trashNote, openTarget, openInbox, quick, se
         </button>)}
       </section>}
     </aside>}
-    {calendarDraft && <CalendarEditor draft={calendarDraft} task={add} close={() => setCalendarDraft(undefined)} saved={next => {
+    {calendarDraft && <CalendarEditor syncing={syncing} draft={calendarDraft} task={add} close={() => setCalendarDraft(undefined)} saved={next => {
       setCalendarDraft(undefined)
       if (page === 'calendar') setSelected(next)
       refreshApple()
+      requestSync()
     }}/>}
     {deleting && <DialogForm destructive title={tr("Delete item?")} action={tr("Delete")} submitDisabled={locked}
       close={() => setDeleting(undefined)} submit={async () => {
