@@ -300,3 +300,45 @@ test('only legacy duplicate titles and calendar titles are separated from the ed
   assert.equal(noteBody(calendar),section)
   assert.equal(noteEdit(calendar,'例会',noteBody(calendar)).body,'# 例会\n\n'+section)
 })
+
+test('renaming a tag across folders preserves titles, bodies, tag order and unrelated files',async t=>{
+  const root=await library(t)
+  const body='2027\r\n- [ ] #2027'
+  const notes=[]
+  for (const path of ['a.md','folder/b.md']) {
+    notes.push(await writeNote(root,{root,path,revision:null,body,title:'2027',tags:['first','2027','last']}))
+  }
+  const untouched=await writeNote(root,{root,path:'c.md',revision:null,body,tags:['2027x']})
+  const next=await changeLibrary(root,{kind:'renameTag',root,from:'2027',to:' 年度规划 ',notes})
+  for (const {path} of notes) {
+    const saved=next.notes.find(n=>n.path===path)!
+    assert.deepEqual(saved.tags,['first','年度规划','last'])
+    assert.equal(saved.title,'2027')
+    assert.equal(saved.body,body)
+  }
+  assert.equal(next.notes.find(n=>n.path==='c.md')?.revision,untouched.revision)
+})
+
+test('tag rename checks duplicates, scope and revisions before changing any file',async t=>{
+  const root=await library(t)
+  const input={root,revision:null,body:'body',tags:['old','taken']}
+  const a=await writeNote(root,{...input,path:'a.md'})
+  const b=await writeNote(root,{...input,path:'b.md'})
+  const change={kind:'renameTag',root,from:'old',to:'new',notes:[a,b]}
+  for (const to of ['taken',' ','invalid/name']) await assert.rejects(changeLibrary(root,{...change,to}))
+  await assert.rejects(changeLibrary(root,{...change,root:root+'/elsewhere'}))
+  await assert.rejects(changeLibrary(root,{...change,notes:[a]}))
+  const external=await writeNote(root,{root,...b,body:'external'})
+  await assert.rejects(changeLibrary(root,change),/changed on disk/)
+  const next=await scanLibrary(root)
+  assert.equal(next.notes.find(n=>n.path===a.path)?.revision,a.revision)
+  assert.equal(next.notes.find(n=>n.path===b.path)?.revision,external.revision)
+})
+
+test('unavailable iCloud notes prevent a partial tag rename',async t=>{
+  const root=await library(t)
+  const note=await writeNote(root,{root,path:'a.md',revision:null,body:'body',tags:['old']})
+  await writeFile(join(root,'.pending.md.icloud'),'')
+  await assert.rejects(changeLibrary(root,{kind:'renameTag',root,from:'old',to:'new',notes:[note]}),/unavailable/)
+  assert.equal((await scanLibrary(root)).notes[0].revision,note.revision)
+})

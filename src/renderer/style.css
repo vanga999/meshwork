@@ -58,10 +58,15 @@ code, pre { font: 12px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; }
 .library-shortcuts summary { font-size:12px; width:fit-content; min-height:28px; gap:4px; color:#88878c }
 .library-shortcuts summary:hover { color:white }
 .library-shortcuts details[open] summary svg { transform:rotate(90deg) }
-.library-shortcuts button { padding-left:22px }
+.library-shortcuts button { padding-left:22px; user-select:none }
+.library-shortcuts .rename-tag > div { display:flex; align-items:center; gap:12px; padding:3px 13px 3px 22px; height:36px }
+.rename-tag input { flex:1; padding:4px 6px; font-size:13px; background:#202024; color:white; border-color:#85858b }
+.rename-tag input[aria-invalid=true] { border-color:#ff918c }
+.rename-tag small { color:#99999f; font-size:11px }
+.rename-tag [role=alert] { display:block; margin:2px 12px 4px 22px; color:#ffaaa5 }
 .library-shortcuts i { width:9px; height:9px; border-radius:50%; margin-inline:4px; background:#66c599; flex:none }
-.library-shortcuts button:nth-of-type(3n+2) i { background:#a38bea }
-.library-shortcuts button:nth-of-type(3n+3) i { background:#628ae9 }
+.library-shortcuts :is(button,.rename-tag):nth-child(3n+3) i { background:#a38bea }
+.library-shortcuts :is(button,.rename-tag):nth-child(3n+4) i { background:#628ae9 }
 .sidebar-profile-name,.library-shortcuts span,.search-dialog button span { min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
 .sidebar-footer { margin-top:auto; display:grid; align-items:center; grid-template-columns:minmax(0,1fr) 36px 36px }
 .sidebar-footer :is(.sidebar-appearance,.sidebar-settings) { justify-content:center; padding:0 }

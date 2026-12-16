@@ -6,7 +6,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { lstat, mkdir, open, readdir, realpath, rename, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join } from 'node:path'
-import { actions, libraryChange, maxNoteBytes, noteName, noteTags, noteTarget, noteWrite, type Library, type Note } from '../shared/library.ts'
+import { actions, libraryChange, maxNoteBytes, noteName, noteTags, noteTarget, noteWrite, type Library, type LibraryChange, type Note } from '../shared/library.ts'
 
 const hash = (body: string) => createHash('sha256').update(body).digest('hex')
 
@@ -118,7 +118,7 @@ function unpackNote(note:Note):Note {
   } catch { return note }
 }
 
-export async function writeNote(root: string, raw: unknown): Promise<Note> {
+function prepareNote(raw:unknown) {
   const input = noteWrite.parse(raw)
   const newline=input.body.includes('\r\n') ? '\r\n' : '\n'
   if (input.title!==undefined) {
@@ -130,7 +130,11 @@ export async function writeNote(root: string, raw: unknown): Promise<Note> {
     input.body+=newline+'<!--meshwork-tags: '+data+'-->'+newline
   }
   if (Buffer.byteLength(input.body) > maxNoteBytes || input.body.includes('\0')) throw new Error('Use UTF-8 text up to 1 MiB.')
-  return unpackNote(await writeDocument(root,input,false))
+  return input
+}
+
+export async function writeNote(root: string, raw: unknown): Promise<Note> {
+  return unpackNote(await writeDocument(root,prepareNote(raw),false))
 }
 
 async function writeDocument(root: string, input: {root:string; path:string; body:string; revision:string|null}, board: boolean) {
@@ -286,9 +290,47 @@ async function available(parent:string,name:string,placeholderOnly = false) {
   }
 }
 
+async function renameTag(root:string,input:Extract<LibraryChange,{kind:'renameTag'}>) {
+  if (root!==input.root) throw new Error('The document library changed. Refresh and try again.')
+  const library=await scanLibrary(root)
+  if (library.skipped.some(path=>/\.md(?:\.icloud)?$/i.test(path))) {
+    throw new Error('Some notes are unavailable. Download or resolve them before renaming tags.')
+  }
+  if (library.notes.some(n=>n.tags?.includes(input.to))) throw new Error('A tag with this name already exists.')
+  const affected=library.notes.filter(n=>n.tags?.includes(input.from))
+  const expected=new Map(input.notes.map(n=>[n.path,n.revision]))
+  if (affected.length!==expected.size || affected.some(n=>expected.get(n.path)!==n.revision)) {
+    throw new Error('Tagged notes changed on disk. Refresh before renaming.')
+  }
+
+  // Preflight all files before writing. Roll back only revisions we still own.
+  const changes=affected.map(note=>{
+    documentParts(root,{root,path:note.path})
+    const tags=note.tags!.map(tag=>tag===input.from ? input.to : tag)
+    return {note,update:prepareNote({...note,root,tags})}
+  })
+  const written:Note[]=[]
+  try {
+    for (const {note,update} of changes) {
+      const saved=await writeDocument(root,update,false)
+      written.push({...note,revision:saved.revision})
+    }
+  } catch (error) {
+    let incomplete=false
+    for (const note of written) {
+      try { await writeNote(root,{root,...note}) }
+      catch { incomplete=true }
+    }
+    if (incomplete) throw new Error('Some tags could not be restored. Refresh and check both tag names.')
+    throw error
+  }
+  return scanLibrary(root)
+}
+
 export async function changeLibrary(root:string, raw:unknown):Promise<Library> {
   const input = libraryChange.parse(raw)
   await directory(root)
+  if (input.kind==='renameTag') return renameTag(root,input)
   let failed:string[] = []
   if (input.kind === 'move') {
     const filename = documentParts(root,input).at(-1)!

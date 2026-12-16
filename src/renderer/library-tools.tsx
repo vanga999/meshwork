@@ -2,18 +2,23 @@ import { useText } from './language.ts'
 import { createPortal } from 'react-dom'
 import { useEffect, useState } from 'react'
 import { ChevronRight, FileText, Folder, ListChecks, Search, SquarePen } from 'lucide-react'
-import { sidebarFolders, noteLabel, type Note } from '../shared/library.ts'
+import { sidebarFolders, noteLabel, tagName, type Note } from '../shared/library.ts'
 import type { Task } from '../shared/workflow.ts'
 import { Modal } from './forms.tsx'
 
 export type ToolSlots = { toolbar: HTMLElement | null; sidebar: HTMLElement | null; librarySettings: HTMLElement | null }
 type Entry = { note: Note; text: string }
 
-export function LibraryTools({ autosaving, debugMode, folders, slots, entries, counts, tasks, locked, open, openTask, create }: {
+export function LibraryTools({ renameTag, autosaving, debugMode, folders, slots, entries, counts, tasks, locked, open, openTask, create }: {
+  renameTag(from:string,to:string):Promise<void>
   autosaving:boolean; debugMode:boolean; folders:string[]; slots: ToolSlots; entries: Entry[]; counts:[string,number][]; tasks: Task[]; locked: boolean
   open(note: Note | undefined, scope?: string): void; openTask(task: Task): void; create(): void
 }) {
   const tr=useText()
+  const [editing,setEditing]=useState<{tag:string;value:string}>()
+  const candidate=editing && tagName.safeParse(editing.value).data
+  const invalid=!candidate ? tr('Use up to 64 letters, numbers, spaces, underscores or hyphens.')
+    : candidate!==editing?.tag && counts.some(([name])=>name===candidate) ? tr('A tag with this name already exists.') : ''
   const [search,setSearch] = useState<string>()
   const close = () => setSearch(undefined)
   useEffect(() => {
@@ -52,7 +57,24 @@ export function LibraryTools({ autosaving, debugMode, folders, slots, entries, c
       </details>}
       {!!counts.length && <details open>
         <summary>{tr("Tags")} <ChevronRight size={12}/></summary>
-        {counts.map(([tag,count]) => <button key={tag} title={tag} data-autosaving={autosaving || undefined} disabled={locked} onClick={() => open(undefined,tag)}>
+        {counts.map(([tag,count]) => editing?.tag===tag ? <div key={tag} className="rename-tag">
+          <div><i/><input autoFocus aria-label={tr('Rename tag')} value={editing.value} aria-invalid={!!invalid}
+            onFocus={e=>e.currentTarget.select()} onBlur={()=>setEditing(undefined)}
+            onChange={e=>setEditing({tag,value:e.target.value})}
+            onKeyDown={e=>{
+              if (e.nativeEvent.isComposing || e.keyCode===229) return
+              if (e.key==='Escape') setEditing(undefined)
+              if (e.key==='Enter' && !locked && !invalid && candidate) {
+                e.preventDefault()
+                setEditing(undefined)
+                if (candidate!==tag) void renameTag(tag,candidate)
+              }
+            }}/><small>{count}</small></div>
+          {invalid && <small role="alert">{invalid}</small>}
+        </div> : <button key={tag} title={tag+' · '+tr('Double-click to rename')} data-autosaving={autosaving || undefined}
+          disabled={locked} onClick={e=>{if (e.detail<2) open(undefined,tag)}}
+          onDoubleClick={()=>setEditing({tag,value:tag})}
+          onKeyDown={e=>{if (e.key==='F2') setEditing({tag,value:tag})}}>
           <i/><span>{tag}</span><small>{count}</small>
         </button>)}
       </details>}
