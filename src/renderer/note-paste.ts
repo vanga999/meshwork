@@ -122,9 +122,11 @@ export function pasteNote(event:ClipboardEvent,view:EditorView,images?:(files:Fi
   return true
 }
 
-async function imageBytes(file:File) {
+export async function prepareImage(file:File,preview?:(bitmap:ImageBitmap)=>void) {
+  if (file.size>maxImageBytes) throw new RangeError()
   const bitmap=await createImageBitmap(file)
   try {
+    preview?.(bitmap)
     if (file.type==='image/png') return await file.arrayBuffer()
     const canvas=document.createElement('canvas')
     canvas.width=bitmap.width
@@ -134,17 +136,19 @@ async function imageBytes(file:File) {
     context.drawImage(bitmap,0,0)
     const png=await new Promise<Blob|null>(resolve=>canvas.toBlob(resolve,'image/png'))
     if (!png) throw new Error('Image conversion failed.')
+    if (png.size>maxImageBytes) throw new RangeError()
     return await png.arrayBuffer()
   } finally { bitmap.close() }
 }
 
-export async function saveImages(files:File[],root:string,path:string) {
+export async function saveImages(files:(File|{png:Blob})[],root:string,path:string,
+  save=(input:{root:string;bytes:ArrayBuffer})=>window.meshwork.saveNoteImage(input)) {
   const links:string[]=[]
   for (const file of files) {
-    if (file.size>maxImageBytes) throw new RangeError()
-    const bytes=await imageBytes(file)
+    if ('png' in file && file.png.size>maxImageBytes) throw new RangeError()
+    const bytes='png' in file ? await file.png.arrayBuffer() : await prepareImage(file)
     if (bytes.byteLength>maxImageBytes) throw new RangeError()
-    const asset=await window.meshwork.saveNoteImage({root,bytes})
+    const asset=await save({root,bytes})
     links.push('![Image]('+imageHref(path,asset)+')')
   }
   return links.join('\n')+'\n'

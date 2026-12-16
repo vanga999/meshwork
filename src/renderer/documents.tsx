@@ -270,6 +270,20 @@ export function Documents({ bots, openChat, debugMode, targetsVisible, showTarge
     } finally { setBusy(false) }
   }
 
+  const [notchChanged,setNotchChanged]=useState(false)
+  useEffect(()=>{
+    function changed(e:StorageEvent) {
+      if (e.key==='meshwork.notch.change') setNotchChanged(true)
+    }
+    window.addEventListener('storage',changed)
+    return ()=>window.removeEventListener('storage',changed)
+  },[])
+  useEffect(()=>{
+    if (!notchChanged || locked || creating) return
+    setNotchChanged(false)
+    void refresh()
+  },[notchChanged,locked,creating])
+
   async function refresh(choose:boolean|'cloud' = false) {
     setBusy(true)
     try {

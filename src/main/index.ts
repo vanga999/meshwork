@@ -24,6 +24,9 @@ import { readWorkspacePreview } from '../runtime/file-preview.ts'
 import { SqliteStore } from '../runtime/store.ts'
 import { WorkflowEngine, type StepExecutor } from '../runtime/workflow-engine.ts'
 
+import { createNotch } from './notch.ts'
+
+let notch:ReturnType<typeof createNotch> | undefined
 const entry = join(__dirname, '../renderer/index.html')
 const entryUrl = pathToFileURL(entry).href
 const personalProfileSetting = 'personal-profile'
@@ -31,6 +34,7 @@ let window: BrowserWindow | undefined
 
 function showWindow() {
   if (window && !window.isDestroyed()) {
+    if (window.isMinimized()) window.restore()
     window.show()
     window.focus()
     return
@@ -53,7 +57,11 @@ function showWindow() {
 
 function register(channel: string, handler: (...args: unknown[]) => unknown) {
   ipcMain.handle(channel, (event, ...args: unknown[]) => {
-    if (event.sender !== window?.webContents || event.senderFrame?.url !== entryUrl) throw new Error('Unknown Meshwork window.')
+    const main = event.sender === window?.webContents && event.senderFrame?.url === entryUrl
+    const panel = notch?.owns(event) && (channel === channels.loadLibrary || channel === channels.saveNote ||
+      channel === channels.saveNoteImage ||
+      (channel === channels.apple && (args[0] as {connect?:unknown})?.connect === false))
+    if (!main && !panel) throw new Error('Unknown Meshwork window.')
     return handler(...args)
   })
 }
@@ -185,6 +193,7 @@ else {
       const profile = parsed.data
       verifyAvatar(profile.avatar, 'profile')
       store.setSetting(personalProfileSetting, JSON.stringify(profile))
+      notch?.enable(profile.notchEnabled !== false)
       return profile
     })
     register(channels.saveBot, (raw, id) => {
@@ -309,6 +318,10 @@ else {
       closing = true
       void Promise.all([engine.stop(), chat.stop(), writes]).finally(() => { store.close(); app.exit(0) })
     })
+    if (process.platform === 'darwin') {
+      notch=createNotch(entry,join(__dirname,'../preload/index.cjs'),showWindow)
+      notch.enable(loadPersonalProfile().notchEnabled !== false)
+    }
     engine.start()
     chat.start()
     app.on('activate', showWindow)

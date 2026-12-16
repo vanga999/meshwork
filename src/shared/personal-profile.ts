@@ -6,6 +6,7 @@ export const nicknameLimit = 48
 export const personalProfileSchema = z.object({
   nickname: z.string().trim().min(1, 'Enter a nickname.').max(nicknameLimit),
   avatar: avatarSchema,
+  notchEnabled: z.boolean().optional(),
   debugMode: z.boolean().default(false),
 })
 

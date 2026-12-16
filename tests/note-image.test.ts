@@ -4,10 +4,10 @@ import { mkdtemp, realpath, rm, symlink, mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
 import { changeLibrary, readNoteImage, saveNoteImage, writeNote } from '../src/runtime/library.ts'
-import { imageAsset, imageHref, relocateImages } from '../src/shared/note-image.ts'
+import { maxImageBytes, imageAsset, imageHref, relocateImages } from '../src/shared/note-image.ts'
 import { notePdfHtml } from '../src/runtime/note-pdf.ts'
 import { noteSummary } from '../src/renderer/note-summary.ts'
-import { pasteNote } from '../src/renderer/note-paste.ts'
+import { pasteNote, prepareImage, saveImages } from '../src/renderer/note-paste.ts'
 import { EditorState } from '@codemirror/state'
 import { markdown } from '@codemirror/lang-markdown'
 import type { EditorView } from '@codemirror/view'
@@ -53,4 +53,28 @@ test('image writes reject a redirected assets folder',async t=>{
   await mkdir(join(root,'other'))
   await symlink(join(root,'other'),join(root,'assets'))
   await assert.rejects(saveNoteImage(root,{root,bytes}))
+})
+
+test('Quick Notes embed prepared images in order with library-relative links',async t=>{
+  const root=await realpath(await mkdtemp(join(tmpdir(),'quick-images-')))
+  t.after(()=>rm(root,{recursive:true,force:true}))
+  const path='Quick Notes/example.md'
+  const images=[1,2].map(()=>({png:new Blob([bytes],{type:'image/png'})}))
+  const assets:string[]=[]
+  const body=await saveImages(images,root,path,async input=>{
+    const asset=await saveNoteImage(root,input)
+    assets.push(asset)
+    return asset
+  })
+  assert.equal(assets.length,2)
+  assert.equal(body,assets.map(asset=>'![Image](../'+asset+')\n').join(''))
+  const note=await writeNote(root,{root,path,revision:null,body,title:'Image note'})
+  assert.equal(note.body,body)
+  for (const asset of assets) assert.equal(await readNoteImage(root,{root,path:asset}),png)
+})
+
+test('oversized clipboard and draft images are rejected before decoding or writing',async()=>{
+  const oversized={size:maxImageBytes+1}
+  await assert.rejects(prepareImage(oversized as File),RangeError)
+  await assert.rejects(saveImages([{png:oversized as Blob}],'/tmp','Quick Notes/n.md'),RangeError)
 })
