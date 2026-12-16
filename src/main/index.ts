@@ -33,6 +33,7 @@ const entry = join(__dirname, '../renderer/index.html')
 const entryUrl = pathToFileURL(entry).href
 const personalProfileSetting = 'personal-profile'
 let window: BrowserWindow | undefined
+let quitting = false
 
 function showWindow() {
   if (window && !window.isDestroyed()) {
@@ -41,7 +42,7 @@ function showWindow() {
     window.focus()
     return
   }
-  window = new BrowserWindow({
+  const main = new BrowserWindow({
     width: 1320, height: 860, minWidth: 840, minHeight: 620, show: false, backgroundColor: '#171b22',
     ...(process.platform === 'darwin' && {
       titleBarStyle: 'hidden',
@@ -50,11 +51,27 @@ function showWindow() {
     }),
     webPreferences: { preload: join(__dirname, '../preload/index.cjs'), sandbox: true, contextIsolation: true, nodeIntegration: false },
   })
-  window.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
-  window.webContents.on('will-navigate', (event) => event.preventDefault())
-  window.once('ready-to-show', () => window?.show())
-  window.on('closed', () => { window = undefined })
-  void window.loadFile(entry)
+  window = main
+  main.webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  main.webContents.on('will-navigate', (event) => event.preventDefault())
+  main.once('ready-to-show', () => main.show())
+  if (process.platform === 'darwin') {
+    main.on('close', event => {
+      if (quitting || main.webContents.isCrashed()) return
+      event.preventDefault()
+      main.hide()
+    })
+    // A cancelled Cmd+Q must not turn the next ordinary close into a real quit.
+    main.webContents.on('will-prevent-unload', () => {
+      if (!quitting) return
+      quitting = false
+      showWindow()
+    })
+    // Request a fresh frame after occlusion without keeping hidden timers active.
+    main.on('focus', () => main.webContents.invalidate())
+  }
+  main.on('closed', () => { window = undefined })
+  void main.loadFile(entry)
 }
 
 function register(channel: string, handler: (...args: unknown[]) => unknown) {
@@ -82,6 +99,7 @@ function verifyAvatar(avatar: string | null | undefined, label: string) {
 
 if (!app.requestSingleInstanceLock()) app.quit()
 else {
+  app.on('before-quit', () => { quitting = true })
   app.on('second-instance', () => { if (app.isReady()) showWindow() })
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit() })
 
