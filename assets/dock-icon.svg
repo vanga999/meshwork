@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="-12.5 -12.5 125 125">
+  <defs>
+    <linearGradient id="coral" x2="0" y2="1">
+      <stop stop-color="#ff886b"/>
+      <stop offset="1" stop-color="#ff553f"/>
+    </linearGradient>
+    <filter id="shadow" x="-15%" y="-15%" width="130%" height="130%">
+      <feDropShadow dx="0" dy="1.5" stdDeviation="1.5" flood-opacity=".21"/>
+    </filter>
+    <path id="tile" d="M50 1C70 1 81 1 90 10S99 30 99 50 99 81 90 90 70 99 50 99 19 99 10 90 1 70 1 50 1 19 10 10 30 1 50 1Z"/>
+  </defs>
+  <use href="#tile" fill="url(#coral)" filter="url(#shadow)"/>
+  <use href="#tile" transform="translate(1 1) scale(.98)" fill="none" stroke="white" stroke-opacity=".22" stroke-width=".75"/>
+  <path fill="#bd3029" d="M30 24H40L58 62 55 68H45Z"/>
+  <path fill="#ffceaa" d="M45 68 61 24H76L55 68Z"/>
+  <path fill="#fffaf1" d="M15 74 23 30Q24 24 30 24H40L31 74ZM61 24H72Q77 24 78 30L85 74H68Z"/>
+</svg>

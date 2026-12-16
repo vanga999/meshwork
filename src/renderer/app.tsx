@@ -1,3 +1,4 @@
+import meshworkLogo from '../../assets/meshwork.svg'
 import { LanguageContext, savedLanguage, saveLanguage, type Language, useText } from './language.ts'
 import { AppleSelections, loadAppleSelection, saveAppleSelection } from './apple-settings.tsx'
 import type { PlannerPage, ItemSource } from '../shared/planner.ts'
@@ -124,7 +125,7 @@ function Workspace({language,previewLanguage}:{language:Language;previewLanguage
 
   return <div className={`app${sidebarCollapsed ? ' sidebar-collapsed' : ''}`} data-platform={window.meshwork.platform}>
     <aside className="sidebar" id="workspace-sidebar">
-      <div className="brand" title="Meshwork"><span className="brand-icon"><Network size={22} strokeWidth={1.8} /></span><span className="sidebar-label">Meshwork</span></div>
+      <div className="brand" title="Meshwork"><img className="brand-icon" src={meshworkLogo} alt="" /><span className="sidebar-label">Meshwork</span></div>
       <div className="sidebar-scroll">
       <nav aria-label={tr("Workspace navigation")}>
         {navItems.map(({ page: target, Icon }) => <button key={target} data-page={target} className={page === target ? 'selected' : ''} aria-current={page === target ? 'page' : undefined} aria-label={tr(pageLabels[target])} title={sidebarCollapsed ? tr(pageLabels[target]) : undefined} onClick={() => { setSource(undefined); setPage(target) }}>

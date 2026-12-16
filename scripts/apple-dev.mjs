@@ -16,9 +16,19 @@ run('xcrun','clang++','-std=c++17','-bundle','-fobjc-arc','-mmacosx-version-min=
 // Use a separate development bundle so the installed Electron distribution stays untouched.
 const bundle = 'dist/native/Meshwork.app'
 run('/usr/bin/ditto',resolve(dirname(electron),'../..'),bundle)
+const iconset = 'dist/native/Meshwork.iconset'
+mkdirSync(iconset,{recursive:true})
+for (const size of [16,32,128,256,512]) {
+  for (const scale of [1,2]) {
+    const file = `icon_${size}x${size}${scale === 2 ? '@2x' : ''}.png`
+    run('/usr/bin/sips','-Z',String(size * scale),'assets/dock-icon.png','--out',join(iconset,file))
+  }
+}
+run('/usr/bin/iconutil','-c','icns',iconset,'-o',join(bundle,'Contents/Resources/Meshwork.icns'))
 const plist = join(bundle,'Contents/Info.plist')
 for (const [key,value] of Object.entries({
   CFBundleIdentifier:'app.meshwork.desktop.dev',
+  CFBundleIconFile:'Meshwork.icns',
   CFBundleDisplayName:'Meshwork', CFBundleName:'Meshwork',
   NSCalendarsFullAccessUsageDescription:'View, create, edit and delete events in your selected calendars.',
   NSRemindersFullAccessUsageDescription:'View, create, edit, complete and delete reminders in your selected lists.',
