@@ -34,3 +34,6 @@ for (const [key,value] of Object.entries({
   NSRemindersFullAccessUsageDescription:'View, create, edit, complete and delete reminders in your selected lists.',
 })) run('/usr/bin/plutil','-replace',key,'-string',value,plist)
 run('/usr/bin/codesign','--force','--sign','-',bundle)
+// ditto preserves Electron's 1980 bundle timestamp. Refresh it after signing
+// so macOS invalidates the cached Finder and minimized-window icons.
+run('/usr/bin/touch',bundle)
