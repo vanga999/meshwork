@@ -40,8 +40,7 @@ code, pre { font: 12px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; }
 .sidebar { display:flex; flex-direction:column; gap:12px; min-height:0; padding:0 15px 14px; color:#b3b2b6 }
 .brand { display:flex; flex:none; align-items:center; gap:7px; height:66px; padding-left:12px; font-weight:650; letter-spacing:-.025em; color:#f5f4f4; font-size:15px }
 .app[data-platform='darwin']:not(.sidebar-collapsed) .brand { padding-left:max(76px,calc(env(titlebar-area-x,0px) - 8px)) }
-.brand-icon { display:grid; place-items:center; color:#f07a60 }
-.brand-icon svg { width:18px }
+.brand-icon { width:18px; height:18px }
 .bot-icon,.empty-icon { display:inline-grid; flex:none; place-items:center; border-radius:11px; background:light-dark(#ffebe6,#412927); color:var(--accent) }
 .bot-icon { width:37px; height:37px }
 .sidebar-scroll { overflow:auto; min-height:0; scrollbar-width:thin; scrollbar-color:#39393b transparent }
