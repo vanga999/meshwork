@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { randomUUID } from 'node:crypto'
-import { actions, type Note } from '../shared/library.ts'
+import { actions, plannerSources, type Note } from '../shared/library.ts'
 import { reschedule, shiftDay, type Action } from '../shared/planner.ts'
 import type { TaskCalendar } from '../shared/personal-profile.ts'
 import { scanLibrary, writeNote } from './library.ts'
@@ -66,7 +66,7 @@ export async function syncTaskCalendar(store:Store,config:TaskCalendar,send=task
   const library=await scanLibrary(root)
   const rows=new Map<string,{note:Note;item:Action}>()
   const duplicates=new Set<string>()
-  for (const note of library.notes) for (const item of actions(note.body)) {
+  for (const note of plannerSources(library)) for (const item of actions(note.body)) {
     const id=item.schedule?.id
     if (!id) continue
     if (rows.has(id)) duplicates.add(id)

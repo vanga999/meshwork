@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
-import { actions, toggleAction, noteTitle, noteLabel, sidebarFolders } from '../src/shared/library.ts'
+import { recentNotes, actions, toggleAction, noteTitle, noteLabel, sidebarFolders } from '../src/shared/library.ts'
 import { dayStripStart, deleteItemBody, inboxFilters, matchesInbox, capture, dayKey, inboxPath, monthGrid, onDate, outstanding, reschedule, reviewedBody } from '../src/shared/planner.ts'
 import { taskInputSchema } from '../src/shared/workflow.ts'
 
@@ -126,4 +126,18 @@ test('Today keeps dates in place until selection leaves the visible strip', () =
   }
   assert.equal(dayStripStart(0,11,7),5)
   assert.equal(dayStripStart(5,11,12),5)
+})
+
+test('Recent notes ranks the latest five edits and skips only untouched legacy task captures',()=>{
+  const notes=[1,4,3,5,2,6].map(modified=>({path:modified+'.md',modified,revision:'r',body:''}))
+  const id=randomUUID()
+  const legacy={path:inboxPath('2026-12-16',id,'Review'),body:capture('Review',{id}),modified:10,revision:'r'}
+  const linked={...legacy,title:'Review',modified:8}
+  const edited={...legacy,body:legacy.body+'Meeting notes',modified:9}
+  assert.deepEqual(recentNotes([...notes,legacy]).map(n=>n.modified),[6,5,4,3,2])
+  assert.equal(recentNotes([...notes,linked])[0],linked)
+  assert.equal(recentNotes([...notes,edited])[0],edited)
+  notes[0].modified=12
+  assert.deepEqual(recentNotes(notes).map(n=>n.modified),[12,6,5,4,3])
+  assert.deepEqual(notes.map(n=>n.modified),[12,4,3,5,2,6])
 })

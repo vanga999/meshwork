@@ -4,6 +4,7 @@ import { realpath } from 'node:fs/promises'
 import { recordTaskRemoval, syncTaskCalendar } from '../runtime/task-calendar.ts'
 import { queryApple, writeApple } from '../runtime/apple.ts'
 import { saveTarget } from '../runtime/targets.ts'
+import { isStandalone } from '../shared/library.ts'
 import { readNoteImage, saveNoteImage, cloudLibrary, defaultLibrary, changeLibrary, loadBoard, saveBoard, boardPreview, scanLibrary, trashNote, trashNoteDetails, writeNote } from '../runtime/library.ts'
 import { statSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
@@ -153,7 +154,7 @@ else {
     register(channels.trashNote, input => queueLibraryChange(async root => {
       const removed=await trashNote(root, input, async note => {
         const { response } = await dialog.showMessageBox(window!, {
-          type: 'warning', message: 'Move this note to Trash?',
+          type: 'warning', message: isStandalone(note.path) ? 'Move this task to Trash?' : 'Move this note to Trash?',
           ...trashNoteDetails(root, note, loadPersonalProfile().debugMode),
           buttons: ['Cancel', 'Move to Trash'], defaultId: 0, cancelId: 0,
         })

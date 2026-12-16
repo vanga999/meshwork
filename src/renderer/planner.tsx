@@ -1,13 +1,13 @@
 import { useText } from './language.ts'
 import { needsReview } from '../shared/targets.ts'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpRight, CheckCheck, Clock3, CircleDashed, Inbox, CalendarClock, ChevronLeft, ChevronRight, FileText, Play, Plus, RefreshCw, Trash2 } from 'lucide-react'
-import { noteTitle, noteLabel, actions, toggleAction, type Library, type Note } from '../shared/library.ts'
+import { ArrowUpRight, CheckCheck, Clock3, CircleDashed, Inbox, CalendarClock, ChevronLeft, ChevronRight, FilePlus2, FileText, Play, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { recentNotes, plannerSources, isStandalone, noteTitle, noteLabel, actions, toggleAction, type Library, type Note } from '../shared/library.ts'
 import { appleKinds, AppleSelections } from './apple-settings.tsx'
 import { monthItems, type MonthItem } from '../shared/month.ts'
 import { CalendarEditor, type CalendarDraft } from './calendar-editor.tsx'
 import { AppleAgenda, useAgenda } from './apple-agenda.tsx'
-import { deleteItemBody, inboxFilters, matchesInbox, type InboxFilter, movePlan, dayStripStart, shiftDay, weekGrid, capture, dayKey, inboxPath, type ItemSource, monthGrid, onDate, outstanding, reschedule, reviewedBody, type Action, type PlannerPage } from '../shared/planner.ts'
+import { deleteItemBody, inboxFilters, matchesInbox, type InboxFilter, movePlan, dayStripStart, shiftDay, weekGrid, taskCapture, dayKey, type ItemSource, monthGrid, onDate, outstanding, reschedule, reviewedBody, type Action, type PlannerPage } from '../shared/planner.ts'
 import { canReviewTask, type Task } from '../shared/workflow.ts'
 import { DialogForm, errorMessage } from './forms.tsx'
 import './planner.css'
@@ -22,6 +22,7 @@ type Props = {
   page: PlannerPage; library?: Library; locked: boolean; error: string; tasks: Task[]
   refresh(): void; openTask(task: Task): void; openNote(note?: Note): void
   delegate?(note: Note, item: Action): Promise<void>
+  promote(note:Note,item:Action):Promise<void>
   write(path: string, revision: string | null, content: string): Promise<Note>
 }
 
@@ -136,7 +137,7 @@ function ScheduleDialog({ row: {note,item}, day, close, write }: { row: Row; day
   </DialogForm>
 }
 
-export function Planner({ syncing, calendarVersion, requestSync, syncError, debugMode, trashNote, openTarget, openInbox, quick, setQuick, page, source, clearSource, draft, setDraft, library, tasks, openTask, openNote, delegate, write, error, refresh, locked }: Props) {
+export function Planner({ syncing, calendarVersion, requestSync, syncError, debugMode, trashNote, openTarget, openInbox, quick, setQuick, page, source, clearSource, draft, setDraft, library, tasks, openTask, openNote, delegate, write, promote, error, refresh, locked }: Props) {
   const tr=useText()
   const [today,setToday] = useState(() => dayKey())
   const [week,setWeek] = useState(false)
@@ -180,7 +181,7 @@ export function Planner({ syncing, calendarVersion, requestSync, syncError, debu
   useEffect(() => {
     if (page !== 'inbox') setFilter('Scheduled')
   }, [page])
-  const rows = useMemo(() => library?.notes.flatMap(note => actions(note.body).map(item => ({note,item}))) ?? [], [library])
+  const rows = useMemo(() => plannerSources(library).flatMap(note => actions(note.body).map(item => ({note,item}))), [library])
   // A move preserves the action UUID. Never guess between duplicate IDs.
   const actionPaths = useMemo(() => {
     const paths = new Map<string,string | undefined>()
@@ -193,7 +194,7 @@ export function Planner({ syncing, calendarVersion, requestSync, syncError, debu
   const inbox = page === 'inbox'
   const daily = page === 'today'
   const unscheduled = rows.filter(r => !r.item.done && matchesInbox(r.item,'Unscheduled'))
-  const recent = library?.notes.filter(n => !n.path.startsWith('Inbox/')).slice(0,5) ?? []
+  const recent = useMemo(()=>recentNotes(library?.notes ?? []),[library?.notes])
   const filtered = rows.filter(({item,note}) => {
     if (source) return library?.root === source.root && item.schedule?.id === source.id && (note.path === source.path || actionPaths.get(source.id) === note.path)
     if (inbox) return matchesInbox(item,filter) && (item.text+' '+noteLabel(note,debugMode)).toLowerCase().includes(query.trim().toLowerCase())
@@ -219,8 +220,27 @@ export function Planner({ syncing, calendarVersion, requestSync, syncError, debu
     try { await action() } catch (e) { setFailure(errorMessage(e)) }
   }
   async function add(text: string, plan?: string, time?:string) {
-    const id = crypto.randomUUID()
-    await write(inboxPath(today,id,text),null,capture(text,{id,plan,time}))
+    const {path,body}=taskCapture(text,{id:crypto.randomUUID(),plan,time})
+    await write(path,null,body)
+  }
+  function captureForm(sidebar=false) {
+    const value=sidebar ? quick : draft
+    const disabled=locked || !library
+    return <form className="plan-capture" onSubmit={e=>{
+      e.preventDefault()
+      if (!value.trim() || disabled) return
+      void run(async ()=>{
+        await add(value,sidebar || inbox ? undefined : day)
+        if (sidebar) { setQuick(''); return }
+        if (inbox && filter==='Scheduled') setFilter('Unscheduled')
+        setDraft(''); setQuery('')
+      })
+    }}>
+      <Plus size={18}/><input value={value} aria-label={sidebar ? tr("Capture in inbox") : tr("Quick capture")}
+        maxLength={2000} disabled={disabled} onChange={e=>(sidebar ? setQuick : setDraft)(e.target.value)}
+        placeholder={inbox ? tr("New inbox item") : tr("New task")}/>
+      <button type="submit" className="button primary" disabled={!value.trim() || disabled}>{tr("Add")}</button>
+    </form>
   }
   function taskGroup(label: string, group: Task[]) {
     if (!group.length) return null
@@ -233,7 +253,7 @@ export function Planner({ syncing, calendarVersion, requestSync, syncError, debu
   }
   async function requestDelete(row:Row) {
     const {note,item}=row
-    const body=deleteItemBody(note.path,note.body,item)
+    const body=isStandalone(note.path) ? null : deleteItemBody(note.path,note.body,item)
     if (body!==null) setDeleting({row,body})
     else if (await trashNote(note) && source) clearSource()
   }
@@ -253,12 +273,15 @@ export function Planner({ syncing, calendarVersion, requestSync, syncError, debu
         <div className="actions">
           {plan && <small><Clock3 size={12}/>{new Date(plan+'T12:00:00').toLocaleDateString(tr.language,{month:'short',day:'numeric'})} {time && <em>{time}</em>}</small>}
           {due && <small className={due < today && !item.done ? 'late' : ''}>{tr("Due")} {due}</small>}
-          <button className="plan-link source-tag" data-color={color} title={noteLabel(note,debugMode)} disabled={locked} onClick={() => openNote(note)}>{tag}</button>
+          {!isStandalone(note.path) &&
+            <button className="plan-link source-tag" data-color={color} title={noteLabel(note,debugMode)} disabled={locked} onClick={() => openNote(note)}>{tag}</button>}
         </div>
         {latest && <button className="plan-link" onClick={() => openTask(latest)}>{latest.project.name} · {tr(latest.status)} ↗</button>}
         {!item.done && canWrite && summary && <button className="plan-link" disabled={locked} onClick={() => setReview({row,summary})}>{tr("Add reviewed summary")}</button>}
       </div>
       <div className="actions">
+        {isStandalone(note.path) && <button type="button" className="icon-button" title={tr("Create document")}
+          aria-label={tr("Create document")} disabled={locked} onClick={()=>void run(()=>promote(note,item))}><FilePlus2 size={17}/></button>}
         {!item.done && <>
           <button className="icon-button" title={tr("Schedule")} aria-label={tr("Schedule")} disabled={locked} onClick={() => setEditing(row)}><CalendarClock size={17}/></button>
           <button className="icon-button" title={delegate ? tr("New task") : tr("Create a project first")} aria-label={tr("New task")} disabled={locked || !delegate}
@@ -344,19 +367,7 @@ export function Planner({ syncing, calendarVersion, requestSync, syncError, debu
         {source ? <div className="actions">
           <button className="button secondary" onClick={clearSource}>{tr("All inbox items")}</button>
           <small>{tr("Source ·")} {filtered[0] ? noteLabel(filtered[0].note,debugMode) : source.path}</small>
-        </div> : <form className="plan-capture" onSubmit={e => {
-          e.preventDefault()
-          if (!draft.trim() || locked || !library) return
-          void run(async () => {
-            await add(draft,inbox ? undefined : day)
-            if (inbox && filter === 'Scheduled') setFilter('Unscheduled')
-            setDraft(''); setQuery('')
-          })
-        }}>
-          <Plus size={18}/><input value={draft} aria-label={tr("Quick capture")} maxLength={2000} disabled={locked || !library} onChange={e => setDraft(e.target.value)}
-            placeholder={inbox ? tr("New inbox item") : tr("New task")}/>
-          <button className="button primary" disabled={!draft.trim() || locked || !library}>{tr("Add")}</button>
-        </form>}
+        </div> : captureForm()}
         {inbox && !source && <div className="actions">
           <div className="segment inbox-filters">
             {inboxFilters.map(value => <button key={value} aria-pressed={filter===value}
@@ -385,14 +396,7 @@ export function Planner({ syncing, calendarVersion, requestSync, syncError, debu
         <button className="icon-button" aria-label={tr("Open inbox")} title={tr("Open inbox")} onClick={openInbox}><ArrowUpRight size={16}/></button>
         <button className="icon-button" aria-label={tr("Hide inbox")} title={tr("Hide inbox")} onClick={() => setCompact(true)}><ChevronRight size={16}/></button>
       </header>
-      <form className="plan-capture" onSubmit={e => {
-        e.preventDefault()
-        if (quick.trim() && !locked && library) void run(async () => { await add(quick); setQuick('') })
-      }}>
-        <Plus size={18}/><input aria-label={tr("Capture in inbox")} value={quick} maxLength={2000} disabled={locked || !library}
-          placeholder={tr("New task")} onChange={e => setQuick(e.target.value)}/>
-        <button className="button primary" disabled={!quick.trim() || locked || !library}>{tr("Add")}</button>
-      </form>
+      {captureForm(true)}
       <section className="plan-group"><h3>{tr("Unscheduled")}</h3>
         {unscheduled.slice(0,8).map(renderRow)}
         {!unscheduled.length && <p className="muted">{tr("Your inbox is clear.")}</p>}

@@ -10,8 +10,8 @@ import { Drawing } from './drawing.tsx'
 import { boardLink, checkBoard, embeddedPath, emptyBoard, maxBoardBytes, type Board } from '../shared/boards.ts'
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react'
 import { ListTree, FileDown, Maximize2, Minimize2, Forward, Pin, PinOff, Copy, Target, FolderInput, FolderPlus, FolderPen, ChevronDown, BookOpen, Ellipsis, PencilRuler, Upload, CalendarDays, FolderOpen, Plus, RefreshCw, Play, Trash2 } from 'lucide-react'
-import { libraryFolders, editableTitle, noteBody, noteEdit, noteTitle, noteFolder, noteLabel, actions, toggleAction, type Library, type Note } from '../shared/library.ts'
-import { dayKey, reschedule, type Action, type ItemSource, type PlannerPage } from '../shared/planner.ts'
+import { isStandalone, plannerSources, withSavedSource, libraryFolders, editableTitle, noteBody, noteEdit, noteTitle, noteFolder, noteLabel, actions, toggleAction, type Library, type Note } from '../shared/library.ts'
+import { dayKey, inboxPath, reschedule, type Action, type ItemSource, type PlannerPage } from '../shared/planner.ts'
 import type { Bot, Task } from '../shared/workflow.ts'
 import { LibraryTools, type ToolSlots } from './library-tools.tsx'
 import { Planner } from './planner.tsx'
@@ -344,9 +344,11 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
   }, [dirty, saving, busy])
 
   function update(saved: Note, open=false) {
-    if (open) select(saved)
-    else setNote(saved) // Keep edits typed while autosave was running.
-    setLibrary(prev => prev && ({ ...prev, notes: [saved, ...prev.notes.filter(n => n.path !== saved.path)] }))
+    if (!isStandalone(saved.path)) {
+      if (open) select(saved)
+      else setNote(saved) // Keep edits typed while autosave was running.
+    }
+    setLibrary(prev => prev && withSavedSource(prev,saved))
     setError('')
   }
 
@@ -371,6 +373,10 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
     try {
       const removed = await window.meshwork.trashNote({ root: library.root, path: target.path, revision: target.revision })
       if (!removed) return false
+      if (isStandalone(target.path)) {
+        setLibrary({...library,standalone:library.standalone?.filter(n=>n.path!==target.path)})
+        return true
+      }
       if (pins.has(target.path)) savePins(new Set([...pins].filter(p=>p!==target.path)))
       const notes = library.notes.filter(n => n.path !== target.path)
       const position = results.findIndex(r => r.note.path === target.path)
@@ -405,6 +411,20 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
     else void create(path, '## Plan\n\n- [ ] \n\n## Notes\n\n').catch(e => setError(errorMessage(e)))
   }
 
+  async function promote(source:Note,item:Action) {
+    if (!library || locked || !item.schedule) return
+    const day=dayKey()
+    setBusy(true)
+    try {
+      const next=await window.meshwork.changeLibrary({kind:'promote',root:library.root,path:source.path,revision:source.revision,day})
+      setLibrary(next)
+      const path=inboxPath(day,item.schedule.id,item.text)
+      const saved=next.notes.find(n=>n.path===path)
+      if (!saved) throw new Error(tr("Library unavailable.")+' '+path)
+      openNote(saved)
+    } finally { setBusy(false) }
+  }
+
   async function write(path: string, revision: string | null, content: string) {
     if (!library || locked) throw new Error(tr("Finish saving your document first."))
     setBusy(true)
@@ -423,7 +443,7 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
     if (!library || locked) return
     const id = item.schedule?.id ?? crypto.randomUUID()
     if (!item.schedule) await write(source.path,source.revision,reschedule(source.body,item,{id}))
-    else if (library.notes.flatMap(n => actions(n.body)).filter(i => i.schedule?.id === id).length > 1) {
+    else if (plannerSources(library).flatMap(n => actions(n.body)).filter(i => i.schedule?.id === id).length > 1) {
       throw new Error(tr("Duplicate action ID. Remove the copied metadata from the duplicate line first."))
     }
     delegate(item.text, { id, text: item.text, root: library.root, path: source.path })
@@ -484,7 +504,7 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
       <div className="content-page">{error || tr('Opening library…')}<button className="button secondary" disabled={busy} onClick={()=>void refresh()}>{tr("Refresh")}</button></div>)}
     {planner ? <Planner syncing={syncing} calendarVersion={calendarVersion} requestSync={()=>setSyncRequest(n=>n+1)}
       syncError={syncError} debugMode={debugMode} trashNote={remove} openTarget={openTarget} quick={quick} setQuick={setQuick} openInbox={openInbox} page={planner} source={source} clearSource={clearSource} draft={draft} setDraft={setDraft} library={library} locked={locked} error={error}
-    refresh={() => void refresh()} write={write} tasks={tasks} openTask={openTask}
+    refresh={() => void refresh()} write={write} promote={promote} tasks={tasks} openTask={openTask}
     delegate={hasProjects ? send : undefined} openNote={openNote}/> : visible && <div data-autosaving={autosaving || undefined} className={focused ? "task-layout docs docs-focused" : "task-layout docs"}>
     {!focused && <section className="docs-index">
       <div className="docs-toolbar">

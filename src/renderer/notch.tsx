@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, CalendarDays, ChevronUp, PanelsTopLeft, SquarePen, X } from 'lucide-react'
 import { dayKey } from '../shared/planner.ts'
 import { nextEvent, todayActions } from '../shared/notch.ts'
-import { toggleAction, type Library, type NoteWrite } from '../shared/library.ts'
+import { plannerSources, withSavedSource, toggleAction, type Library, type NoteWrite } from '../shared/library.ts'
 import { loadAppleSelection } from './apple-settings.tsx'
 import { useAgenda } from './apple-agenda.tsx'
 import { LanguageContext, savedLanguage, useText } from './language.ts'
@@ -41,7 +41,7 @@ function TodayPanel() {
   const start=event?.start ?? event?.time.slice(0,5)
   const minutes=start && /^\d\d:\d\d$/.test(start)
     ? Number(start.slice(0,2))*60+Number(start.slice(3))-now.getHours()*60-now.getMinutes() : undefined
-  const tasks=useMemo(()=>todayActions(library?.notes ?? [],day),[library,day])
+  const tasks=useMemo(()=>todayActions(plannerSources(library),day),[library,day])
   const draftKey='meshwork.notch.draft:'+library?.root
 
   useEffect(()=>{
@@ -94,7 +94,7 @@ function TodayPanel() {
         input.body=(input.body.trim() ? input.body+'\n\n' : '')+links
       }
       const result=await window.meshwork.saveNote(input)
-      setLibrary({...library,notes:[result,...library.notes.filter(note=>note.path!==result.path)]})
+      setLibrary(withSavedSource(library,result))
       if (input.revision===null) {
         if (images.length) {
           setImages([])

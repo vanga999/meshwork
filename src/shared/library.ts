@@ -20,7 +20,20 @@ export const noteWrite = noteTarget.extend({
 })
 export type NoteWrite = z.infer<typeof noteWrite>
 export type Note = { path: string; revision: string; body: string; title?: string; tags?: string[]; modified: number }
-export type Library = { targets?: Target[]; root: string; folders: string[]; notes: Note[]; boards: BoardInfo[]; skipped: string[] }
+export type Library = { targets?: Target[]; root: string; folders: string[]; notes: Note[]; standalone?: Note[]; boards: BoardInfo[]; skipped: string[] }
+export function isStandalone(path:string) {
+  return /(?:^|\/)[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.mwtask$/.test(path)
+}
+
+export function plannerSources(library?:Library) {
+  return library ? [...library.notes,...library.standalone ?? []] : []
+}
+
+export function withSavedSource(library:Library,saved:Note):Library {
+  const key=isStandalone(saved.path) ? 'standalone' : 'notes'
+  return {...library,[key]:[saved,...(library[key] ?? []).filter(n=>n.path!==saved.path)]}
+}
+
 export interface LibraryApi {
   loadBoard(input: BoardTarget): Promise<Board>
   saveNoteImage(input:{root:string;bytes:ArrayBuffer}):Promise<string>
@@ -80,11 +93,24 @@ export function noteFolder(path:string) {
 
 type NoteContent = Pick<Note,'path'|'body'|'title'>
 
+const inboxCapture = /^Inbox\/(\d{4}-\d{2}-\d{2} [^/]+) ([a-f0-9]{8})\.md$/
+
+export function recentNotes(notes:readonly Note[]) {
+  return notes.filter(note=>{
+    // Legacy quick captures were stored as untitled, single-action Markdown files.
+    if (note.title!==undefined || note.tags?.length) return true
+    const match=inboxCapture.exec(note.path)
+    if (!match) return true
+    const body=note.body.trim()
+    return body.includes('\n') || !actions(body)[0]?.schedule?.id.startsWith(match[2])
+  }).sort((a,b)=>b.modified-a.modified).slice(0,5)
+}
+
 export function noteTitle({path,body,title:custom}:NoteContent, debugMode=false) {
   if (isCalendarNote(path)) return calendarTitle(body).trim() || 'Untitled'
   if (custom!==undefined) return custom.trim() || 'Untitled'
   const title=path.slice(path.lastIndexOf('/')+1,-3)
-  const capture=!debugMode && /^Inbox\/(\d{4}-\d{2}-\d{2} [^/]+) ([a-f0-9]{8})\.md$/.exec(path)
+  const capture=!debugMode && inboxCapture.exec(path)
   if (capture && actions(body).some(item=>item.schedule?.id.startsWith(capture[2]))) return capture[1]
   return title
 }
@@ -112,6 +138,7 @@ export function noteEdit(note:NoteContent,title:string,body:string) {
 }
 
 export function noteLabel(note:NoteContent, debugMode=false) {
+  if (!debugMode && isStandalone(note.path)) return actions(note.body)[0]?.text ?? note.path
   if (!debugMode && note.title!==undefined) return noteFolder(note.path)+noteTitle(note)+'.md'
   if (isCalendarNote(note.path)) return noteFolder(note.path)+noteTitle(note)
   if (!debugMode && note.path.startsWith('Inbox/') && note.path.endsWith('.md'))
@@ -129,6 +156,7 @@ export const libraryChange = z.discriminatedUnion('kind',[
   z.object({kind:z.literal('create'),root:z.string(),path:z.string().max(1024)}),
   z.object({kind:z.literal('rename'),root:z.string(),path:z.string().max(1024),name:z.string().max(255)}),
   z.object({kind:z.literal('remove'),root:z.string(),path:z.string().max(1024)}),
+  noteTarget.extend({kind:z.literal('promote'),day:z.iso.date()}),
   noteTarget.extend({kind:z.literal('move'),folder:z.string().max(1024)}),
 ])
 export type LibraryChange = z.infer<typeof libraryChange>
