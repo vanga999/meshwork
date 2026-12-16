@@ -3,6 +3,7 @@ import { channels } from '../shared/channels.ts'
 import type { DesktopApi } from '../shared/workflow.ts'
 
 const api: DesktopApi = {
+  syncTasks: () => ipcRenderer.invoke(channels.syncTasks),
   notch: action => ipcRenderer.invoke(channels.notch,action),
   onNotchVisible(listener) {
     const callback = (_:unknown,visible:boolean) => listener(visible)

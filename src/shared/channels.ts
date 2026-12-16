@@ -1,6 +1,7 @@
 export const channels = {
   notch: 'meshwork:notch',
   notchVisible: 'meshwork:notch-visible',
+  syncTasks: 'meshwork:sync-tasks',
   apple: 'meshwork:apple',
   writeApple: 'meshwork:write-apple',
   loadBoard: 'meshwork:load-board',

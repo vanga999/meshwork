@@ -4,15 +4,15 @@ import { applyAppearance, savedAppearance, type Appearance } from './appearance.
 import { useLayoutEffect, useState } from 'react'
 import { nicknameLimit, type PersonalProfile } from '../shared/personal-profile.ts'
 import { AvatarPicker, useAvatarPicker } from './avatar-picker.tsx'
-import { appleKinds, AppleSourcePicker, type AppleSelection } from './apple-settings.tsx'
+import { appleKinds, AppleSourcePicker, TaskCalendarSettings, type AppleSelection } from './apple-settings.tsx'
 import { errorMessage } from './forms.tsx'
 
 export function ProfileAvatar({ avatar }: { avatar: PersonalProfile['avatar'] }) {
   return <span className="profile-avatar" aria-hidden="true">{avatar ? <img src={avatar} alt="" /> : <UserRound />}</span>
 }
 
-export function PersonalSettings({ language, previewLanguage, librarySettings, profile, selection, appearance, preview, close, save }: {
-  language:Language; previewLanguage(language:Language):void
+export function PersonalSettings({ libraryRoot, language, previewLanguage, librarySettings, profile, selection, appearance, preview, close, save }: {
+  libraryRoot:string; language:Language; previewLanguage(language:Language):void
   librarySettings(element:HTMLElement | null):void
   selection: AppleSelection; profile: PersonalProfile; appearance: Appearance
   preview(value: Appearance): void; close(): void
@@ -30,6 +30,11 @@ export function PersonalSettings({ language, previewLanguage, librarySettings, p
     previewLanguage(savedLanguage())
   }, [preview,previewLanguage])
   const [notchEnabled,setNotchEnabled] = useState(profile.notchEnabled !== false)
+  const [sync,setSync]=useState(()=>({
+    enabled:!!profile.taskCalendar && profile.taskCalendar.root===libraryRoot,
+    calendar:profile.taskCalendar?.calendar ?? '',minutes:profile.taskCalendar?.minutes ?? 30,root:libraryRoot,
+  }))
+  const syncEnabled=sync.enabled && sync.root===libraryRoot && !!libraryRoot
   const [debugMode,setDebugMode] = useState(profile.debugMode)
   const [nickname, setNickname] = useState(profile.nickname)
   const avatar = useAvatarPicker(profile.avatar)
@@ -40,7 +45,9 @@ export function PersonalSettings({ language, previewLanguage, librarySettings, p
       if (busy || avatar.pending) return
       setBusy(true)
       setError('')
-      try { await save({ nickname, avatar: avatar.value(), debugMode, notchEnabled }, appearance, draft) }
+      const taskCalendar=syncEnabled && draft.events.includes(sync.calendar)
+        ? {root:libraryRoot,calendar:sync.calendar,minutes:sync.minutes} : undefined
+      try { await save({ taskCalendar, nickname, avatar: avatar.value(), debugMode, notchEnabled }, appearance, draft) }
       catch (e) { setError(errorMessage(e)) }
       finally { setBusy(false) }
     }}>
@@ -86,7 +93,12 @@ export function PersonalSettings({ language, previewLanguage, librarySettings, p
       {window.meshwork.platform === 'darwin' && <section aria-labelledby="apple-title">
         <h3 id="apple-title">{tr("Calendar & Reminders")}</h3>
         {appleKinds.map(kind => <AppleSourcePicker key={kind} kind={kind} selection={draft[kind]}
-          change={ids => setDraft(current => ({ ...current, [kind]: ids }))} />)}
+          change={ids => {
+            setDraft(current => ({ ...current, [kind]: ids }))
+            if (kind==='events' && !ids.includes(sync.calendar)) setSync({...sync,enabled:false,calendar:''})
+          }} />)}
+        {!!libraryRoot && <TaskCalendarSettings selection={draft.events} enabled={syncEnabled} calendar={sync.calendar}
+          minutes={sync.minutes} change={(enabled,calendar,minutes)=>setSync({enabled,calendar,minutes,root:libraryRoot})}/>}
         <small className="muted">{tr("macOS requests full access. Changes you make in Meshwork are saved to the selected Apple calendar or list.")}</small>
       </section>}
       <section>

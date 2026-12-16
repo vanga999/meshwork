@@ -51,6 +51,7 @@ function Workspace({language,previewLanguage}:{language:Language;previewLanguage
   const [error, setError] = useState('')
   const [loaded, setLoaded] = useState(false)
   const [appleSelection, setAppleSelection] = useState(loadAppleSelection)
+  const [libraryRoot,setLibraryRoot]=useState('')
   const [personalProfile, setPersonalProfile] = useState<PersonalProfile>()
   const [appearance, setAppearance] = useState(savedAppearance)
   const [systemDark, setSystemDark] = useState(() => matchMedia('(prefers-color-scheme: dark)').matches)
@@ -175,7 +176,7 @@ function Workspace({language,previewLanguage}:{language:Language;previewLanguage
       {error && <div className="error-banner" role="alert"><span>{error}</span><button className="icon-button" aria-label={tr("Dismiss error")} onClick={() => setError('')}><X size={17} /></button></div>}
 
       <AppleSelections value={appleSelection}>
-        <Documents bots={data.bots} openChat={id=>{setSelectedChat(id); setPage('chat')}} debugMode={personalProfile?.debugMode ?? false} targetsVisible={page === 'targets'} showTargets={() => setPage('targets')} slots={{toolbar,sidebar,librarySettings}} openInbox={() => { setSource(undefined); setPage('inbox') }} visible={page === 'documents'} hasProjects={hasProjects}
+        <Documents setLibraryRoot={setLibraryRoot} taskCalendar={personalProfile?.taskCalendar} bots={data.bots} openChat={id=>{setSelectedChat(id); setPage('chat')}} debugMode={personalProfile?.debugMode ?? false} targetsVisible={page === 'targets'} showTargets={() => setPage('targets')} slots={{toolbar,sidebar,librarySettings}} openInbox={() => { setSource(undefined); setPage('inbox') }} visible={page === 'documents'} hasProjects={hasProjects}
           planner={page === 'today' || page === 'calendar' || page === 'inbox' ? page : undefined}
           source={page === 'inbox' ? source : undefined} clearSource={() => setSource(undefined)}
           tasks={data.tasks} showDocuments={() => setPage('documents')}
@@ -267,7 +268,7 @@ function Workspace({language,previewLanguage}:{language:Language;previewLanguage
           </article>
         })}
       </section>}
-      {page === 'personal' && personalProfile && <PersonalSettings language={language} previewLanguage={previewLanguage} librarySettings={setLibrarySettings} selection={appleSelection} profile={personalProfile} appearance={appearance} preview={setAppearance}
+      {page === 'personal' && personalProfile && <PersonalSettings libraryRoot={libraryRoot} language={language} previewLanguage={previewLanguage} librarySettings={setLibrarySettings} selection={appleSelection} profile={personalProfile} appearance={appearance} preview={setAppearance}
         close={() => setPage(previousPage)} save={async (profile, next, selection) => {
           setPersonalProfile(await window.meshwork.savePersonalProfile(profile))
           if (selection !== appleSelection) {

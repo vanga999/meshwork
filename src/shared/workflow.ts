@@ -221,6 +221,7 @@ export interface WorkflowApi {
 }
 
 export interface DesktopApi extends WorkflowApi, ChatApi, LibraryApi, AppleApi {
+  syncTasks():Promise<{changed:boolean;refresh:boolean;errors:{title:string;message:string}[]}>
   notch(action:'ready'|'edit'|'browse'|'close'|'openMain'):Promise<void>
   onNotchVisible(listener:(visible:boolean)=>void):()=>void
   readonly platform: NodeJS.Platform

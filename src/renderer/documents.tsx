@@ -1,3 +1,4 @@
+import type { TaskCalendar } from '../shared/personal-profile.ts'
 import { relocateImages } from '../shared/note-image.ts'
 import { ShareNoteDialog } from './chat.tsx'
 import { useText } from './language.ts'
@@ -29,7 +30,8 @@ const title = (path: string) => path.slice(folder(path).length, -3)
 // Folder scopes always end in '/', which tag names cannot contain.
 const isTag = (scope:string) => !!scope && !scope.endsWith('/')
 
-export function Documents({ bots, openChat, debugMode, targetsVisible, showTargets, slots, openInbox, visible, hasProjects, delegate, planner, tasks, openTask, showDocuments, source, clearSource }: {
+export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugMode, targetsVisible, showTargets, slots, openInbox, visible, hasProjects, delegate, planner, tasks, openTask, showDocuments, source, clearSource }: {
+  taskCalendar?:TaskCalendar; setLibraryRoot(root:string):void
   bots:Bot[]; openChat(id:string):void
   debugMode:boolean; targetsVisible:boolean; showTargets():void
   slots: ToolSlots; openInbox(): void
@@ -270,19 +272,46 @@ export function Documents({ bots, openChat, debugMode, targetsVisible, showTarge
     } finally { setBusy(false) }
   }
 
-  const [notchChanged,setNotchChanged]=useState(false)
+  const [libraryChanged,setLibraryChanged]=useState(false)
+  const [syncError,setSyncError]=useState('')
+  const [calendarVersion,setCalendarVersion]=useState(0)
+  const [syncRequest,setSyncRequest]=useState(0)
+  const syncing=!!taskCalendar && taskCalendar.root===library?.root
+  useEffect(()=>setLibraryRoot(library?.root ?? ''),[library?.root,setLibraryRoot])
+  useEffect(()=>{
+    if (!syncing) { setSyncError(''); return }
+    const request=()=>setSyncRequest(n=>n+1)
+    const timer=setInterval(()=>{ if (!document.hidden) request() },60000)
+    window.addEventListener('focus',request)
+    return ()=>{ clearInterval(timer); window.removeEventListener('focus',request) }
+  },[syncing])
+  useEffect(()=>{
+    if (!syncing || locked || creating) return
+    let active=true
+    const timer=setTimeout(()=>{
+      void window.meshwork.syncTasks().then(result=>{
+        if (result.changed) setLibraryChanged(true)
+        if (result.refresh) setCalendarVersion(n=>n+1)
+        if (active) {
+          const first=result.errors[0]
+          setSyncError(first ? first.title+' · '+tr(first.message)+(result.errors.length>1 ? ' (+'+(result.errors.length-1)+')' : '') : '')
+        }
+      },e=>{if (active) setSyncError(tr(errorMessage(e)))})
+    },350)
+    return ()=>{ active=false; clearTimeout(timer) }
+  },[syncing,taskCalendar,library,locked,creating,syncRequest])
   useEffect(()=>{
     function changed(e:StorageEvent) {
-      if (e.key==='meshwork.notch.change') setNotchChanged(true)
+      if (e.key==='meshwork.notch.change') setLibraryChanged(true)
     }
     window.addEventListener('storage',changed)
     return ()=>window.removeEventListener('storage',changed)
   },[])
   useEffect(()=>{
-    if (!notchChanged || locked || creating) return
-    setNotchChanged(false)
+    if (!libraryChanged || locked || creating) return
+    setLibraryChanged(false)
     void refresh()
-  },[notchChanged,locked,creating])
+  },[libraryChanged,locked,creating])
 
   async function refresh(choose:boolean|'cloud' = false) {
     setBusy(true)
@@ -453,7 +482,8 @@ export function Documents({ bots, openChat, debugMode, targetsVisible, showTarge
     {targetsVisible && (library ? <Targets key={library.root} library={library} id={targetId} select={setTargetId}
       locked={locked} save={saveTarget} error={error} refresh={()=>void refresh()} openNote={openNote}/> :
       <div className="content-page">{error || tr('Opening library…')}<button className="button secondary" disabled={busy} onClick={()=>void refresh()}>{tr("Refresh")}</button></div>)}
-    {planner ? <Planner debugMode={debugMode} trashNote={remove} openTarget={openTarget} quick={quick} setQuick={setQuick} openInbox={openInbox} page={planner} source={source} clearSource={clearSource} draft={draft} setDraft={setDraft} library={library} locked={locked} error={error}
+    {planner ? <Planner syncing={syncing} calendarVersion={calendarVersion} requestSync={()=>setSyncRequest(n=>n+1)}
+      syncError={syncError} debugMode={debugMode} trashNote={remove} openTarget={openTarget} quick={quick} setQuick={setQuick} openInbox={openInbox} page={planner} source={source} clearSource={clearSource} draft={draft} setDraft={setDraft} library={library} locked={locked} error={error}
     refresh={() => void refresh()} write={write} tasks={tasks} openTask={openTask}
     delegate={hasProjects ? send : undefined} openNote={openNote}/> : visible && <div data-autosaving={autosaving || undefined} className={focused ? "task-layout docs docs-focused" : "task-layout docs"}>
     {!focused && <section className="docs-index">
