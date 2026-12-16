@@ -124,6 +124,8 @@ export function sidebarFolders(folders:string[], debugMode=false) {
 }
 
 export const libraryChange = z.discriminatedUnion('kind',[
+  z.object({kind:z.literal('renameTag'),root:z.string(),from:tagName,to:tagName,
+    notes:z.array(noteTarget.pick({path:true,revision:true})).min(1).max(2000)}),
   z.object({kind:z.literal('create'),root:z.string(),path:z.string().max(1024)}),
   z.object({kind:z.literal('rename'),root:z.string(),path:z.string().max(1024),name:z.string().max(255)}),
   z.object({kind:z.literal('remove'),root:z.string(),path:z.string().max(1024)}),

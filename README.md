@@ -4,6 +4,10 @@
 
 Meshwork is a desktop task workspace for people and AI agents. Choose a working directory, then run tasks with Codex, Claude Code, or a reusable local workflow. Follow steps, decisions, and deliverables from the task card.
 
+Start in **Today** to check your schedule, capture actions in **Inbox**, and keep notes and screenshots in **Documents**. When an action needs an agent, send it to a project. On a Mac, you can also take notes from the top of the screen.
+
+[Notch panel](#macos-notch-panel) · [Notes and images](#documents) · [Today and Inbox](#personal-planner) · [Bot chat](#bot-chat) · [Targets and reviews](#targets-and-reviews)
+
 ## Run the local desktop preview
 
 Install Node.js 24.15 or newer and pnpm. Install the agent you want to use, either a recent Codex CLI with App Server support or Claude Code 2.1.259 or newer. Configure its credentials in its own CLI for the native connection.
@@ -25,7 +29,7 @@ A custom command receives one JSON object on stdin with `version` (currently `1`
 
 SQLite stores local data in the Electron user data directory. An interrupted step can be retried from its task card. Meshwork migrates existing project steps to local workflows, selects them in their original projects, and retains task history.
 
-Use `pnpm build` to build the app, `pnpm start` to launch an existing build, and `pnpm test` to test workflow handoffs and recovery.
+Use `pnpm build` to build the app, `pnpm start` to launch an existing build, and `pnpm test` to run automated tests for workflows, documents, calendars, chat and other features.
 
 ## Bots and local projects
 
@@ -33,47 +37,61 @@ Several projects can select the same local workflow. For example, combine a code
 
 Nodes without unmet dependencies run in parallel. To join branches, connect each branch to the same input node. It runs after all its incoming nodes complete and receives their results. Parallel nodes share the project workspace. Previously saved workflows open with their original sequential links.
 
-## Planned team projects
+With a native Codex connection and a ChatGPT account, Meshwork can fall back to the account’s visible default model if the full model catalog no longer lists the model inherited from the CLI. Explicit model choices and custom endpoints are unchanged.
 
-The team server can create projects and assign them to individual teammates. It manages repositories, documents, tasks, and deliverables. A team project can own bots and assign workflow steps to a bot or a teammate. Configurable trigger nodes can start or resume work.
+## Bot chat
 
-For example, one code review workflow can be triggered by a GitHub pull request or a GitLab merge request across the repositories selected for its trigger. It dispatches a Codex review of the specific revision, saves findings in the project, and can pass the report to a teammate before a separate step publishes it to the source platform. Other workflows can use manual triggers or webhooks for work outside a repository.
+In **Chat**, message a bot directly or start a group discussion. Use `@` to invite a bot to speak first, or quote a message to follow up. Group settings let you change members, set an avatar and pin the conversation.
 
-## Where work runs
+Bot replies render Markdown headings, lists, quotes, tables and code blocks. Valid HTTP and HTTPS links open in the system browser. Raw HTML appears as text and remote images do not load automatically.
 
-The desktop app runs personal workflows locally. In the planned team deployment, an enrolled desktop or headless Linux runner can execute project steps, and the team server coordinates project work and shares context across accounts. Codex uses the credentials and workspace on the machine that executes the step.
+## macOS notch panel
 
-## Status
+While Meshwork is running, hover over the **top center of the built-in display** for about 160 ms. The panel shows the next event and up to two open local actions. It closes about 420 ms after the pointer leaves and stays open while you write.
 
-The initial release focuses on local personal workflows. Team collaboration, external triggers, and the headless Linux runner are later milestones. See the [design document](docs/design.md) for the architecture and release criteria.
-
-## License
-
-[MIT](LICENSE)
+- **Check Today.** Checking an action updates its source note. Events come from connected Apple calendars. See [Weekly planning and Apple services](#weekly-planning-and-apple-services-development-preview) for setup. Regular `pnpm dev` supports local actions and quick notes.
+- **Take a quick note.** Choose **Quick note**, type text or press `⌘V` to paste screenshots. You can paste several images or save an image alone. Click × on a thumbnail to remove it. Going back or closing the panel keeps text and image drafts on this device, separately for each library.
+- **Save to Notes.** Press `⌘Enter` or click **Save to Notes** to create a Markdown file in `Quick Notes/` in the current library. Images follow the text in paste order. The files live in `assets/` at the library root. If the library is in iCloud Drive, saved notes and attachments can sync across devices.
+- **Open Meshwork.** The window icon at the top right brings the main window forward, restores it or reopens it. The adjacent chevron collapses the panel.
+- **Turn off the panel.** Click your profile at the bottom of the sidebar, switch off **Personal settings → Show notch panel**, then click **Save changes**. The panel is enabled by default.
 
 ## Documents
 
-Choose **Personal settings → Language** to preview English (default) or Simplified Chinese. **Save changes** remembers the language on this device. In a fenced code block, Tab inserts a tab or indents selected lines. Shift+Tab removes one level of indentation.
+Choose **Personal settings → Language** to preview English (default) or Simplified Chinese. **Save changes** remembers the language on this device.
+
+### Library and organization
 
 On macOS a fresh library defaults to **iCloud Drive → Meshwork** when available. Existing selections and nonempty local libraries stay in place. In **Personal settings → Document library**, use **Use iCloud Drive / Meshwork** or **Choose library** to switch without transferring existing files.
 
+The note list previews the body, or pending actions when **Open items** is active. Use **… → Pin in folder** to keep a note at the top of its folder on this device.
+
 Use the folder button beside the filter to create folders, including nested paths. Select a folder to rename it or delete it when empty. Choose a destination in **New note**, or click the folder above a note title to move it within the library. Open today's note with **… → Daily note**. Search titles, text and tags, filter by folder or tag, and use **Open items** to find notes with unfinished Markdown checkboxes. **New task** copies just that item's text into the task form for review. Completion remains manual.
 
-Choose **Add tag** below a note title to select a tag or type a new name and press Enter. Click a tag to filter notes or × to remove it. New notes inherit the active tag filter. Tags live in a hidden comment at the end of the Markdown file. Headings and inline `#` text never create tags.
+Choose **Add tag** below a note title to select a tag or type a new name and press Enter. Click a tag to filter notes or × to remove it. New notes inherit the active tag filter. Double-click a tag in the sidebar or focus it and press `F2` to rename it across the current library. Press Enter to save or Esc to cancel. Choose an unused name to keep tags separate. Tags live in a hidden comment at the end of the Markdown file. Headings and inline `#` text never create tags.
 
-Choose **… → Export PDF** on a note in the list to save an A4 PDF. Embedded drawings use their saved previews. External images appear as text. The same menu contains **Move to Trash**.
+### Editing, images and sharing
 
-Use **Forward** next to the focus button to choose a direct or group conversation. Add an optional message and select **Send**. The expandable card keeps a text snapshot. Later edits and drawing files stay out of the conversation. For long notes, bots receive the first 32,000 characters on the initial turn.
+- **Titles and navigation.** A regular note’s title is independent of its body. Start with a paragraph or any heading level. Toggle **Table of contents** and select a heading to jump to that section. Meshwork remembers the toggle on this device.
+- **Links.** Type `/link` to add a web link. Click to open it in the system browser, or hover to edit or remove it. HTTP and HTTPS are supported.
+- **Paste text and images.** Use `⌘V` or `Ctrl+V` in the body. Formatted text can retain bold, italics, underline, strikethrough, text color and highlights. Pasted images appear at the cursor and are saved as PNG files in `assets/` at the library root. Both regular and quick notes limit each image to 20 MiB, including after PNG conversion. Include the assets folder in backups.
+
+Choose **… → Export PDF** on a note in the list to save an A4 PDF. The PDF includes available pasted images and saved drawing previews. External images appear as text. The same menu contains **Move to Trash**.
+
+Use **Forward to chat** to choose a direct or group conversation. Add an optional message and select **Send**. The expandable card keeps a text snapshot. Later edits, image files and drawing files stay out of the conversation. For long notes, bots receive the first 32,000 characters on the initial turn.
 
 Use the panel button beside the note title or press `⌘\` (Windows/Linux `Ctrl+\`) to toggle focus mode. It hides the note list, folder and tag shortcuts, note path and linked targets. This device remembers the setting. Use `⌘K` or `Ctrl+K` to search without leaving focus mode.
 
+Notes render Markdown as you type. In a list, press Enter for another item, Tab to nest it under the previous item, or Shift+Tab to move it up one level. Bullet levels use dots, rings and squares. Empty items support Chinese IME composition. Type `/` at the start of a line or after whitespace and search in English or Chinese, for example `/h2`, `/todo` or `/表格`. Use ↑ and ↓ to select, Enter or Tab to apply, and Escape to keep the literal text. Check off tasks and open local drawings directly in the note. Use `/draw` to insert a drawing at the cursor. In a fenced code block, Tab inserts a tab or indents selected lines. Shift+Tab removes one level of indentation. In a `/code` block, use the language selector to override automatic highlighting or choose plain text. The selection is saved in the Markdown fence.
+
+### Drawings and storage
+
 Use **Drawing** for a standalone board or type `/drawing` inside a note. Click the preview to edit again. Keep the adjacent assets folder with your note when moving it. Removing the note leaves its drawing files intact. **… → Import drawing** imports a copy of an Excalidraw v2 file. Drawings autosave and export to PNG, SVG or .excalidraw. Export the editable file before discarding conflicted edits. The library indexes up to 2,000 drawings of up to 32 MiB each and loads scenes on demand.
 
-Notes render Markdown as you type. In a list, press Enter for another item, Tab to nest it under the previous item, or Shift+Tab to move it up one level. Nested bullets use hollow circles. Type `/` at the start of a line or after whitespace and search in English or Chinese, for example `/h2`, `/todo` or `/表格`. Use ↑ and ↓ to select, Enter or Tab to apply, and Escape to keep the literal text. Check off tasks and open local drawings directly in the note. Use `/draw` to insert a drawing at the cursor. In a `/code` block, use the language selector to override automatic highlighting or choose plain text. The selection is saved in the Markdown fence.
-
-Notes autosave locally. Refresh to read external changes. Save a copy if a revision conflict is detected. Check Finder for download and sync status and avoid editing the same note simultaneously on multiple devices. Libraries load up to 2,000 UTF-8 Markdown files of at most 1 MiB each (about 32 MiB total). The app database stays local.
+Notes autosave locally. The **Saving…** indicator stays in place while you type. Press `⌘S` or `Ctrl+S` to save manually. Refresh to read external changes. Save a copy if a revision conflict is detected. Check Finder for download and sync status and avoid editing the same note simultaneously on multiple devices. Libraries load up to 2,000 UTF-8 Markdown files of at most 1 MiB each (about 32 MiB total). The app database stays local.
 
 ## Personal planner
+
+A dot under a date in **Today** marks a local plan, deadline, connected calendar event or open reminder. Selecting a visible date keeps the strip in place. Click **Today** to return to the current day.
 
 **Today** opens by default with today's plans, due and outstanding items, active runs and tasks requiring attention. **Inbox** opens on **Scheduled** for actions with a plan or deadline. Choose **Unscheduled** for undated actions or **All** for both. Quick capture creates one file per item under Inbox in the current library. Checking an item marks it complete and can be undone. The trash button deletes the selected line after confirmation. A standalone capture with no other content goes to Trash. Linked agent tasks are retained. Use the clock to set a planned day, local start time and separate deadline. **Calendar** displays these dates by month and day, without automatically running tasks.
 
@@ -98,3 +116,21 @@ The **Note** button lets you choose a folder (default `Calendar/`) before saving
 In **Targets → New target**, enter a title to create a top-level target. Only top-level targets appear in the sidebar. Type a subtarget and press Enter to add it, check it off when achieved, or click its title to open it. Click the parent title to return. Success criteria use the Markdown note editor. Type `/` to insert headings, lists or action items. Target and review dates are optional. New targets start with reminders off. **Today** lists active targets due for review. Use **Write review** to record outcomes, cite notes and choose the next date. Backdated entries keep current reminders and health unchanged. Use **Edit** to pause or finish a target and **Archive** to reopen one.
 
 Use **Manage links** or link a note or folder from **Documents**. Folders include nested notes on refresh. Unlinking preserves files and review history. References open current content. Reconnect files moved outside Meshwork manually. Back up the library's hidden `.meshwork/targets/` directory, which holds one JSON file per target (up to 4 MiB each). Cross-device iCloud sync is unverified. Avoid simultaneous edits.
+
+## Planned team projects
+
+The team server can create projects and assign them to individual teammates. It manages repositories, documents, tasks, and deliverables. A team project can own bots and assign workflow steps to a bot or a teammate. Configurable trigger nodes can start or resume work.
+
+For example, one code review workflow can be triggered by a GitHub pull request or a GitLab merge request across the repositories selected for its trigger. It dispatches a Codex review of the specific revision, saves findings in the project, and can pass the report to a teammate before a separate step publishes it to the source platform. Other workflows can use manual triggers or webhooks for work outside a repository.
+
+## Where work runs
+
+The desktop app runs personal workflows locally. In the planned team deployment, an enrolled desktop or headless Linux runner can execute project steps, and the team server coordinates project work and shares context across accounts. Codex uses the credentials and workspace on the machine that executes the step.
+
+## Status
+
+The initial release focuses on local personal workflows. Team collaboration, external triggers, and the headless Linux runner are later milestones. See the [design document](docs/design.md) for the architecture and release criteria.
+
+## License
+
+[MIT](LICENSE)

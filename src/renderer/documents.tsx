@@ -400,6 +400,20 @@ export function Documents({ bots, openChat, debugMode, targetsVisible, showTarge
     delegate(item.text, { id, text: item.text, root: library.root, path: source.path })
   }
 
+  async function renameTag(from:string,to:string) {
+    if (locked || !library) return
+    const notes=library.notes.filter(n=>n.tags?.includes(from)).map(({path,revision})=>({path,revision}))
+    setBusy(true)
+    try {
+      const next=await window.meshwork.changeLibrary({kind:'renameTag',root:library.root,from,to,notes})
+      setLibrary(next)
+      if (scope===from) setScope(to)
+      select(next.notes.find(n=>n.path===note?.path))
+    } catch (e) {
+      setError(tr(errorMessage(e)))
+    } finally { setBusy(false) }
+  }
+
   function openNote(target?: Note, scope = '') {
     if (!locked && (target || scope)) { setOpenOnly(false); setScope(scope); setSearch(''); select(scope ? firstNote(scope) : target) }
     showDocuments()
@@ -434,7 +448,7 @@ export function Documents({ bots, openChat, debugMode, targetsVisible, showTarge
       <small className="muted">{dirty || saving ? tr("Finish saving your note before switching libraries.") : tr("Switching libraries takes effect immediately. Existing files stay in place.")}</small>
       {error && <p role="alert" className="form-error">{error}</p>}
     </>,slots.librarySettings)}
-    <LibraryTools autosaving={autosaving} debugMode={debugMode} folders={folders} slots={focused ? {...slots,sidebar:null} : slots} entries={index} counts={counts} tasks={tasks} locked={locked || !library} open={openNote} openTask={openTask}
+    <LibraryTools renameTag={renameTag} autosaving={autosaving} debugMode={debugMode} folders={folders} slots={focused ? {...slots,sidebar:null} : slots} entries={index} counts={counts} tasks={tasks} locked={locked || !library} open={openNote} openTask={openTask}
       create={() => { showDocuments(); setDestination(activeFolder); setName(''); setCreating('new') }}/>
     {targetsVisible && (library ? <Targets key={library.root} library={library} id={targetId} select={setTargetId}
       locked={locked} save={saveTarget} error={error} refresh={()=>void refresh()} openNote={openNote}/> :
