@@ -38,7 +38,7 @@
 .plan-group p { margin:10px 0 3px; font-size:13px }
 .plan-capture { gap:10px; min-height:42px; margin-bottom:8px; color:var(--muted); border-bottom:1px solid var(--line) }
 .plan-capture > svg { flex:none }
-.plan-capture input { padding:8px 0; border:0; background:none; font-size:15px }
+.plan-capture input { min-width:0; padding:8px 0; border:0; background:none; font-size:15px }
 .plan-capture:focus-within { border-color:var(--accent) }
 .plan-capture button { min-height:26px; padding:3px 12px; border-radius:20px; font-size:12px }
 .plan-capture button:disabled { visibility:hidden }

@@ -6,7 +6,8 @@ import { createHash, randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { lstat, mkdir, open, readdir, realpath, rename, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join } from 'node:path'
-import { actions, libraryChange, maxNoteBytes, noteName, noteTags, noteTarget, noteWrite, type Library, type LibraryChange, type Note } from '../shared/library.ts'
+import { inboxPath } from '../shared/planner.ts'
+import { actions, isStandalone, libraryChange, maxNoteBytes, noteName, noteTags, noteTarget, noteWrite, type Library, type LibraryChange, type Note } from '../shared/library.ts'
 
 const hash = (body: string) => createHash('sha256').update(body).digest('hex')
 
@@ -34,6 +35,7 @@ export async function scanLibrary(root: string): Promise<Library> {
   const folders:string[] = []
   const boards: BoardInfo[] = []
   const notes: Note[] = []
+  const standalone: Note[] = []
   const skipped: string[] = []
   let remaining = 32 * maxNoteBytes
   async function walk(folder: string) {
@@ -41,7 +43,7 @@ export async function scanLibrary(root: string): Promise<Library> {
     await directory(base)
     for (const entry of await readdir(base, { withFileTypes: true })) {
       const path = folder ? folder + '/' + entry.name : entry.name
-      if (/^\..+\.(md|excalidraw)\.icloud$/i.test(entry.name)) skipped.push(path)
+      if (/^\..+\.(md|excalidraw|mwtask)\.icloud$/i.test(entry.name)) skipped.push(path)
       if (entry.name.startsWith('.') || entry.isSymbolicLink()) continue
       try {
         if (entry.isDirectory() && entry.name !== 'node_modules') { await walk(path); folders.push(path) }
@@ -50,17 +52,18 @@ export async function scanLibrary(root: string): Promise<Library> {
           if (stat.size > maxBoardBytes || boards.length >= 2000) skipped.push(path)
           else boards.push({ path, modified: stat.mtimeMs })
         }
-        if (entry.isFile() && /\.md$/i.test(path)) {
-          if (remaining <= 0 || notes.length >= 2000) { skipped.push(path); continue }
+        if (entry.isFile() && (/\.md$/i.test(path) || isStandalone(path))) {
+          const collection=isStandalone(path) ? standalone : notes
+          if (remaining <= 0 || collection.length >= 2000) { skipped.push(path); continue }
           const note = await readDocument(root, path)
-          notes.push(unpackNote(note))
+          collection.push(unpackNote(note))
           remaining -= Buffer.byteLength(note.body)
         }
       } catch { skipped.push(path) }
     }
   }
   await walk('')
-  return { root, targets:await readTargets(root,skipped), folders:folders.sort(), boards: boards.sort((a,b) => b.modified - a.modified), notes: notes.sort((a,b) => b.modified - a.modified), skipped }
+  return { root, standalone:standalone.sort((a,b)=>b.modified-a.modified), targets:await readTargets(root,skipped), folders:folders.sort(), boards: boards.sort((a,b) => b.modified - a.modified), notes: notes.sort((a,b) => b.modified - a.modified), skipped }
 }
 
 function libraryParts(root: string, input: { root: string; path: string }) {
@@ -74,7 +77,7 @@ function libraryParts(root: string, input: { root: string; path: string }) {
 }
 
 function documentParts(root: string, input: { root: string; path: string }, board = false) {
-  if (!(board ? /\.excalidraw$/i : /\.md$/i).test(input.path)) throw new Error('Use a relative document path in the current library.')
+  if (board ? !/\.excalidraw$/i.test(input.path) : !/\.md$/i.test(input.path) && !isStandalone(input.path)) throw new Error('Use a relative document path in the current library.')
   return libraryParts(root,input)
 }
 
@@ -332,26 +335,36 @@ export async function changeLibrary(root:string, raw:unknown):Promise<Library> {
   await directory(root)
   if (input.kind==='renameTag') return renameTag(root,input)
   let failed:string[] = []
-  if (input.kind === 'move') {
+  if (input.kind === 'move' || input.kind === 'promote') {
     const filename = documentParts(root,input).at(-1)!
-    const path = input.folder ? input.folder+'/'+filename : filename
-    documentParts(root,{root,path})
-    if (path === input.path) throw new Error('Choose a different folder.')
+    if (isStandalone(input.path)!==(input.kind==='promote')) throw new Error('Invalid task source.')
     const current = async () => {
       const note = await readDocument(root,input.path)
       if (note.revision !== input.revision) throw new Error('Note changed on disk. Refresh before moving.')
       return note
     }
     const note = await current()
+    let path:string
+    let title:string|undefined
+    if (input.kind==='promote') {
+      const items=actions(note.body)
+      const id=items[0]?.schedule?.id
+      if (items.length!==1 || !id || filename!==id+'.mwtask') throw new Error('Invalid task source.')
+      path=inboxPath(input.day,id,items[0].text)
+      title=items[0].text.slice(0,1024)
+    } else {
+      path=input.folder ? input.folder+'/'+filename : filename
+      if (path === input.path) throw new Error('Choose a different folder.')
+    }
     // Exclusive creation works across iCloud file providers. Keep both if the source changes.
-    await writeNote(root,{root,path,body:relocateImages(note.body,note.path,path),revision:null})
+    await writeNote(root,{root,path,body:relocateImages(note.body,note.path,path),title,revision:null})
     try {
       await current()
       await unlink(join(root,input.path))
     } catch {
       throw new Error('The new copy was saved but the original could not be removed. Refresh and review both files.')
     }
-    failed = await moveTargetLinks(root,input.path,path,false)
+    if (input.kind==='move') failed = await moveTargetLinks(root,input.path,path,false)
   } else {
     const parts = libraryParts(root,input)
     const target = join(root,input.path)

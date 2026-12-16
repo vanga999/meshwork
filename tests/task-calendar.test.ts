@@ -4,9 +4,9 @@ import { mkdtemp,realpath,rm,unlink } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { interval, recordTaskRemoval, syncTaskCalendar } from '../src/runtime/task-calendar.ts'
-import { scanLibrary, writeNote } from '../src/runtime/library.ts'
-import { capture, reschedule } from '../src/shared/planner.ts'
-import { actions,toggleAction } from '../src/shared/library.ts'
+import { changeLibrary, scanLibrary, writeNote } from '../src/runtime/library.ts'
+import { inboxPath, taskCapture, capture, reschedule } from '../src/shared/planner.ts'
+import { plannerSources,actions,toggleAction } from '../src/shared/library.ts'
 import { personalProfileSchema } from '../src/shared/personal-profile.ts'
 
 const day='2026-12-16'
@@ -150,4 +150,37 @@ test('a committed event without revision metadata is not recreated on the next s
   assert.match(failed.errors[0].message,/missing/)
   assert.deepEqual((await f.run()).errors,[])
   assert.deepEqual(f.writes,['create'])
+})
+
+test('standalone capture survives reload and becomes one document without duplicating the calendar event',async t=>{
+  const {config,run,writes}=await setup(t)
+  const {root}=config
+  await unlink(join(root,path))
+  const data={id,plan:day,time:'12:45'}
+  const task=taskCapture('联调',data)
+  const saved=await writeNote(root,{root,...task,revision:null})
+  const loaded=await scanLibrary(root)
+  assert.deepEqual(loaded.notes,[])
+  assert.equal(plannerSources(loaded)[0].path,saved.path)
+  await run()
+  assert.deepEqual(writes,['create'])
+  const promoted=await changeLibrary(root,{kind:'promote',root,day,path:saved.path,revision:saved.revision})
+  assert.equal(plannerSources(promoted).length,1)
+  assert.equal(promoted.notes[0].path,inboxPath(day,id,'联调'))
+  assert.equal(promoted.notes[0].title,'联调')
+  assert.equal(promoted.notes[0].body,task.body)
+  await run()
+  assert.deepEqual(writes,['create'])
+})
+
+test('creating a document checks the revision and preserves completion',async t=>{
+  const {config:{root}}=await setup(t)
+  const task=taskCapture('打电话',{id:crypto.randomUUID()})
+  const saved=await writeNote(root,{root,...task,revision:null})
+  const done=await writeNote(root,{root,...saved,body:toggleAction(saved.body,actions(saved.body)[0])})
+  const request={kind:'promote',root,day,path:saved.path,revision:saved.revision}
+  await assert.rejects(changeLibrary(root,request),/changed on disk/)
+  const result=await changeLibrary(root,{...request,revision:done.revision})
+  assert.equal(result.notes.length,2)
+  assert.equal(result.notes.find(n=>n.title==='打电话')?.body,done.body)
 })

@@ -43,6 +43,10 @@ export function inboxPath(day: string, id: string, text: string) {
   return 'Inbox/' + day + ' ' + (slug || 'Note') + ' ' + id.slice(0,8) + '.md'
 }
 
+export function taskCapture(text:string,data:Schedule) {
+  return {path:'Inbox/'+data.id+'.mwtask',body:capture(text,data)}
+}
+
 export function capture(text: string, data: Schedule) {
   if (!text.trim() || /[\r\n]/.test(text)) throw new Error('Enter one action per line.')
   return '- [ ] ' + text.trim() + marker(data) + '\n'
