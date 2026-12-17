@@ -138,7 +138,7 @@ class LanguagePicker extends WidgetType {
 type Colors=Map<string,ReturnType<typeof colorCode>>
 type FormatContext = {tr:DrawingContext['tr']; drawing?:DrawingContext}
 
-function render(view:EditorView, context:FormatContext, previous:Colors=new Map()) {
+export function noteDecorations(view:Pick<EditorView,'state'|'viewport'|'hasFocus'>, context:FormatContext, previous:Colors=new Map()) {
   const colors:Colors=new Map()
   const {state,viewport}=view
   const {doc}=state
@@ -160,9 +160,11 @@ function render(view:EditorView, context:FormatContext, previous:Colors=new Map(
     const row=doc.lineAt(from)
     const raw=()=>state.sliceDoc(from,to)
     if (name.startsWith('ATXHeading')) {
-      line(from,'h'+name.at(-1))
       const mark=node.firstChild!
-      hide(from,mark.to+(/^\s/.test(row.text.slice(mark.to-row.from))?1:0))
+      // Markdown accepts bare hashes as an empty heading. Keep them editable until the separator.
+      if (!/[ \t]/.test(row.text.charAt(mark.to-row.from))) return false
+      line(from,'h'+name.at(-1))
+      hide(from,mark.to+1)
     } else if (name==='ListMark') {
       if (node.nextSibling?.name==='Task') hide(from,node.nextSibling.from)
       else if (to-from===1) {
@@ -277,10 +279,10 @@ function render(view:EditorView, context:FormatContext, previous:Colors=new Map(
 export function noteFormat(context:FormatContext) {
   return ViewPlugin.fromClass(class {
     decorations
-    constructor(view:EditorView) { this.decorations=render(view,context) }
+    constructor(view:EditorView) { this.decorations=noteDecorations(view,context) }
     update(update:ViewUpdate) {
       if (update.docChanged || update.viewportChanged || update.selectionSet || update.focusChanged ||
-          syntaxTree(update.startState)!==syntaxTree(update.state)) this.decorations=render(update.view,context,this.decorations.colors)
+          syntaxTree(update.startState)!==syntaxTree(update.state)) this.decorations=noteDecorations(update.view,context,this.decorations.colors)
     }
   },{
     decorations:value=>value.decorations.all,
