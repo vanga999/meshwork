@@ -4,6 +4,8 @@
 
 Meshwork is a local-first desktop workspace. Turn a checkbox in a Markdown note into a task for Codex or Claude Code, run it in a local project, then review the result and write it back to the original note.
 
+![Today with scheduled tasks and a calendar event alongside the inbox and recent notes](docs/screenshots/today-en.png)
+
 ## Features
 
 - **Personal planning.** Capture tasks in Inbox, schedule them in Today or Calendar, and track longer-term goals with regular reviews.
@@ -21,6 +23,20 @@ pnpm dev
 ```
 
 Notes and planning work without an agent. To run AI tasks, install and sign in to either a Codex CLI with App Server support or Claude Code 2.1.259+. Add a local folder in **Projects** and select **Run task**.
+
+## Turn a note into a task
+
+In the **Field guide** example, find **Verify the map links** under **Action items** and click **New task**. Review the project and instructions before running it. Give the note an icon and star it to keep it in **Favorites**.
+
+![Field guide in the Markdown editor with a starred note and a New task button beside each open item](docs/screenshots/documents-en.png)
+
+## macOS notch panel
+
+Hover at the top center of the built-in display to see your next meeting and pending tasks. Open **Quick note** to jot down an idea or paste a screenshot.
+
+<img src="docs/screenshots/notch-en.png" width="432" alt="Notch panel with a meeting countdown, two tasks and the Quick note shortcut">
+
+*Screenshots use sample notes, tasks and calendar events.*
 
 ## Development
 

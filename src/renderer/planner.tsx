@@ -14,6 +14,7 @@ import './planner.css'
 
 type Row = { note: Note; item: Action }
 type Props = {
+  icons:Record<string,string>
   syncing:boolean; calendarVersion:number; requestSync():void; syncError:string
   debugMode:boolean
   trashNote(note:Note):Promise<boolean>
@@ -137,7 +138,7 @@ function ScheduleDialog({ row: {note,item}, day, close, write }: { row: Row; day
   </DialogForm>
 }
 
-export function Planner({ syncing, calendarVersion, requestSync, syncError, debugMode, trashNote, openTarget, openInbox, quick, setQuick, page, source, clearSource, draft, setDraft, library, tasks, openTask, openNote, delegate, write, promote, error, refresh, locked }: Props) {
+export function Planner({ icons, syncing, calendarVersion, requestSync, syncError, debugMode, trashNote, openTarget, openInbox, quick, setQuick, page, source, clearSource, draft, setDraft, library, tasks, openTask, openNote, delegate, write, promote, error, refresh, locked }: Props) {
   const tr=useText()
   const [today,setToday] = useState(() => dayKey())
   const [week,setWeek] = useState(false)
@@ -404,7 +405,7 @@ export function Planner({ syncing, calendarVersion, requestSync, syncError, debu
       </section>
       {recent.length > 0 && <section className="plan-group recent-notes"><h3>{tr("Recent notes")}</h3>
         {recent.map(n => <button key={n.path} disabled={locked} title={noteLabel(n)} onClick={() => openNote(n)}>
-          <FileText size={16}/><span>{noteTitle(n,debugMode)}</span>
+          {icons[n.path] ?? <FileText size={16}/>}<span>{noteTitle(n,debugMode)}</span>
         </button>)}
       </section>}
     </aside>}

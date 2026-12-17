@@ -1,6 +1,5 @@
 html.notch-window { background: transparent; overflow: hidden; color-scheme:dark; }
 .notch {
-  --mint: #91ebcc;
   background: #000; color: #fafafa; height:100vh; padding: 40px 20px 10px;
   border-radius: 0 0 25px 25px; font-size:14px; user-select:none;
   transform-origin: top center; animation: notch-open .22s ease-out;
@@ -13,24 +12,25 @@ html.notch-window { background: transparent; overflow: hidden; color-scheme:dark
 .notch small {font-size:12px;color:#aaaab1;display:block}
 .notch :is(span,small) {overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .notch button {border:0;background:#1c1c1f;color:inherit;border-radius:10px;padding:6px 10px}
-.notch button:hover {filter:brightness(1.35)}
+.notch button:hover:enabled {background:var(--raised)}
 .notch header button:first-of-type,.notch footer button:last-child,.notch-write svg:last-child,.notch label small {margin-left:auto}
 .notch header button {border-radius:50%;padding:6px}
 .notch-event {height:62px}
-.notch-event time,.notch-event svg,.notch-write svg:first-child {color:var(--mint)}
-.notch-event div {border-left:3px solid var(--mint); padding-left:12px;min-width:0}
+.notch-event time,.notch-event svg,.notch-write svg:first-child {color:var(--accent)}
+.notch-event div {border-left:3px solid var(--accent); padding-left:12px;min-width:0}
 .notch span {display:block;min-width:0}
 .notch-tasks {height:76px;display:flex;flex-direction:column;justify-content:center}
 .notch label {height:34px;cursor:pointer;font-size:13px}
 .notch label small,.notch time {flex:none}
 .notch input {appearance:none;flex:none;width:16px;height:16px;padding:0;margin:0;background:transparent;border-radius:50%;border:1.5px solid #808086;cursor:pointer}
-.notch input:hover {border-color:var(--mint)}
+.notch input:hover {border-color:var(--accent)}
 .notch .notch-write {width:100%;height:42px;padding:0 14px;margin-top:6px;border-radius:13px}
 .notch-editor {margin-top:8px;padding:10px;background:#1c1c1f;border-radius:13px}
-.notch textarea {height:124px;background:transparent;border:none;resize:none;color:#fff;caret-color:var(--mint)}
-.notch footer button:last-child {background:var(--mint);color:#11251f;font-size:13px}
+.notch textarea {height:124px;background:transparent;border:none;resize:none;color:#fff;caret-color:var(--accent)}
+.notch footer button:last-child {background:var(--accent);color:var(--on-accent);font-size:13px}
+.notch footer button:last-child:hover:enabled {background:color-mix(in srgb,var(--accent) 88%,white)}
 .notch [role=alert] {color:#ffaca5;margin-top:3px}
-.notch .notch-countdown {color:var(--mint);margin-left:auto;flex:none}
+.notch .notch-countdown {color:var(--accent);margin-left:auto;flex:none}
 .notch-editor:has(.quick-images) textarea {height:68px}
 .quick-images {display:flex;gap:8px;height:56px;overflow-x:auto;scrollbar-width:thin}
 .quick-images button {position:relative;flex:none;padding:0;width:66px;height:48px;overflow:hidden}
