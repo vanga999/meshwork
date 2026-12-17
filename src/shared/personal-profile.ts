@@ -16,5 +16,13 @@ export const personalProfileSchema = z.object({
   debugMode: z.boolean().default(false),
 })
 
-export type PersonalProfile = z.infer<typeof personalProfileSchema>
+// Only this allowlist is portable. Keep calendar links, device settings and paths local.
+export const identitySchema = personalProfileSchema.pick({nickname:true, avatar:true})
+export const profileRequest = personalProfileSchema.extend({
+  libraryProfile: z.object({
+    root:z.string().min(1), revision:z.string().length(64).nullable(),
+    publish:z.boolean(), unavailable:z.boolean().optional(),
+  }).optional(),
+})
+export type PersonalProfile = z.infer<typeof profileRequest>
 export const defaultPersonalProfile: PersonalProfile = { nickname: 'Local user', avatar: null, debugMode: false }

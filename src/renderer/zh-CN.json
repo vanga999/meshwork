@@ -1,4 +1,9 @@
 {
+  "Save nickname and avatar in this library": "将昵称和头像保存到当前文档库",
+  "Profile synced through this library": "昵称和头像已关联当前文档库",
+  "Choose the same iCloud Drive folder on all devices. Anyone with folder access can see this profile.": "各设备选择同一个 iCloud Drive 文件夹即可同步。能访问此文件夹的人也可以查看个人资料。",
+  "Profile changed. Reopen personal settings before saving.": "个人资料已变更，请重新打开个人设置后再保存。",
+  "Library profile unavailable. Only local settings can be saved.": "文档库中的个人资料暂不可用，仅能保存本机设置。",
   "In {} min": "{} 分钟后",
   "Today": "今天",
   "Inbox": "收件箱",

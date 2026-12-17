@@ -14,7 +14,8 @@ import { z } from 'zod'
 import { avatarSize } from '../shared/avatar.ts'
 import { channels } from '../shared/channels.ts'
 import { chatWebUrl, chatGroupEditSchema, chatGroupSchema, chatMessageSchema } from '../shared/chat.ts'
-import { defaultPersonalProfile, personalProfileSchema } from '../shared/personal-profile.ts'
+import { defaultPersonalProfile, personalProfileSchema, profileRequest, type PersonalProfile } from '../shared/personal-profile.ts'
+import { readIdentity, writeIdentity } from '../runtime/library-profile.ts'
 import { agentDriver, agentIdSchema, botSchema, projectSchema, resolveWorkflowSteps, snapshotProject, taskInputSchema, taskMessageLimit, workflowSchema, type Bot, type Project, type Workflow } from '../shared/workflow.ts'
 import { withAgentEndpoint } from '../runtime/agent-endpoint.ts'
 import { AgentSettingsStore } from '../runtime/agent-settings.ts'
@@ -228,17 +229,34 @@ else {
     register(channels.clearChatGroupHistory, (id) => { chat.clearGroupHistory(uuid.parse(id)) })
     register(channels.sendChatMessage, (id, raw) => chat.send(uuid.parse(id), chatMessageSchema.parse(raw)))
     register(channels.stopChatDiscussion, (id, discussionId) => chat.stopDiscussion(uuid.parse(id), uuid.parse(discussionId)))
-    register(channels.loadPersonalProfile, loadPersonalProfile)
-    register(channels.savePersonalProfile, (raw) => {
-      const parsed = personalProfileSchema.safeParse(raw)
+    register(channels.loadPersonalProfile, async ():Promise<PersonalProfile> => {
+      const local = loadPersonalProfile()
+      const root = await libraryRoot()
+      try {
+        const saved = await readIdentity(root)
+        if (saved) verifyAvatar(saved.data.avatar,'profile')
+        return {...local,...saved?.data,libraryProfile:{root,revision:saved?.revision ?? null,publish:!!saved}}
+      } catch {
+        return {...local,libraryProfile:{root,revision:null,publish:false,unavailable:true}}
+      }
+    })
+    register(channels.savePersonalProfile, raw => queueLibraryChange(async root => {
+      const parsed = profileRequest.safeParse(raw)
       if (!parsed.success) throw new Error(parsed.error.issues[0].message)
-      const profile = parsed.data
+      const {libraryProfile, ...profile} = parsed.data
+      if (libraryProfile && libraryProfile.root !== root) throw new Error('Document library changed. Refresh first.')
       verifyAvatar(profile.avatar, 'profile')
-      store.setSetting(personalProfileSetting, JSON.stringify(profile))
+      const local = loadPersonalProfile()
+      if (libraryProfile?.publish) {
+        if (libraryProfile.unavailable) throw new Error('Library profile unavailable.')
+        libraryProfile.revision = await writeIdentity(root,profile,libraryProfile.revision)
+      }
+      const settings = libraryProfile?.publish ? {...profile,nickname:local.nickname,avatar:local.avatar} : profile
+      store.setSetting(personalProfileSetting, JSON.stringify(settings))
       syncGeneration++
       notch?.enable(profile.notchEnabled !== false)
-      return profile
-    })
+      return {...profile,libraryProfile}
+    }))
     register(channels.saveBot, (raw, id) => {
       const input = botSchema.parse(raw)
       const existing = id === undefined ? undefined : store.getBot(uuid.parse(id))

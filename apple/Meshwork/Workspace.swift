@@ -27,6 +27,13 @@ import UniformTypeIdentifiers
                 let sample = try await store.save("Calendar/" + (try meetingFile("Demo","1")), text: body)
                 let todo = Schedule(plan: stamp(.now), time: "09:30")
                 _ = try await store.save("Inbox/" + todo.id + ".mwtask", text: "- [ ] 补充断网恢复用例 <!--mw:" + (try json(todo)) + "-->\n")
+                let summary = try Note("demo.md", "").rendered("核对设备状态，记录交接时间和待确认的问题。", title: "现场交接记录", labels: ["现场"])
+                _ = try await store.save("Quick Notes/demo.md", text: summary)
+                if ProcessInfo.processInfo.arguments.contains("-ProfilePreview") {
+                    let identity = try LibraryIdentity(name: "示例用户", image: nil)
+                    try await store.saveIdentity(identity, original: nil)
+                    dialog = .settings
+                }
                 files = store
                 inventory = try await store.scan()
                 if ProcessInfo.processInfo.arguments.contains("-OpenNote") { open(sample) }
@@ -81,6 +88,15 @@ import UniformTypeIdentifiers
         return saved
     }
 
+    func saveIdentity(_ value: LibraryIdentity, original: LibraryIdentity?, store: Files) async throws {
+        guard files === store else { throw Problem.message("文档库已切换。") }
+        try await store.saveIdentity(value, original: original)
+        guard files === store else { return }
+        generation += 1
+        inventory.identity = value
+        inventory.profileUnavailable = false
+    }
+
     func open(_ note: Note) {
         guard !dirty else { message = "当前文档尚未保存，请先保存或另存副本。"; return }
         selected = note
@@ -121,63 +137,120 @@ struct WorkspaceScene: View {
     @Environment(\.scenePhase) private var scene
 
     var body: some View {
-        Home()
+        Group {
             #if DEBUG && targetEnvironment(simulator)
-            .transformEnvironment(\.horizontalSizeClass) { size in
-                if ProcessInfo.processInfo.arguments.contains("-WidePreview") { size = .regular }
-            }
-                #endif
-                .environmentObject(space)
-                .environmentObject(agenda)
-                .task { await space.restore() }
-                .task(id: scene) {
-                    guard scene == .active else { return }
-                    repeat {
-                        await space.refresh()
-                        try? await Task.sleep(for: .seconds(45))
-                    } while !Task.isCancelled
-                }
+            if ProcessInfo.processInfo.arguments.contains("-WidePreview") {
+                GeometryReader { proxy in
+                    Home().frame(width: 1194, height: 834)
+                        .scaleEffect(min(proxy.size.width / 1194, proxy.size.height / 834), anchor: .topLeading)
+                }.background(MW.frame)
+            } else { Home() }
+            #else
+            Home()
+            #endif
+        }
+        .environmentObject(space)
+        .environmentObject(agenda)
+        #if DEBUG && targetEnvironment(simulator)
+        .transformEnvironment(\.colorScheme) { scheme in
+            if ProcessInfo.processInfo.arguments.contains("-DarkPreview") { scheme = .dark }
+        }
+        #endif
+        .task { await space.restore() }
+        .task(id: scene) {
+            guard scene == .active else { return }
+            repeat {
+                await space.refresh()
+                try? await Task.sleep(for: .seconds(45))
+            } while !Task.isCancelled
+        }
     }
 }
 
 struct Home: View {
     @EnvironmentObject var space: Workspace
     @EnvironmentObject var agenda: Agenda
-    @Environment(\.horizontalSizeClass) var size
-    @State private var page: Page? = .today
     @State private var selection = Page.today
-    @State private var showEditor = false
+    @State private var focus = false
+    @State private var selectedDate = Date()
+    @State private var month = true
+    @State private var filters = DocumentFilters()
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
-        Group {
-            if size == .regular {
-                NavigationSplitView {
-                    List(Page.allCases, selection: $page) { p in
-                        Label(p.rawValue, systemImage: p.symbol).tag(p)
-                    }.navigationTitle("Meshwork")
-                    .navigationSplitViewColumnWidth(min: 150, ideal: 190)
-                } content: {
-                    content(page ?? .today)
-                } detail: {
-                    if let note = space.selected { Editor(note: note).id(note.path) }
-                    else { ContentUnavailableView("选择文档或会议笔记", systemImage: "doc.text") }
-                }
-            } else {
-                TabView(selection: $selection) {
-                    ForEach(Page.allCases) { p in
-                        NavigationStack { content(p) }
-                            .tabItem { Label(p.rawValue, systemImage: p.symbol) }.tag(p)
+        GeometryReader { geo in
+            let wide = geo.size.width >= 740
+            let expanded = geo.size.width >= 1060
+            let reading = space.selected != nil
+            let full = reading && (!wide || focus)
+            HStack(spacing: 0) {
+                if wide && !full { rail(expanded: expanded) }
+                VStack(spacing: 0) {
+                    if !wide && !full {
+                        HStack(spacing: 0) {
+                            Brand()
+                            Spacer()
+                            IconAction(name: "收件箱", icon: "tray") { space.dialog = .inbox }
+                            ProfileButton()
+                            create(compact: true)
+                        }.foregroundStyle(MW.nav).padding(.leading, 14).padding(.trailing, 3)
+                            .padding(.bottom, 4)
+                    }
+                    HStack(spacing: wide ? 10 : 0) {
+                        if !full {
+                            Group {
+                                switch selection {
+                                case .documents: Documents(filters: $filters)
+                                case .today, .calendar: Planner(today: selection == .today, selected: $selectedDate, month: $month)
+                                }
+                            }
+                            .refreshable { await space.refresh(); agenda.revision += 1 }
+                            .paperPanel()
+                            .frame(width: wide ? min(420, geo.size.width * 0.42) : nil)
+                        }
+                        if let note = space.selected {
+                            Editor(note: note, wide: wide, focus: $focus).id(note.path).paperPanel()
+                                .transition(.move(edge: .trailing))
+                        } else if wide {
+                            if selection == .documents {
+                                VStack(spacing: 16) {
+                                    Image(systemName: "doc.text").font(.largeTitle).foregroundStyle(MW.accent)
+                                    Text("选择一篇文档").font(.title3.bold())
+                                    Button("新建笔记", systemImage: "square.and.pencil") { space.dialog = .note }
+                                        .buttonStyle(.bordered).buttonBorderShape(.capsule).disabled(space.files == nil)
+                                }.paperPanel()
+                            } else {
+                                Inbox(embedded: true).paperPanel()
+                            }
+                        }
+                    }
+                    if !wide && !full {
+                        HStack(spacing: 4) {
+                            ForEach(Page.allCases) { page in navItem(page, caption: true, rail: false) }
+                        }.padding(.horizontal, 7).padding(.top, 9).padding(.bottom, 5)
                     }
                 }
             }
+            .padding(.horizontal, wide ? 10 : 6).padding(.vertical, wide ? 10 : 3)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: full)
         }
+        .background(MW.frame.ignoresSafeArea())
+        #if DEBUG && targetEnvironment(simulator)
+        .onAppear {
+            let args = ProcessInfo.processInfo.arguments
+            if args.contains("-DocumentsPreview") { selection = .documents }
+            if args.contains("-CalendarPreview") { selection = .calendar }
+        }
+        #endif
+        .tint(MW.accent)
+        .onChange(of: space.selected?.path) { _, next in if next == nil { focus = false } }
         .fileImporter(isPresented: $space.picking, allowedContentTypes: [.folder]) { result in
             Task {
                 do { try await space.connect(result.get()) }
                 catch { space.message = error.localizedDescription }
             }
         }
-        .sheet(item: $space.dialog, onDismiss: { showEditor = space.selected != nil && size != .regular }) { action in
+        .sheet(item: $space.dialog) { action in
             NavigationStack {
                 switch action {
                 case .task: TaskForm()
@@ -187,41 +260,63 @@ struct Home: View {
                 case .event: EventForm(day: space.day)
                 case .reminder: ReminderForm(day: space.day)
                 }
-            }.errors()
+            }.errors().tint(MW.accent).presentationDragIndicator(.visible)
         }
-        .onChange(of: space.selected?.path) { _, path in
-            showEditor = path != nil && space.dialog == nil && size != .regular
-        }
-        .fullScreenCover(isPresented: $showEditor, onDismiss: { if size != .regular { space.selected = nil } }) {
-            if let note = space.selected { NavigationStack { Editor(note: note).id(note.path) }.errors() }
-        }
-        .onChange(of: size) { _, next in showEditor = next != .regular && space.selected != nil && space.dialog == nil }
         .errors()
     }
 
-    @ViewBuilder func content(_ p: Page) -> some View {
-        Group {
-            switch p {
-            case .documents: Documents()
-            case .today, .calendar: Planner(today: p == .today)
+    func rail(expanded: Bool) -> some View {
+        VStack(alignment: expanded ? .leading : .center, spacing: 6) {
+            Brand(expanded: expanded).padding(.horizontal, 12).frame(height: 58)
+            ForEach(Page.allCases) { page in navItem(page, caption: expanded, rail: true) }
+            if space.selected != nil || selection == .documents {
+                Button { space.dialog = .inbox } label: {
+                    HStack {
+                        Image(systemName: "tray").frame(width: 22)
+                        if expanded { Text("收件箱") }
+                    }.padding(.horizontal, 12).frame(height: 44)
+                }
             }
-        }
-        .navigationTitle(p.rawValue)
-        .refreshable { await space.refresh(); agenda.revision += 1 }
-        .toolbar {
-            ToolbarItem(placement: .topBarLeading) {
-                Button("设置", systemImage: "gearshape") { space.dialog = .settings }
-            }
-            ToolbarItem(placement: .topBarTrailing) {
-                Menu {
-                    Button("新建笔记", systemImage: "square.and.pencil") { space.dialog = .note }.disabled(space.files == nil)
-                    Button("添加待办", systemImage: "checklist") { space.planNew = p == .calendar; space.dialog = .task }.disabled(space.files == nil)
-                    Button("新建日程", systemImage: "calendar") { if p != .calendar { space.day = .now }; space.dialog = .event }
-                    Button("添加提醒", systemImage: "bell") { if p != .calendar { space.day = .now }; space.dialog = .reminder }
-                } label: { Image(systemName: "plus.circle.fill").font(.title2) }
-                .accessibilityLabel("快速创建")
-            }
-        }
+            Spacer(minLength: 8)
+            create(compact: false)
+            ProfileButton(expanded: expanded)
+        }.foregroundStyle(MW.nav).frame(width: expanded ? 175 : 52)
+            .padding(.trailing, 10)
+    }
+
+    func navItem(_ page: Page, caption: Bool, rail: Bool) -> some View {
+        let active = page == selection
+        return Button {
+            selection = page
+        } label: {
+            HStack(spacing: rail ? 12 : 6) {
+                Image(systemName: page == .today ? "sun.max.fill" : page.symbol)
+                    .font(.system(size: 17, weight: .medium)).frame(width: 20)
+                    .foregroundStyle(active || page == .today ? MW.coral : MW.nav)
+                if caption {
+                    Text(page.rawValue).font(.subheadline.weight(active ? .semibold : .regular))
+                        .foregroundStyle(active ? Color.white : MW.nav).lineLimit(1).minimumScaleFactor(0.75)
+                }
+            }.padding(.horizontal, rail ? 12 : 2)
+                .frame(maxWidth: .infinity, minHeight: 44, alignment: rail && caption ? .leading : .center)
+                .background(active ? Color.white.opacity(0.105) : .clear, in: Capsule())
+                .contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityLabel(page.rawValue).accessibilityAddTraits(active ? .isSelected : [])
+    }
+
+    func create(compact: Bool) -> some View {
+        Menu {
+            Button("新建笔记", systemImage: "square.and.pencil") { space.dialog = .note }.disabled(space.files == nil || space.dirty)
+            Button("添加待办", systemImage: "checklist") { space.planNew = selection == .calendar; space.dialog = .task }.disabled(space.files == nil)
+            Button("新建日程", systemImage: "calendar") { if selection != .calendar { space.day = .now }; space.dialog = .event }
+            Button("添加提醒", systemImage: "bell") { if selection != .calendar { space.day = .now }; space.dialog = .reminder }
+        } label: {
+            Image(systemName: "plus").font(.system(size: compact ? 17 : 21, weight: .semibold))
+                .foregroundStyle(MW.frame)
+                .frame(width: compact ? 30 : 44, height: compact ? 30 : 44)
+                .background(MW.coral, in: Circle())
+                .frame(width: 44, height: 44).contentShape(Rectangle())
+        }.accessibilityLabel("快速创建")
     }
 }
 
@@ -230,9 +325,19 @@ struct LibraryStatus: View {
     var body: some View {
         if space.busy { ProgressView("正在打开文档库") }
         else if space.files == nil {
-            Section {
-                Button("选择 Meshwork 文件夹", systemImage: "folder.badge.plus") { space.picking = true }
-            } footer: { Text("在 iCloud Drive 选择与 Mac 相同的文档库，或选择本地文件夹。") }
+            Button { space.picking = true } label: {
+                HStack(spacing: 12) {
+                    Image(systemName: "folder.badge.plus").foregroundStyle(MW.accent)
+                        .frame(width: 38, height: 38).background(MW.blush, in: RoundedRectangle(cornerRadius: 11))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("打开文档库").font(.headline)
+                        Text("选择 iCloud Drive 或本机文件夹").font(.caption).foregroundStyle(MW.muted)
+                    }
+                    Spacer()
+                    Image(systemName: "chevron.right").font(.caption).foregroundStyle(MW.muted)
+                }.padding(12).background(MW.canvas, in: RoundedRectangle(cornerRadius: 14))
+                    .overlay(RoundedRectangle(cornerRadius: 14).stroke(MW.line))
+            }.buttonStyle(.plain)
         } else if !space.inventory.unavailable.isEmpty {
             DisclosureGroup("下载中或不可用 · \(space.inventory.unavailable.count)") {
                 ForEach(space.inventory.unavailable, id: \.self) { Text($0).font(.caption) }

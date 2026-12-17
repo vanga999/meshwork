@@ -18,9 +18,9 @@ struct Planner: View {
     @EnvironmentObject var agenda: Agenda
     @Environment(\.scenePhase) var scene
     let today: Bool
-    @State private var offset = 0
-    @State private var now = Date()
-    var day: Date { today ? Calendar.current.date(byAdding: .day, value: offset, to: now) ?? now : space.day }
+    @Binding var selected: Date
+    @Binding var month: Bool
+    private var day: Date { today ? selected : space.day }
     var body: some View {
         let key = stamp(day)
         let open = space.rows.filter { !$0.item.done }
@@ -30,70 +30,108 @@ struct Planner: View {
             guard let s = row.item.schedule else { return false }
             return [s.plan,s.due].compactMap { $0 }.contains(where: { $0 < key }) && s.plan != key && s.due != key
         }
-        List {
-            LibraryStatus()
-            if today {
-                Section {
+        let days = Set(open.flatMap { [$0.item.schedule?.plan, $0.item.schedule?.due].compactMap { $0 } })
+        let current = Calendar.current.isDateInToday(day)
+        ScrollView {
+            VStack(alignment: .leading, spacing: 17) {
+                PaneTitle(title: today ? (current ? "今天" : stamp(day, "M 月 d 日")) : "日历",
+                          subtitle: !today && month ? stamp(day, "yyyy 年") : day.formatted(.dateTime.month().day().weekday(.wide))) {
+                    if !today {
+                        IconAction(name: month ? "切换周视图" : "切换月视图", icon: month ? "rectangle.grid.1x2" : "calendar", filled: true) {
+                            month.toggle()
+                        }
+                    }
+                    if !current {
+                        Button("今天") { if today { selected = .now } else { space.day = .now } }
+                            .font(.subheadline.weight(.medium)).padding(.horizontal, 13).frame(height: 34)
+                            .background(MW.raised, in: Capsule()).buttonStyle(.plain)
+                    }
+                    if today && current {
+                        Image(systemName: "sun.max.fill").font(.title2).foregroundStyle(MW.accent)
+                            .frame(width: 46, height: 46).background(MW.blush, in: Circle()).accessibilityHidden(true)
+                    }
+                }
+                DateGrid(day: today ? $selected : $space.day, month: !today && month, taskDays: days)
+                SectionLine()
+                if !today && month { Text(day.formatted(.dateTime.month().day().weekday(.wide))).font(.headline) }
+                LibraryStatus()
+                if today && current && !late.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        GroupTitle(title: "之前未完成", count: late.count)
+                        ForEach(late) { TaskRow(row: $0, overdue: true) }
+                    }
+                }
+                VStack(alignment: .leading, spacing: 2) {
                     HStack {
-                        ForEach((offset - 3)...(offset + 3), id: \.self) { delta in
-                            let date = Calendar.current.date(byAdding: .day, value: delta, to: now) ?? now
-                            Button { offset = delta } label: {
-                                VStack {
-                                    Text(date.formatted(.dateTime.weekday(.narrow))).font(.caption)
-                                    Text(stamp(date,"d")).font(.headline)
-                                }.frame(maxWidth: .infinity, minHeight: 50)
-                                    .foregroundStyle(delta == offset ? Color.white : Color.primary)
-                                    .background(delta == offset ? Color.accentColor : Color.clear, in: Capsule())
+                        GroupTitle(title: "待办", count: scheduled.count)
+                        Spacer()
+                        if space.files != nil {
+                            Button { space.day = day; space.planNew = true; space.dialog = .task } label: {
+                                Label("添加待办", systemImage: "plus").font(.subheadline.weight(.medium))
+                                    .foregroundStyle(MW.accent).frame(minHeight: 44)
                             }.buttonStyle(.plain)
                         }
                     }
-                    Button("收件箱", systemImage: "tray") { space.dialog = .inbox }
-                    if offset != 0 { Button("返回今天") { offset = 0 } }
-                } header: { Text(day.formatted(.dateTime.month().day().weekday(.wide))) }
-            } else {
-                DatePicker("选择日期", selection: $space.day, displayedComponents: .date)
-                    .datePickerStyle(.graphical).listRowInsets(EdgeInsets())
-            }
-            AgendaRows(day: day)
-            if today && offset == 0 && !late.isEmpty {
-                Section("之前未完成") { ForEach(late) { TaskRow(row: $0) } }
-            }
-            Section("待办") {
-                ForEach(scheduled) { TaskRow(row: $0) }
-                if scheduled.isEmpty { Text("当天没有待办").foregroundStyle(.secondary) }
-                if space.files != nil {
-                    Button("安排到这一天", systemImage: "plus") {
-                        space.day = day; space.planNew = true
-                        space.dialog = .task
+                    ForEach(scheduled) { TaskRow(row: $0, shownDay: key) }
+                    if scheduled.isEmpty { Text("当天没有待办").font(.subheadline).foregroundStyle(MW.muted).padding(.vertical, 6) }
+                }
+                SectionLine()
+                AgendaRows(day: day)
+                if today && !space.documents.isEmpty {
+                    SectionLine()
+                    VStack(alignment: .leading, spacing: 3) {
+                        GroupTitle(title: "最近文档").padding(.bottom, 4)
+                        ForEach(space.documents.prefix(5)) { NoteRow(note: $0, compact: true) }
                     }
                 }
-            }
-            if today && !space.documents.isEmpty {
-                Section("最近文档") { ForEach(space.documents.prefix(5)) { NoteRow(note: $0) } }
-            }
-        }
+            }.padding(20).padding(.bottom, 16)
+        }.scrollIndicators(.hidden)
         .onReceive(NotificationCenter.default.publisher(for: .EKEventStoreChanged)) { _ in agenda.revision += 1 }
-        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in now = .now }
-        .onChange(of: scene) { _, phase in if phase == .active { now = .now; agenda.revision += 1 } }
+        .onReceive(NotificationCenter.default.publisher(for: .NSCalendarDayChanged)) { _ in selected = .now }
+        .onChange(of: scene) { _, phase in if phase == .active { agenda.revision += 1 } }
     }
 }
 
 struct Inbox: View {
     @EnvironmentObject var space: Workspace
     @Environment(\.dismiss) var dismiss
+    var embedded = false
     @State private var filter = 0
+    private var filtered: [RowTask] {
+        space.rows.filter { row in
+            let s = row.item.schedule
+            return row.item.done ? filter == 2 : (filter == 1 ? s?.plan != nil || s?.due != nil : filter == 0 && s?.plan == nil && s?.due == nil)
+        }
+    }
     var body: some View {
-        List {
-            Picker("筛选", selection: $filter) {
-                Text("未排期").tag(0)
-                Text("已排期").tag(1)
-                Text("已完成").tag(2)
-            }.pickerStyle(.segmented)
-            ForEach(space.rows.filter { row in
-                let s = row.item.schedule
-                return row.item.done ? filter == 2 : (filter == 1 ? s?.plan != nil || s?.due != nil : filter == 0 && s?.plan == nil && s?.due == nil)
-            }) { TaskRow(row: $0, inInbox: true) }
-        }.navigationTitle("收件箱").toolbar { Button("完成") { dismiss() } }
+        let rows = filtered
+        VStack(alignment: .leading, spacing: 18) {
+            HStack {
+                Text("收件箱").font(.title.bold())
+                Spacer()
+                if !embedded { IconAction(name: "关闭", icon: "xmark", filled: true) { dismiss() } }
+            }
+            HStack(spacing: 3) {
+                ForEach(0..<3, id: \.self) { i in
+                    Button { filter = i } label: {
+                        Text(["未排期","已排期","已完成"][i]).font(.subheadline.weight(.medium))
+                            .frame(maxWidth: .infinity, minHeight: 40)
+                            .background(filter == i ? MW.paper : .clear, in: Capsule())
+                            .foregroundStyle(filter == i ? MW.accent : MW.muted)
+                    }.buttonStyle(.plain).accessibilityAddTraits(filter == i ? .isSelected : [])
+                }
+            }.padding(3).background(MW.raised, in: Capsule())
+            ScrollView {
+                LazyVStack(spacing: 3) {
+                    if rows.isEmpty {
+                        Image(systemName: "tray").font(.title).foregroundStyle(MW.muted).padding(.top, 45)
+                        Text(["没有未排期待办","没有已排期待办","还没有完成的待办"][filter])
+                            .font(.subheadline).foregroundStyle(MW.muted).padding(.top, 6)
+                    }
+                    ForEach(rows) { TaskRow(row: $0, inInbox: !embedded) }
+                }
+            }
+        }.padding(22).padding(.top, embedded ? 0 : 8).background(MW.paper)
     }
 }
 
@@ -102,31 +140,50 @@ struct TaskRow: View {
     @Environment(\.dismiss) var dismiss
     let row: RowTask
     var inInbox = false
+    var shownDay: String?
+    var overdue = false
+    var inline = false
     @State private var editing = false
     @State private var promoting = false
     var body: some View {
-        HStack {
+        HStack(spacing: 0) {
             Button {
                 Task {
                     do { try await space.change(row.note, row.item) }
                     catch { space.message = error.localizedDescription }
                 }
-            } label: { Image(systemName: row.item.done ? "checkmark.circle.fill" : "circle").font(.title3) }
+            } label: {
+                RoundedRectangle(cornerRadius: 7).fill(row.item.done ? MW.ink : Color.clear)
+                    .overlay(RoundedRectangle(cornerRadius: 7).stroke(row.item.done ? MW.ink : overdue ? MW.accent : MW.check, lineWidth: 1.7))
+                    .overlay { if row.item.done { Image(systemName: "checkmark").font(.caption.bold()).foregroundStyle(MW.paper) } }
+                    .frame(width: 20, height: 20).frame(width: 44, height: 46).contentShape(Rectangle())
+            }.padding(.leading, -11)
                 .accessibilityLabel(row.item.done ? "取消完成" : "完成")
             Button {
                 if row.note.standalone { editing = true }
                 else { space.open(row.note); if inInbox { dismiss() } }
             } label: {
-                VStack(alignment: .leading) {
-                    Text(row.item.title).foregroundStyle(.primary).strikethrough(row.item.done)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(row.item.title).font(.body.weight(.medium)).foregroundStyle(row.item.done ? MW.muted : MW.ink)
+                        .strikethrough(row.item.done).multilineTextAlignment(.leading)
                     let s = row.item.schedule
-                    Text([s?.plan, s?.time, s?.due.map { "截止 " + $0 }, row.note.standalone ? nil : row.note.title]
-                        .compactMap { $0 }.joined(separator: "  ")).font(.caption).foregroundStyle(.secondary)
-                }
+                    let detail = [s?.plan == shownDay ? nil : s?.plan, s?.time, s?.due.map { "截止 " + $0 }]
+                        .compactMap { $0 }.joined(separator: "  ")
+                    if !detail.isEmpty || (!row.note.standalone && !inline) {
+                        HStack(spacing: 6) {
+                            if !detail.isEmpty {
+                                Text(detail).monospacedDigit().foregroundStyle(overdue ? MW.accent : MW.muted)
+                            }
+                            if !row.note.standalone && !inline {
+                                Text(row.note.title).lineLimit(1).foregroundStyle(MW.green)
+                                    .padding(.horizontal, 7).padding(.vertical, 3).background(MW.mint, in: Capsule())
+                            }
+                        }.font(.caption)
+                    }
+                }.padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 46, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.plain)
-            Spacer()
             if row.note.standalone {
-                Button("创建关联文档", systemImage: "doc.badge.plus") {
+                IconAction(name: "创建关联文档", icon: "doc.badge.plus") {
                     guard let store = space.files else { return }
                     promoting = true
                     Task {
@@ -141,8 +198,8 @@ struct TaskRow: View {
                     }
                 }.labelStyle(.iconOnly).disabled(promoting || space.dirty)
             }
-            Button("排期", systemImage: "clock") { editing = true }.labelStyle(.iconOnly)
-        }.buttonStyle(.borderless).disabled(space.dirty && row.note.path == space.selected?.path)
+            IconAction(name: "排期", icon: "clock") { editing = true }.padding(.trailing, -10)
+        }.foregroundStyle(MW.muted).disabled(space.dirty && row.note.path == space.selected?.path)
             .sheet(isPresented: $editing) { NavigationStack { TaskForm(row: row) }.errors() }
     }
 }
@@ -159,22 +216,25 @@ struct TaskForm: View {
     @State private var timed = false
     @State private var deadline = false
     @State private var saving = false
+    @FocusState private var entering: Bool
 
     var body: some View {
-        Form {
-            if let row { Text(row.item.title) }
-            else { TextField("待办内容", text: $title) }
-            Toggle("计划日", isOn: $planned)
+        EntryPanel(title: row == nil ? "新待办" : "排期", action: row == nil ? "添加待办" : "保存排期",
+                   disabled: saving || (row == nil && title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty),
+                   commit: { Task { await save() } }) {
+            if let row { Text(row.item.title).font(.headline) }
+            else { TextField("待办内容", text: $title).font(.title3.weight(.medium)).focused($entering) }
+            SectionLine()
+            Toggle(isOn: $planned) { Label("计划日", systemImage: "calendar") }
             if planned {
                 DatePicker("日期", selection: $plan, displayedComponents: .date)
-                Toggle("开始时间", isOn: $timed)
+                Toggle(isOn: $timed) { Label("开始时间", systemImage: "clock") }
                 if timed { DatePicker("时间", selection: $time, displayedComponents: .hourAndMinute) }
             }
-            Toggle("截止日", isOn: $deadline)
+            Toggle(isOn: $deadline) { Label("截止日", systemImage: "flag") }
             if deadline { DatePicker("截止", selection: $due, displayedComponents: .date) }
-        }.navigationTitle(row == nil ? "新待办" : "排期").toolbar {
-            Button("保存") { Task { await save() } }.disabled(saving || (row == nil && title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
         }.onAppear {
+            entering = row == nil
             let s = row?.item.schedule
             planned = row == nil ? space.planNew : s?.plan != nil
             timed = s?.time != nil

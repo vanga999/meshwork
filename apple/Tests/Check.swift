@@ -39,6 +39,21 @@ import Foundation
         try fm.createDirectory(at: dir, withIntermediateDirectories:false)
         defer { try? fm.removeItem(at: dir) }
         let store = Files(dir)
+        let profileURL = dir.appendingPathComponent(LibraryIdentity.filename)
+        let fixtureData = try Data(contentsOf: URL(fileURLWithPath: "specs/fixtures/meshwork.profile.json"))
+        try fixtureData.write(to: profileURL)
+        let original = try LibraryIdentity(raw: fixtureData)
+        try require(original.nickname == "测试用户" && original.avatar != nil, "read desktop avatar")
+        try require(try await store.scan().identity == original, "library profile scan")
+        let updated = try LibraryIdentity(name: " 新昵称 ", image: nil)
+        try await store.saveIdentity(updated, original: original)
+        try require(try await store.scan().identity == updated && updated.nickname == "新昵称", "remove avatar")
+        try await rejects("profile conflict") { try await store.saveIdentity(original, original: original) }
+        try await rejects("profile duplicate") { try await store.saveIdentity(original, original: nil) }
+        try await rejects("profile invalid") { _ = try LibraryIdentity(name: " ", image: nil) }
+        try Data("invalid".utf8).write(to: profileURL)
+        try require(try await store.scan().profileUnavailable, "invalid profile must not block documents")
+        try await rejects("invalid profile overwrite") { try await store.saveIdentity(original, original: nil) }
         let path = "Demo/A.md"
         _ = try await store.save(path,text:fixture)
         try await rejects("overwritten") { _ = try await store.save(path,text:"lost") }

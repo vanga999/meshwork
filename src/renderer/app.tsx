@@ -83,15 +83,26 @@ function Workspace({language,previewLanguage}:{language:Language;previewLanguage
     }
     const unsubscribe = window.meshwork.subscribe(() => void refresh())
     void refresh()
-    void window.meshwork.loadPersonalProfile().then((profile) => {
+    return () => { alive = false; unsubscribe() }
+  }, [])
+
+  // Never replace the base revision while the user is editing a profile.
+  const editingProfile = page === 'personal'
+  useEffect(() => {
+    if (editingProfile && personalProfile && personalProfile.libraryProfile?.root === libraryRoot) return
+    let alive = true
+    const refresh = () => void window.meshwork.loadPersonalProfile().then(profile => {
       if (alive) setPersonalProfile(profile)
-    }, (error) => {
+    }, error => {
       if (!alive) return
       setError(errorMessage(error))
       setPersonalProfile(defaultPersonalProfile)
     })
-    return () => { alive = false; unsubscribe() }
-  }, [])
+    refresh()
+    if (!editingProfile) window.addEventListener('focus', refresh)
+    const timer = !editingProfile ? window.setInterval(refresh,45000) : undefined
+    return () => { alive = false; window.removeEventListener('focus',refresh); clearInterval(timer) }
+  }, [libraryRoot,editingProfile])
 
   async function perform(action: () => Promise<unknown>) {
     setError('')
@@ -269,7 +280,7 @@ function Workspace({language,previewLanguage}:{language:Language;previewLanguage
           </article>
         })}
       </section>}
-      {page === 'personal' && personalProfile && <PersonalSettings libraryRoot={libraryRoot} language={language} previewLanguage={previewLanguage} librarySettings={setLibrarySettings} selection={appleSelection} profile={personalProfile} appearance={appearance} preview={setAppearance}
+      {page === 'personal' && personalProfile && <PersonalSettings key={personalProfile.libraryProfile?.root} libraryRoot={libraryRoot} language={language} previewLanguage={previewLanguage} librarySettings={setLibrarySettings} selection={appleSelection} profile={personalProfile} appearance={appearance} preview={setAppearance}
         close={() => setPage(previousPage)} save={async (profile, next, selection) => {
           setPersonalProfile(await window.meshwork.savePersonalProfile(profile))
           if (selection !== appleSelection) {

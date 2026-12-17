@@ -43,6 +43,7 @@ struct Settings: View {
     @Environment(\.dismiss) var dismiss
     var body: some View {
         Form {
+            ProfileSection()
             Section("文档库") {
                 Text(space.files?.root.lastPathComponent ?? "未选择")
                 Button("更换文件夹") {
@@ -52,7 +53,7 @@ struct Settings: View {
             }
             sources(.event, "日历")
             sources(.reminder, "提醒事项")
-        }.navigationTitle("设置").toolbar { Button("完成") { dismiss() } }
+        }.workspaceForm().navigationTitle("设置").toolbar { Button("完成") { dismiss() } }
     }
 
     func sources(_ type: EKEntityType, _ title: String) -> some View {
@@ -158,7 +159,7 @@ struct ReminderForm: View {
                         Button("删除", role: .destructive) { apply { try agenda.store.remove(existing, commit: true) } }
                     }
             }
-        }.navigationTitle("提醒事项").toolbar {
+        }.workspaceForm().navigationTitle("提醒事项").toolbar {
             Button("保存") {
                 apply {
                     guard let cal = agenda.store.calendar(withIdentifier: list), cal.allowsContentModifications else {
@@ -198,22 +199,27 @@ struct AgendaRows: View {
     @State private var reminder: EKReminder?
 
     var body: some View {
-        Section("日程与提醒") {
+        VStack(alignment: .leading, spacing: 9) {
+            GroupTitle(title: "日程与提醒", count: events.count + reminders.count)
+
             ForEach(events.indices, id: \.self) { i in
                 let item = events[i]
                 HStack {
                     Button {
                         editing = item
                     } label: {
-                        VStack(alignment: .leading) {
-                            Text(item.title ?? "无标题").foregroundStyle(.primary)
-                            Text((item.isAllDay ? "全天" : stamp(item.startDate,"HH:mm") + " – " + stamp(item.endDate,"HH:mm")) + " · " + item.calendar.title)
-                                .font(.caption).foregroundStyle(.secondary)
-                        }
+                        HStack(spacing: 12) {
+                            Capsule().fill(Color(cgColor: item.calendar.cgColor)).frame(width: 3, height: 39)
+                            VStack(alignment: .leading, spacing: 5) {
+                                Text(item.title ?? "无标题").font(.body.weight(.medium))
+                                Text((item.isAllDay ? "全天" : stamp(item.startDate,"HH:mm") + " – " + stamp(item.endDate,"HH:mm")) + " · " + item.calendar.title)
+                                    .font(.caption).monospacedDigit().foregroundStyle(MW.muted)
+                            }
+                        }.multilineTextAlignment(.leading).frame(maxWidth: .infinity, minHeight: 48, alignment: .leading)
                     }.buttonStyle(.plain)
                     Spacer()
-                    Button("会议笔记", systemImage: "doc.badge.plus") { Task { await meeting(item) } }
-                        .labelStyle(.iconOnly).buttonStyle(.borderless).disabled(space.files == nil || space.dirty)
+                    IconAction(name: "会议笔记", icon: "doc.badge.plus") { Task { await meeting(item) } }
+                        .foregroundStyle(MW.muted).disabled(space.files == nil || space.dirty)
                 }
             }
             if !bridged.isEmpty {
@@ -228,7 +234,16 @@ struct AgendaRows: View {
                     .disabled(!item.calendar.allowsContentModifications || item.hasRecurrenceRules)
             }
             if !agenda.allowed(.event) {
-                Button("连接 Apple 日历", systemImage: "calendar.badge.plus") { space.dialog = .settings }
+                Button { space.dialog = .settings } label: {
+                    HStack {
+                        Image(systemName: "calendar.badge.plus").foregroundStyle(MW.accent)
+                        Text("连接 Apple 日历").font(.subheadline.weight(.medium))
+                        Spacer()
+                        Image(systemName: "chevron.right").font(.caption).foregroundStyle(MW.muted)
+                    }.padding(.horizontal, 14).frame(minHeight: 48)
+                        .background(MW.canvas, in: RoundedRectangle(cornerRadius: 13))
+                        .overlay(RoundedRectangle(cornerRadius: 13).stroke(MW.line))
+                }.buttonStyle(.plain)
             } else if events.isEmpty && reminders.isEmpty && bridged.isEmpty { Text("当天没有日程").foregroundStyle(.secondary) }
         }
         .task(id: stamp(day) + "-\(agenda.revision)-\(space.inventory.notes.count)") {

@@ -1,6 +1,42 @@
 import Foundation
+import ImageIO
+
+struct LibraryIdentity: Equatable {
+    static let filename = "meshwork.profile.json"
+    static let prefix = "data:image/png;base64,"
+    let nickname: String
+    let avatar: Data?
+    let raw: Data
+
+    init(raw: Data) throws {
+        guard raw.count <= 160_000,
+              let object = try JSONSerialization.jsonObject(with: raw) as? [String:Any],
+              Set(object.keys) == ["nickname", "avatar"],
+              let name = (object["nickname"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !name.isEmpty, name.utf16.count <= 48 else { throw Problem.message("昵称限 1 至 48 个字符。") }
+        nickname = name
+        self.raw = raw
+        if object["avatar"] is NSNull { avatar = nil; return }
+        guard let value = object["avatar"] as? String, value.count <= 150_000, value.hasPrefix(Self.prefix),
+              let bytes = Data(base64Encoded: String(value.dropFirst(Self.prefix.count))),
+              bytes.starts(with: [137,80,78,71,13,10,26,10]),
+              let source = CGImageSourceCreateWithData(bytes as CFData, nil),
+              let info = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString:Any],
+              info[kCGImagePropertyPixelWidth] as? Int == 160, info[kCGImagePropertyPixelHeight] as? Int == 160,
+              CGImageSourceCreateImageAtIndex(source, 0, nil) != nil else { throw Problem.message("头像格式无效。") }
+        avatar = bytes
+    }
+
+    init(name: String, image: Data?) throws {
+        var object: [String:Any] = ["nickname":name.trimmingCharacters(in: .whitespacesAndNewlines), "avatar":NSNull()]
+        if let image { object["avatar"] = Self.prefix + image.base64EncodedString() }
+        try self.init(raw: JSONSerialization.data(withJSONObject: object, options: [.withoutEscapingSlashes,.sortedKeys]))
+    }
+}
 
 struct Inventory {
+    var identity: LibraryIdentity?
+    var profileUnavailable = false
     var notes = [Note]()
     var folders = [String]()
     var unavailable = [String]()
@@ -65,6 +101,8 @@ actor Files {
 
     func scan() throws -> Inventory {
         var result = Inventory()
+        do { result.identity = try readIdentity() }
+        catch { result.profileUnavailable = true }
         var remaining = 32 * limit
         let keys: Set<URLResourceKey> = [.isDirectoryKey,.isSymbolicLinkKey,.contentModificationDateKey,.ubiquitousItemDownloadingStatusKey]
         func visit(_ folder: URL, prefix: String) throws {
@@ -112,6 +150,38 @@ actor Files {
         try visit(root, prefix: "")
         result.notes.sort { $0.modified > $1.modified }
         return result
+    }
+
+    private func readIdentity() throws -> LibraryIdentity? {
+        let url = try location(LibraryIdentity.filename)
+        let placeholder = root.appendingPathComponent("." + LibraryIdentity.filename + ".icloud")
+        if fm.fileExists(atPath: placeholder.path) {
+            try? fm.startDownloadingUbiquitousItem(at: url)
+            throw Problem.message("正在下载个人资料。")
+        }
+        guard fm.fileExists(atPath: url.path) else { return nil }
+        if try url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]).ubiquitousItemDownloadingStatus == .notDownloaded {
+            try? fm.startDownloadingUbiquitousItem(at: url)
+            throw Problem.message("正在下载个人资料。")
+        }
+        return try coordinated(url, writing: false) {
+            try LibraryIdentity(raw: self.read($0, bytes: 160_000))
+        }
+    }
+
+    func saveIdentity(_ identity: LibraryIdentity, original: LibraryIdentity?) throws {
+        let url = try location(LibraryIdentity.filename)
+        guard try readIdentity() == original else { throw Problem.message("资料已变化，请刷新后重新编辑。") }
+        try coordinated(url, writing: true) { current in
+            if let original {
+                guard try self.read(current, bytes: 160_000) == original.raw else {
+                    throw Problem.message("资料已变化，请刷新后重新编辑。")
+                }
+                try identity.raw.write(to: current, options: .atomic)
+            } else {
+                try identity.raw.write(to: current, options: .withoutOverwriting)
+            }
+        }
     }
 
     func save(_ path: String, text: String, original: String? = nil) throws -> Note {

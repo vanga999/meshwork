@@ -5,48 +5,114 @@ import CryptoKit
 struct NoteRow: View {
     @EnvironmentObject var space: Workspace
     var note: Note
-    var body: some View {
-        Button { space.open(note) } label: {
-            HStack {
-                Image(systemName: note.meeting ? "calendar" : "doc.text")
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(note.title.isEmpty ? "无标题" : note.title).foregroundStyle(.primary).lineLimit(2)
-                    Text(([note.folder] + note.tags.map { "#" + $0 }).joined(separator: "  "))
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-            }
-        }
+    var compact = false
+    private var excerpt: String {
+        note.body.prefix(1200).split(whereSeparator: \.isNewline).lazy.map { String($0) }
+            .first { !$0.hasPrefix("#") && !$0.hasPrefix("<!--") && !$0.contains("<!--mw:") && !$0.hasPrefix("![") } ?? ""
     }
+    var body: some View {
+        let current = space.selected?.path == note.path
+        Button { space.open(note) } label: {
+            HStack(alignment: .top, spacing: 12) {
+                Image(systemName: note.meeting ? "calendar" : "doc.text")
+                    .font(.system(size: 16, weight: .medium))
+                    .foregroundStyle(note.meeting ? MW.accent : MW.muted)
+                    .frame(width: 34, height: 36)
+                    .background(note.meeting ? MW.blush : MW.raised, in: RoundedRectangle(cornerRadius: 10))
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(note.title.isEmpty ? "无标题" : note.title).font(.body.weight(.semibold))
+                        .foregroundStyle(current ? MW.accent : MW.ink).lineLimit(2)
+                    if !compact && !excerpt.isEmpty {
+                        Text(excerpt).lineLimit(2).font(.subheadline).foregroundStyle(MW.muted)
+                    }
+                    HStack(spacing: 6) {
+                        Text(Calendar.current.isDateInToday(note.modified) ? stamp(note.modified,"HH:mm") : stamp(note.modified,"MM/dd"))
+                        if !note.folder.isEmpty { Text("·"); Text(note.folder).lineLimit(1) }
+                        if let tag = note.tags.first { Text("#" + tag).foregroundStyle(MW.green).lineLimit(1) }
+                    }.font(.caption).foregroundStyle(MW.muted)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                if compact { Image(systemName: "chevron.right").font(.caption).foregroundStyle(MW.muted).padding(.top, 10) }
+            }.multilineTextAlignment(.leading).padding(.vertical, compact ? 9 : 14)
+                .padding(.horizontal, 9).background(current ? MW.blush : .clear, in: RoundedRectangle(cornerRadius: 12))
+                .padding(.horizontal, -9).contentShape(Rectangle())
+        }.buttonStyle(.plain)
+    }
+}
+
+struct DocumentFilters {
+    var query = ""
+    var folder = "*"
+    var tag = ""
 }
 
 struct Documents: View {
     @EnvironmentObject var space: Workspace
-    @State private var query = ""
-    @State private var folder = "*"
-    @State private var tag = ""
+    @Binding var filters: DocumentFilters
+    private var query: String { filters.query }
+    private var folder: String { filters.folder }
+    private var tag: String { filters.tag }
     var body: some View {
         let notes = space.documents.filter { note in
             (folder == "*" || note.folder == folder) && (tag.isEmpty || note.tags.contains(tag)) &&
             (query.isEmpty || ([note.title,note.body,note.path] + note.tags).contains { $0.localizedCaseInsensitiveContains(query) })
         }
-        List {
-            LibraryStatus()
-            if space.files != nil {
-                Picker("文件夹", selection: $folder) {
-                    Text("全部").tag("*")
-                    Text("根目录").tag("")
-                    ForEach(space.inventory.folders.sorted(), id: \.self) { Text($0).tag($0) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 16) {
+                PaneTitle(title: "文档", subtitle: "\(notes.count) 篇 · 最近修改优先") {
+                    IconAction(name: "新建笔记", icon: "square.and.pencil", filled: true) { space.dialog = .note }
+                        .disabled(space.files == nil || space.dirty)
                 }
-                Picker("标签", selection: $tag) {
-                    Text("全部").tag("")
-                    ForEach(Set(space.documents.flatMap(\.tags)).sorted(), id: \.self) { Text($0).tag($0) }
+                LibraryStatus()
+                if space.files != nil {
+                    HStack {
+                        Image(systemName: "magnifyingglass").foregroundStyle(MW.muted)
+                        TextField("搜索标题、正文和标签", text: $filters.query).submitLabel(.search)
+                        if !query.isEmpty {
+                            IconAction(name: "清空", icon: "xmark.circle.fill") { filters.query = "" }
+                        }
+                    }.padding(.leading, 14).frame(minHeight: 45).background(MW.raised, in: RoundedRectangle(cornerRadius: 13))
+                    HStack {
+                        Menu {
+                            Picker("文件夹", selection: $filters.folder) {
+                                Text("全部文件夹").tag("*")
+                                Text("根目录").tag("")
+                                ForEach(space.inventory.folders.sorted(), id: \.self) { Text($0).tag($0) }
+                            }
+                        } label: { filterLabel("folder", folder == "*" ? "文件夹" : folder.isEmpty ? "根目录" : folder, folder != "*") }
+                        Menu {
+                            Picker("标签", selection: $filters.tag) {
+                                Text("全部标签").tag("")
+                                ForEach(Set(space.documents.flatMap(\.tags)).sorted(), id: \.self) { Text($0).tag($0) }
+                            }
+                        } label: { filterLabel("tag", tag.isEmpty ? "标签" : tag, !tag.isEmpty) }
+                    }
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(notes) { note in
+                            SectionLine()
+                            NoteRow(note: note)
+                        }
+                        if notes.isEmpty {
+                            Text("没有匹配的文档").foregroundStyle(MW.muted).padding(.top, 24)
+                            if !query.isEmpty || folder != "*" || !tag.isEmpty {
+                                Button("清除筛选") { filters = DocumentFilters() }.padding(.vertical)
+                            }
+                        }
+                    }
                 }
-                Section("按最近修改排序 · \(notes.count)") {
-                    ForEach(notes) { NoteRow(note: $0) }
-                    if notes.isEmpty { Text("没有匹配的文档").foregroundStyle(.secondary) }
-                }
-            }
-        }.searchable(text: $query, prompt: "搜索标题、正文和标签")
+            }.padding(20)
+        }.scrollDismissesKeyboard(.interactively)
+    }
+
+    func filterLabel(_ icon: String, _ name: String, _ active: Bool) -> some View {
+        HStack {
+            Image(systemName: icon)
+            Text(name).lineLimit(1)
+            Spacer()
+            Image(systemName: "chevron.down").font(.caption2)
+        }.font(.subheadline.weight(.medium)).padding(.horizontal, 13).frame(minHeight: 42)
+            .foregroundStyle(active ? MW.accent : MW.ink)
+            .background(active ? MW.blush : MW.canvas, in: Capsule())
+            .overlay(Capsule().stroke(MW.line))
     }
 }
 
@@ -57,31 +123,39 @@ struct NewNote: View {
     @State private var folder = "Quick Notes"
     @State private var custom = ""
     @State private var saving = false
+    @FocusState private var entering: Bool
     var body: some View {
-        Form {
-            TextField("笔记标题", text: $title)
-            Picker("目录", selection: $folder) {
-                Text("根目录").tag("")
-                ForEach(Set(space.inventory.folders + ["Quick Notes"]).sorted(), id: \.self) { Text($0).tag($0) }
-                Text("新建文件夹").tag(".new")
+        EntryPanel(title: "新建笔记", action: "创建笔记",
+                   disabled: saving || space.dirty || (folder == ".new" && custom.isEmpty),
+                   commit: create) {
+            TextField("笔记标题", text: $title).font(.title3.weight(.medium)).focused($entering)
+            SectionLine()
+            HStack {
+                Label("保存到", systemImage: "folder")
+                Spacer()
+                Picker("目录", selection: $folder) {
+                    Text("根目录").tag("")
+                    ForEach(Set(space.inventory.folders + ["Quick Notes"]).sorted(), id: \.self) { Text($0).tag($0) }
+                    Text("新建文件夹").tag(".new")
+                }.labelsHidden()
             }
             if folder == ".new" { TextField("文件夹名称", text: $custom) }
-        }.navigationTitle("新建笔记").toolbar {
-            Button("创建") {
-                saving = true
-                Task {
-                    defer { saving = false }
-                    do {
-                        let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
-                        let parent = folder == ".new" ? custom : folder
-                        let path = (parent.isEmpty ? "" : parent + "/") + uid() + ".md"
-                        let raw = try Note(path, "").rendered("", title: name.isEmpty ? stamp(.now,"yyyy-MM-dd HH:mm") : name)
-                        let note = try await space.save(path, raw)
-                        space.open(note)
-                        dismiss()
-                    } catch { space.message = error.localizedDescription }
-                }
-            }.disabled(saving || space.dirty || (folder == ".new" && custom.isEmpty))
+        }.onAppear { entering = true }
+    }
+
+    func create() {
+        saving = true
+        Task {
+            defer { saving = false }
+            do {
+                let name = title.trimmingCharacters(in: .whitespacesAndNewlines)
+                let parent = folder == ".new" ? custom : folder
+                let path = (parent.isEmpty ? "" : parent + "/") + uid() + ".md"
+                let raw = try Note(path, "").rendered("", title: name.isEmpty ? stamp(.now,"yyyy-MM-dd HH:mm") : name)
+                let note = try await space.save(path, raw)
+                space.open(note)
+                dismiss()
+            } catch { space.message = error.localizedDescription }
         }
     }
 }
@@ -104,9 +178,9 @@ struct Draft: Equatable, Codable {
 
 struct Editor: View {
     @EnvironmentObject var space: Workspace
-    @Environment(\.dismiss) var dismiss
     @Environment(\.scenePhase) var scene
-    @Environment(\.horizontalSizeClass) var size
+    let wide: Bool
+    @Binding var focus: Bool
     let note: Note
     @State private var base: Note
     @State private var draft: Draft
@@ -121,7 +195,9 @@ struct Editor: View {
     @State private var restored = false
     @State private var saveJob: Task<Void,Never>?
 
-    init(note: Note) {
+    init(note: Note, wide: Bool, focus: Binding<Bool>) {
+        self.wide = wide
+        _focus = focus
         self.note = note
         _base = State(initialValue: note)
         _draft = State(initialValue: Draft(note))
@@ -136,6 +212,29 @@ struct Editor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 4) {
+                IconAction(name: "返回", icon: wide ? "xmark" : "chevron.left", filled: true) {
+                    space.selected = nil
+                }.disabled(space.dirty || saving || adding).padding(.leading, -5)
+                Text(base.folder.isEmpty ? "文档" : base.folder)
+                    .font(.subheadline).foregroundStyle(MW.muted).lineLimit(1).truncationMode(.middle)
+                Spacer()
+                if wide {
+                    IconAction(name: focus ? "显示列表" : "专注阅读", icon: focus ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") {
+                        focus.toggle()
+                    }
+                }
+                Button {
+                    if edit { Task { await persist(); if !space.dirty { edit = false } } }
+                    else { edit = true }
+                } label: {
+                    Text(edit ? "完成" : "编辑").font(.subheadline.weight(.semibold))
+                        .padding(.horizontal, 16).frame(height: 34)
+                        .background(edit ? MW.ink : MW.blush, in: Capsule())
+                        .foregroundStyle(edit ? MW.paper : MW.accent).frame(minHeight: 44)
+                }.buttonStyle(.plain).disabled(saving || adding)
+            }
+            SectionLine().padding(.bottom, 8)
             if !failure.isEmpty {
                 Text(failure).font(.caption).foregroundStyle(.red)
                 HStack {
@@ -154,24 +253,27 @@ struct Editor: View {
                 MarkdownField(text: $draft.text) {
                     space.message = "时钟保存了待办关联，请在阅读模式中修改排期，或只编辑待办文字。"
                 }
-                HStack(spacing: 14) {
-                    Button("标题", systemImage: "textformat.size") { draft.text += "\n## " }
-                    Button("待办", systemImage: "checklist") { draft.text += "\n- [ ] " }
-                    PhotosPicker(selection: $photo, matching: .images) { Label("插图", systemImage: "photo") }
-                    Button("手写", systemImage: "pencil.tip") { drawing = true }
-                    PasteButton(supportedContentTypes: [.image]) { providers in
-                        guard let provider = providers.first else { return }
-                        adding = true
-                        provider.loadObject(ofClass: UIImage.self) { value, _ in
-                            Task { @MainActor in await append(value as? UIImage) }
+                ScrollView(.horizontal) {
+                    HStack(spacing: 2) {
+                        Button("标题", systemImage: "textformat.size") { draft.text += "\n## " }
+                        Button("待办", systemImage: "checklist") { draft.text += "\n- [ ] " }
+                        PhotosPicker(selection: $photo, matching: .images) { Label("插图", systemImage: "photo") }
+                        Button("手写", systemImage: "pencil.tip") { drawing = true }
+                        PasteButton(supportedContentTypes: [.image]) { providers in
+                            guard let provider = providers.first else { return }
+                            adding = true
+                            provider.loadObject(ofClass: UIImage.self) { value, _ in
+                                Task { @MainActor in await append(value as? UIImage) }
+                            }
+                        }.buttonBorderShape(.circle)
+                        if UIImagePickerController.isSourceTypeAvailable(.camera) {
+                            Button("拍照", systemImage: "camera") { camera = true }
                         }
-                    }.buttonBorderShape(.circle)
-                    if UIImagePickerController.isSourceTypeAvailable(.camera) {
-                        Button("拍照", systemImage: "camera") { camera = true }
-                    }
-                    Spacer()
-                    Text(adding ? "导入中" : saving ? "保存中" : space.dirty ? "未保存" : "已保存").font(.caption).foregroundStyle(.secondary)
-                }.labelStyle(.iconOnly).padding(.vertical, 8).disabled(adding)
+                        Spacer()
+                        Text(adding ? "导入中" : saving ? "保存中" : space.dirty ? "未保存" : "已保存").font(.caption).foregroundStyle(.secondary)
+                    }.labelStyle(.iconOnly).buttonStyle(EditorToolStyle()).disabled(adding)
+                }.scrollIndicators(.hidden).fixedSize(horizontal: false, vertical: true)
+                    .padding(4).background(MW.raised, in: RoundedRectangle(cornerRadius: 16))
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
@@ -182,21 +284,15 @@ struct Editor: View {
                 }
             }
         }
-        .padding()
-        .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            if size != .regular {
-                ToolbarItem(placement: .topBarLeading) {
-                    Button("返回") { dismiss() }.disabled(space.dirty || saving || adding)
-                }
+        .padding(.horizontal, wide ? 28 : 20).padding(.vertical, 14)
+        .frame(maxWidth: 820, maxHeight: .infinity, alignment: .top)
+        .simultaneousGesture(DragGesture(minimumDistance: 25).onEnded { gesture in
+            if !wide && !edit && !space.dirty && !saving && !adding &&
+                gesture.startLocation.x < 24 && gesture.translation.width > 75 &&
+                gesture.translation.width > abs(gesture.translation.height) * 2 {
+                space.selected = nil
             }
-            ToolbarItem(placement: .topBarTrailing) {
-                Button(edit ? "完成" : "编辑") {
-                    if edit { Task { await persist(); if !space.dirty { edit = false } } }
-                    else { edit = true }
-                }.disabled(saving || adding)
-            }
-        }
+        })
         .onAppear {
             #if DEBUG && targetEnvironment(simulator)
             if ProcessInfo.processInfo.arguments.contains("-MeshworkSample") && ProcessInfo.processInfo.arguments.contains("-EditPreview") {
@@ -312,12 +408,13 @@ struct MarkdownReader: View {
             ForEach(lines.indices, id: \.self) { i in
                 let line = lines[i]
                 if let task = tasks[i] {
-                    TaskRow(row: RowTask(note: note, item: task))
+                    TaskRow(row: RowTask(note: note, item: task), inline: true)
                 } else if let match = line.firstMatch(of: #/!\[[^\]]*\]\((?:\.\.\/)*(assets\/image-[a-f0-9-]+\.png)\)/#) {
                     Attachment(path: String(match.1))
                 } else if line.hasPrefix("# ") { Text(String(line.dropFirst(2))).font(.title.bold()) }
-                else if line.hasPrefix("## ") { Text(String(line.dropFirst(3))).font(.title2.bold()) }
-                else { Text((try? AttributedString(markdown: line)) ?? AttributedString(line)).textSelection(.enabled) }
+                else if line.hasPrefix("## ") { Text(String(line.dropFirst(3))).font(.title3.bold()).padding(.top, 6) }
+                else if line.isEmpty { Color.clear.frame(height: 2) }
+                else { Text((try? AttributedString(markdown: line)) ?? AttributedString(line)).lineSpacing(6).textSelection(.enabled) }
             }
         }
     }
