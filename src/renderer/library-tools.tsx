@@ -9,7 +9,8 @@ import { Modal } from './forms.tsx'
 export type ToolSlots = { toolbar: HTMLElement | null; sidebar: HTMLElement | null; librarySettings: HTMLElement | null }
 type Entry = { note: Note; text: string }
 
-export function LibraryTools({ renameTag, autosaving, debugMode, folders, slots, entries, counts, tasks, locked, open, openTask, create }: {
+export function LibraryTools({ shortcuts, renameTag, autosaving, debugMode, folders, slots, entries, counts, tasks, locked, open, openTask, create }: {
+  shortcuts:React.ReactNode
   renameTag(from:string,to:string):Promise<void>
   autosaving:boolean; debugMode:boolean; folders:string[]; slots: ToolSlots; entries: Entry[]; counts:[string,number][]; tasks: Task[]; locked: boolean
   open(note: Note | undefined, scope?: string): void; openTask(task: Task): void; create(): void
@@ -49,6 +50,7 @@ export function LibraryTools({ renameTag, autosaving, debugMode, folders, slots,
       <button className="icon-button" title={tr("New note")} aria-label={tr("Create document")} data-autosaving={autosaving || undefined} disabled={locked} onClick={create}><SquarePen size={16}/></button>
     </>, slots.toolbar)}
     {slots.sidebar && createPortal(<>
+      {shortcuts}
       {!!paths.length && <details open>
         <summary>{tr("Folders")} <ChevronRight size={12}/></summary>
         {paths.map(path => <button key={path} title={path} data-autosaving={autosaving || undefined} disabled={locked} onClick={() => open(undefined,path)}>

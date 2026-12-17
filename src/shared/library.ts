@@ -95,7 +95,7 @@ type NoteContent = Pick<Note,'path'|'body'|'title'>
 
 const inboxCapture = /^Inbox\/(\d{4}-\d{2}-\d{2} [^/]+) ([a-f0-9]{8})\.md$/
 
-export function recentNotes(notes:readonly Note[]) {
+export function recentNotes(notes:readonly Note[],limit=5) {
   return notes.filter(note=>{
     // Legacy quick captures were stored as untitled, single-action Markdown files.
     if (note.title!==undefined || note.tags?.length) return true
@@ -103,7 +103,7 @@ export function recentNotes(notes:readonly Note[]) {
     if (!match) return true
     const body=note.body.trim()
     return body.includes('\n') || !actions(body)[0]?.schedule?.id.startsWith(match[2])
-  }).sort((a,b)=>b.modified-a.modified).slice(0,5)
+  }).sort((a,b)=>b.modified-a.modified).slice(0,limit)
 }
 
 export function noteTitle({path,body,title:custom}:NoteContent, debugMode=false) {

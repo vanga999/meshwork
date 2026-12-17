@@ -61,6 +61,8 @@ On macOS a fresh library defaults to **iCloud Drive → Meshwork** when availabl
 
 The note list previews the body, or pending actions when **Open items** is active. Use **… → Pin in folder** to keep a note at the top of its folder on this device.
 
+Click the star beside a note title to add it to **Favorites**. Click the icon before the title to choose, change or remove an emoji. **Recent** lists the most recently modified notes. Each sidebar section shows five notes by default. In **Personal settings → Document library → Sidebar note limits**, choose 3, 5, 10 or 20 for each section. Changes apply immediately. These preferences are stored on this device for each library.
+
 Use the folder button beside the filter to create folders, including nested paths. Select a folder to rename it or delete it when empty. Choose a destination in **New note**, or click the folder above a note title to move it within the library. Open today's note with **… → Daily note**. Search titles, text and tags, filter by folder or tag, and use **Open items** to find notes with unfinished Markdown checkboxes. **New task** copies just that item's text into the task form for review. Completion remains manual.
 
 Choose **Add tag** below a note title to select a tag or type a new name and press Enter. Click a tag to filter notes or × to remove it. New notes inherit the active tag filter. Double-click a tag in the sidebar or focus it and press `F2` to rename it across the current library. Press Enter to save or Esc to cancel. Choose an unused name to keep tags separate. Tags live in a hidden comment at the end of the Markdown file. Headings and inline `#` text never create tags.
