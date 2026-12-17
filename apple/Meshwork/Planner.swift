@@ -14,6 +14,7 @@ extension Workspace {
 }
 
 struct Planner: View {
+    @AppStorage("recentLimit") private var recentLimit = 5
     @EnvironmentObject var space: Workspace
     @EnvironmentObject var agenda: Agenda
     @Environment(\.scenePhase) var scene
@@ -77,11 +78,12 @@ struct Planner: View {
                 }
                 SectionLine()
                 AgendaRows(day: day)
-                if today && !space.documents.isEmpty {
+                let recent = Array(space.documents.lazy.filter(\.isRecentNote).prefix(max(0, recentLimit)))
+                if today && !recent.isEmpty {
                     SectionLine()
                     VStack(alignment: .leading, spacing: 3) {
                         GroupTitle(title: "最近文档").padding(.bottom, 4)
-                        ForEach(space.documents.prefix(5)) { NoteRow(note: $0, compact: true) }
+                        ForEach(recent) { NoteRow(note: $0, compact: true) }
                     }
                 }
             }.padding(20).padding(.bottom, 16)

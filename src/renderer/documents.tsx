@@ -1,5 +1,5 @@
 import { FavoriteButton, NoteDecoration, NoteShortcuts, SidebarLimits } from './note-shortcuts.tsx'
-import { defaults, loadPreferences, preferenceKey, relocate, type Preferences } from './note-preferences.ts'
+import { defaults, loadPreferences, mergeShortcuts, preferenceKey, relocate, type Preferences } from './note-preferences.ts'
 import type { TaskCalendar } from '../shared/personal-profile.ts'
 import { relocateImages } from '../shared/note-image.ts'
 import { ShareNoteDialog } from './chat.tsx'
@@ -60,24 +60,62 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
   const [linkNote,setLinkNote] = useState<Note>()
   const menu = useRef<HTMLDivElement>(null)
   const [menuNote,setMenuNote] = useState<Note>()
-  const [prefs,setPrefs] = useState(defaults)
+  const [local,setLocal] = useState(defaults)
+  const [legacyPins,setLegacyPins] = useState(new Set<string>())
   const [preferenceError,setPreferenceError] = useState(false)
-  function savePreferences(next:Preferences) {
+  const [sharingError,setSharingError] = useState(false)
+  const [writingShortcuts,setWritingShortcuts] = useState(false)
+  const shared=library?.shortcuts?.data
+  const prefs=useMemo(()=>shared ? {...local,favorites:shared.favorites,icons:shared.icons} : local,[local,shared])
+  const pins=useMemo(()=>shared ? new Set(shared.pins) : legacyPins,[shared,legacyPins])
+  const menuPinned = !!menuNote && pins.has(menuNote.path)
+  const hasLegacy=!!(local.favorites.length || Object.keys(local.icons).length || legacyPins.size)
+  const shortcutWarning=library?.shortcutsUnavailable ? tr('Download or repair meshwork.shortcuts.json and refresh the library.')
+    : sharingError ? tr('Could not save shortcuts. Refresh the library and retry.') : ''
+
+  function saveLocal(value:Preferences,localPins=legacyPins) {
     if (!library) return
-    setPrefs(next)
+    setLocal(value)
+    setLegacyPins(localPins)
     try {
-      localStorage.setItem(preferenceKey(library.root),JSON.stringify(next))
+      localStorage.setItem(preferenceKey(library.root),JSON.stringify(value))
+      storePins(library.root,localPins)
       setPreferenceError(false)
     } catch { setPreferenceError(true) }
   }
-  const [pins,setPins] = useState(new Set<string>())
-  const menuPinned = !!menuNote && pins.has(menuNote.path)
-  const [pinError,setPinError] = useState('')
-  function savePins(next:Set<string>) {
+
+  async function persistShortcuts(target:Library,value:Preferences,nextPins:Set<string>,importing=false) {
+    if (!library || library.shortcutsUnavailable || target.shortcutsUnavailable || writingShortcuts) return target
+    setWritingShortcuts(true)
+    try {
+      const data=mergeShortcuts(undefined,value,nextPins)
+      const shortcuts=await window.meshwork.saveShortcuts({root:library.root,revision:target.shortcuts?.revision ?? null,data})
+      if (hasLegacy && (!target.shortcuts || importing)) saveLocal({...local,icons:{},favorites:[]},new Set())
+      setSharingError(false)
+      return {...target,shortcuts}
+    } catch {
+      setSharingError(true)
+      return target
+    } finally { setWritingShortcuts(false) }
+  }
+
+  async function savePreferences(value:Preferences,nextPins=pins,importing=false) {
     if (!library) return
-    setPins(next)
-    try { storePins(library.root,next); setPinError('') }
-    catch { setPinError(tr("Could not save pinned notes on this device.")) }
+    const updated=await persistShortcuts(library,value,nextPins,importing)
+    if (updated!==library) setLibrary(prev=>prev?.root===library.root ? {...prev,shortcuts:updated.shortcuts} : prev)
+  }
+
+  async function moveShortcuts(target:Library,from:string,to?:string) {
+    const folder=from.endsWith('/')
+    const affected=(path:string)=>folder ? path.startsWith(from) : path===from
+    // A move or folder rename returns a fresh scan. Preserve edits made since opening the note.
+    const latest=target.shortcuts?.data
+    if (shared && !latest) { setSharingError(true); return target }
+    const current=latest ? {...prefs,favorites:latest.favorites,icons:latest.icons} : prefs
+    const currentPins=latest ? new Set(latest.pins) : pins
+    if (![...current.favorites,...Object.keys(current.icons),...currentPins].some(affected)) return target
+    const nextPins=folder && to ? renamePins(currentPins,from,to) : new Set([...currentPins].filter(p=>p!==from))
+    return persistShortcuts(target,relocate(current,from,to),nextPins)
   }
   const [tags,setTags] = useState<string[]>([])
   const [draftTitle,setDraftTitle] = useState<string>()
@@ -126,7 +164,7 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
   const currentTitle = draftTitle ?? savedTitle
   const dirty = !!note && (currentTitle !== savedTitle || body !== noteBody(note) || JSON.stringify(tags)!==JSON.stringify(note.tags??[]))
   const autosaving = (dirty || saving) && !error && !busy && !drawing && !creating
-  const locked = dirty || saving || busy || !!drawing
+  const locked = dirty || saving || busy || writingShortcuts || !!drawing
   const items = useMemo(() => actions(body), [body])
   const index = useMemo(() => (library?.notes ?? []).map(n => ({
     note: n, text: (noteLabel(n,debugMode) + '\n' + (n.title??'') + '\n' + n.body + '\n' + (n.tags??[]).join(' ')).toLowerCase(), tags: n.tags??[], pending: actions(n.body).filter(i => !i.done),
@@ -141,7 +179,7 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
   const {pinned,rest} = folderPins(filtered,pins,scope)
   const results = [...pinned,...rest]
   function firstNote(scope:string) {
-    return index.find(n=>pins.has(n.note.path) && noteFolder(n.note.path)===scope)?.note ??
+    return folderPins(index,pins,scope).pinned[0]?.note ??
       index.find(n=>isTag(scope)?n.tags.includes(scope):noteFolder(n.note.path).startsWith(scope))?.note
   }
 
@@ -228,10 +266,8 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
     const n=menuNote
     if (!n || locked || !library?.notes.includes(n)) return
     if (action==='pin') {
-      const next=new Set(pins)
-      if (next.has(n.path)) next.delete(n.path)
-      else next.add(n.path)
-      savePins(next)
+      const next=pins.has(n.path) ? new Set([...pins].filter(path=>path!==n.path)) : new Set([n.path,...pins])
+      void savePreferences(prefs,next)
       return
     }
     if (action==='link') return setLinkNote(n)
@@ -262,16 +298,14 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
         next = await window.meshwork.changeLibrary({kind:'move',root,path:note.path,revision:note.revision,folder:destination.slice(0,-1)})
         nextPath = destination+note.path.split('/').at(-1)
         nextScope = destination
-        savePreferences(relocate(prefs,note.path,nextPath))
-        if (pins.has(note.path)) savePins(new Set([...pins].filter(p=>p!==note.path)))
+        next=await moveShortcuts(next,note.path,nextPath)
       } else if (operation === 'create') {
         next = await window.meshwork.changeLibrary({kind:'create',root,path:activeFolder+name})
         nextScope = activeFolder+name+'/'
       } else if (operation === 'rename') {
         next = await window.meshwork.changeLibrary({kind:'rename',root,path,name})
         nextScope = folder(path)+name+'/'
-        savePreferences(relocate(prefs,activeFolder,nextScope))
-        savePins(renamePins(pins,activeFolder,nextScope))
+        next=await moveShortcuts(next,activeFolder,nextScope)
         if (nextPath?.startsWith(activeFolder)) nextPath = nextScope+nextPath.slice(activeFolder.length)
       } else {
         next = await window.meshwork.changeLibrary({kind:'remove',root,path})
@@ -328,7 +362,13 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
       if (!document.hidden) setPendingRefresh(n=>n+1)
     }
     document.addEventListener('visibilitychange',resume)
-    return ()=>document.removeEventListener('visibilitychange',resume)
+    window.addEventListener('focus',resume)
+    const timer=setInterval(resume,45000)
+    return ()=>{
+      clearInterval(timer)
+      window.removeEventListener('focus',resume)
+      document.removeEventListener('visibilitychange',resume)
+    }
   },[showingLibrary])
 
   // Keep the editor interactive. Discard stale reads if editing or navigation
@@ -358,11 +398,12 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
     }
     setLibrary(next)
     if (next.root !== library?.root) {
-      setPrefs(loadPreferences(next.root))
+      setLocal(loadPreferences(next.root))
       setPreferenceError(false)
-      setPins(loadPins(next.root))
-      setPinError('')
+      setLegacyPins(loadPins(next.root))
+      setSharingError(false)
     }
+    if (mode==='refresh') setSharingError(false)
     if (!choose && activeFolder && !libraryFolders(next).includes(activeFolder)) setScope('')
     if (choose) { setTargetId(undefined); setQuick(''); setDraft(''); setSearch(''); setScope(''); setOpenOnly(false) }
     const current=next.notes.find(n=>!choose && n.path===note?.path) ?? next.notes[0]
@@ -430,12 +471,11 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
         setLibrary({...library,standalone:library.standalone?.filter(n=>n.path!==target.path)})
         return true
       }
-      savePreferences(relocate(prefs,target.path))
-      if (pins.has(target.path)) savePins(new Set([...pins].filter(p=>p!==target.path)))
+      const updated=await moveShortcuts(library,target.path)
       const notes = library.notes.filter(n => n.path !== target.path)
       const position = results.findIndex(r => r.note.path === target.path)
       const next = results[position+1] ?? results[position-1]
-      setLibrary({ ...library, notes })
+      setLibrary({ ...updated, notes })
       if (note?.path !== target.path) return true
       if (!next) { setOpenOnly(false); setSearch(''); setScope('') }
       select(next?.note ?? notes[0])
@@ -550,7 +590,15 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
       </div>
       <small className="muted">{dirty || saving ? tr("Finish saving your note before switching libraries.") : tr("Switching libraries takes effect immediately. Existing files stay in place.")}</small>
       {error && <p role="alert" className="form-error">{error}</p>}
-      {library && <SidebarLimits prefs={prefs} save={savePreferences}/>}
+      {library && <>
+        <SidebarLimits prefs={local} save={saveLocal}/>
+        <small className="muted">{tr('Favorites, icons and pins are shared with everyone who can access this library.')}</small>
+        {hasLegacy && <button type="button" className="button secondary" disabled={locked || library.shortcutsUnavailable} onClick={()=>{
+          const merged=mergeShortcuts(shared,local,legacyPins)
+          void savePreferences({...local,favorites:merged.favorites,icons:merged.icons},new Set(merged.pins),true)
+        }}>{tr('Import local favorites, icons and pins')}</button>}
+        {shortcutWarning && <p role="alert" className="form-error">{shortcutWarning}</p>}
+      </>}
       {preferenceError && <p role="alert" className="form-error">{tr('Could not save note preferences on this device.')}</p>}
     </>,slots.librarySettings)}
     <LibraryTools shortcuts={library && <NoteShortcuts notes={library.notes} prefs={prefs}
@@ -560,7 +608,7 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
     {targetsVisible && (library ? <Targets key={library.root} library={library} id={targetId} select={setTargetId}
       locked={locked} save={saveTarget} error={error} refresh={()=>void refresh()} openNote={openNote}/> :
       <div className="content-page">{error || tr('Opening library…')}<button className="button secondary" disabled={busy} onClick={()=>void refresh()}>{tr("Refresh")}</button></div>)}
-    {planner ? <Planner icons={prefs.icons} syncing={syncing} calendarVersion={calendarVersion} requestSync={()=>setSyncRequest(n=>n+1)}
+    {planner ? <Planner recentLimit={prefs.recentLimit} icons={prefs.icons} syncing={syncing} calendarVersion={calendarVersion} requestSync={()=>setSyncRequest(n=>n+1)}
       syncError={syncError} debugMode={debugMode} trashNote={remove} openTarget={openTarget} quick={quick} setQuick={setQuick} openInbox={openInbox} page={planner} source={source} clearSource={clearSource} draft={draft} setDraft={setDraft} library={library} locked={locked} error={error}
     refresh={() => void refresh()} write={write} promote={promote} tasks={tasks} openTask={openTask}
     delegate={hasProjects ? send : undefined} openNote={openNote}/> : visible && <div data-autosaving={autosaving || undefined} className={focused ? "task-layout docs docs-focused" : "task-layout docs"}>
@@ -619,19 +667,20 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
         {!busy && !results.length && !boards.length && <p className="muted">{index.length ? tr("No matching notes.") : tr("No notes yet.")}</p>}
       </div>
       <div ref={menu} className="task-row-menu docs-menu" id="note-actions" popover="auto">
-        <button onClick={()=>noteAction('pin')}>{menuPinned?<><PinOff size={16}/>{tr("Unpin from folder")}</>:<><Pin size={16}/>{tr("Pin in folder")}</>}</button>
+        <button disabled={library?.shortcutsUnavailable} onClick={()=>noteAction('pin')}>{menuPinned?<><PinOff size={16}/>{tr("Unpin from folder")}</>:<><Pin size={16}/>{tr("Pin in folder")}</>}</button>
         <button onClick={()=>noteAction('link')}><Target size={16}/>{tr("Link to target")}</button>
         <button onClick={()=>noteAction('move')}><FolderInput size={16}/>{tr("Move note")}</button>
         <button onClick={()=>noteAction('copy')}><Copy size={16}/>{tr("Save a copy")}</button>
         <button onClick={()=>noteAction('pdf')}><FileDown size={16}/>{tr("Export PDF")}</button>
         <button onClick={()=>noteAction('trash')} className="task-menu-delete"><Trash2 size={16}/>{tr("Move to Trash")}</button>
       </div>
-      {pinError && <p role="alert">{pinError}</p>}
+
       {linkNote && <LinkTargetDialog resource={{kind:'note',path:linkNote.path}} targets={library?.targets??[]} save={saveTarget} close={()=>setLinkNote(undefined)}/>}
       {!!library?.skipped.length && <details><summary>{library.skipped.length} {tr("unavailable or over limit")}</summary>{library.skipped.join(', ')}</details>}
     </section>}
     <section className="docs-pane">
       {!note && focusToggle}
+      {shortcutWarning && <p role="alert" className="docs-warning">{shortcutWarning}</p>}
       {preferenceError && <p role="alert" className="docs-warning">{tr('Could not save note preferences on this device.')}</p>}
       {error && <div role="alert" className="docs-warning">{error}
         {dirty && <div className="actions">
@@ -649,7 +698,7 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
               onClick={() => { setDestination(noteFolder(note.path)); setOperation('move') }}>
               {noteFolder(note.path) || tr('Library root')} <ChevronDown size={13}/>
             </button>}
-            <NoteDecoration key={note.path} path={note.path} prefs={prefs} save={savePreferences} disabled={busy}>
+            <NoteDecoration key={note.path} path={note.path} prefs={prefs} save={savePreferences} disabled={busy || writingShortcuts || !!library?.shortcutsUnavailable}>
               <input className="note-title" maxLength={1024} aria-label={tr("Note title")} placeholder={tr("Untitled")} readOnly={busy}
                 value={currentTitle} onChange={e => setDraftTitle(e.target.value)}
                 onKeyDown={e => {
@@ -659,7 +708,7 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
             </NoteDecoration>
           </div>
           <span role="status" className="docs-save-status">{autosaving ? tr('Saving…') : ''}</span>
-          <FavoriteButton path={note.path} prefs={prefs} save={savePreferences} disabled={busy}/>
+          <FavoriteButton path={note.path} prefs={prefs} save={savePreferences} disabled={busy || writingShortcuts || !!library?.shortcutsUnavailable}/>
           <button type="button" className="icon-button outline-toggle" aria-expanded={outline}
             title={tr("Table of contents")} aria-label={tr("Table of contents")} onClick={()=>setOutline(!outline)}>
             <ListTree size={18}/>

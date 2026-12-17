@@ -25,5 +25,7 @@ export function folderPins<T extends {note:{path:string}}>(items:T[],pins:Set<st
     if (pins.has(path) && noteFolder(path)===scope) pinned.push(item)
     else rest.push(item)
   }
+  const order=new Map([...pins].map((path,i)=>[path,i]))
+  pinned.sort((a,b)=>order.get(a.note.path)!-order.get(b.note.path)!)
   return {pinned,rest}
 }

@@ -118,6 +118,15 @@ struct Note: Identifiable {
     var folder: String { (path as NSString).deletingLastPathComponent }
     var filename: String { (path as NSString).lastPathComponent }
     var standalone: Bool { path.hasSuffix(".mwtask") }
+    // Match desktop recentNotes: legacy Inbox task captures are not documents.
+    var isRecentNote: Bool {
+        if standalone { return false }
+        guard custom == nil, tags.isEmpty,
+              let match = path.wholeMatch(of: #/Inbox\/[0-9]{4}-[0-9]{2}-[0-9]{2} [^\/]+ ([a-f0-9]{8})\.md/#),
+              !body.trimmingCharacters(in: .whitespacesAndNewlines).contains("\n"),
+              let id = tasks.first?.schedule?.id else { return true }
+        return !id.hasPrefix(match.1)
+    }
     var meeting: Bool { filename.wholeMatch(of: #/[0-9a-f]{32}\.md/#) != nil }
     var title: String {
         if standalone { return tasks.first?.title ?? filename }

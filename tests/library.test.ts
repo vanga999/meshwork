@@ -1,5 +1,5 @@
 import { defaultPersonalProfile, personalProfileSchema } from '../src/shared/personal-profile.ts'
-import { trashNoteDetails, boardPreview, loadBoard, saveBoard } from '../src/runtime/library.ts'
+import { saveShortcuts, trashNoteDetails, boardPreview, loadBoard, saveBoard } from '../src/runtime/library.ts'
 import { boardLink, emptyBoard, linkedBoard } from '../src/shared/boards.ts'
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
@@ -341,4 +341,42 @@ test('unavailable iCloud notes prevent a partial tag rename',async t=>{
   await writeFile(join(root,'.pending.md.icloud'),'')
   await assert.rejects(changeLibrary(root,{kind:'renameTag',root,from:'old',to:'new',notes:[note]}),/unavailable/)
   assert.equal((await scanLibrary(root)).notes[0].revision,note.revision)
+})
+
+test('desktop shares the Swift fixture, detects concurrent changes and preserves missing documents',async t=>{
+  const root=await library(t)
+  const file=join(root,'meshwork.shortcuts.json')
+  const fixture=JSON.parse(await readFile('specs/fixtures/meshwork.shortcuts.json','utf8'))
+  const first=await saveShortcuts(root,{root,revision:null,data:fixture})
+  assert.deepEqual((await scanLibrary(root)).shortcuts,first)
+  const updated={...fixture,pins:[]}
+  await writeFile(file,JSON.stringify(updated))
+  await assert.rejects(saveShortcuts(root,{root,revision:first.revision,data:fixture}))
+  await assert.rejects(saveShortcuts(root,{root,revision:null,data:fixture}))
+  const next=(await scanLibrary(root)).shortcuts!
+  assert.deepEqual(next.data,updated)
+  await assert.rejects(saveShortcuts(root,{root:root+'x',revision:next.revision,data:fixture}))
+  for (const bad of [{version:2},{pins:['../a.md']},{favorites:['a.md','a.md']},{icons:{'a.md':'bad'}},{recentLimit:20}]) {
+    await assert.rejects(saveShortcuts(root,{root,revision:next.revision,data:{...fixture,...bad}}))
+  }
+  await saveShortcuts(root,{root,revision:next.revision,data:fixture})
+  assert.deepEqual(JSON.parse(await readFile(file,'utf8')),fixture)
+})
+
+test('unavailable shortcuts cannot be replaced or block note scanning',async t=>{
+  const root=await library(t)
+  const path=join(root,'meshwork.shortcuts.json')
+  const data={version:1,favorites:[],pins:[],icons:{}}
+  await writeFile(join(root,'a.md'),'original')
+  for (const target of [join(root,'.meshwork.shortcuts.json.icloud'),path]) {
+    await writeFile(target,'invalid')
+    const libraryState=await scanLibrary(root)
+    assert.equal(libraryState.shortcutsUnavailable,true)
+    assert.equal(libraryState.notes[0].body,'original')
+    await assert.rejects(saveShortcuts(root,{root,revision:null,data}))
+    await rm(target)
+  }
+  await symlink(join(root,'a.md'),path)
+  await assert.rejects(saveShortcuts(root,{root,revision:null,data}))
+  assert.equal(await readFile(join(root,'a.md'),'utf8'),'original')
 })

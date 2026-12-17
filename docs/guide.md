@@ -59,9 +59,11 @@ Choose **Personal settings → Language** to preview English (default) or Simpli
 
 On macOS a fresh library defaults to **iCloud Drive → Meshwork** when available. Existing selections and nonempty local libraries stay in place. In **Personal settings → Document library**, use **Use iCloud Drive / Meshwork** or **Choose library** to switch without transferring existing files.
 
-The note list previews the body, or pending actions when **Open items** is active. Use **… → Pin in folder** to keep a note at the top of its folder on this device.
+The note list previews the body, or pending actions when **Open items** is active. Use **… → Pin in folder** to keep a note at the top of its folder.
 
-Click the star beside a note title to add it to **Favorites**. Click the icon before the title to choose, change or remove an emoji. **Recent** lists the most recently modified notes. Each sidebar section shows five notes by default. In **Personal settings → Document library → Sidebar note limits**, choose 3, 5, 10 or 20 for each section. Changes apply immediately. These preferences are stored on this device for each library.
+Click the star beside a note title to add it to **Favorites**. Click the icon before the title to choose, change or remove an emoji. **Recent** lists the most recently modified notes. Each sidebar section shows five notes by default. In **Personal settings → Document library → Sidebar note limits**, choose 3, 5, 10 or 20 for each section. Changes apply immediately. Limits and collapsed sections stay on this device.
+
+Open the same iCloud Drive library on Mac, iPhone and iPad to share favorites, icons and folder pins through `meshwork.shortcuts.json`. Under **Personal settings → Document library**, choose **Import local favorites, icons and pins** to merge older desktop preferences. Shared order and icons take precedence. If the file does not exist, the first change to a favorite, icon or pin also includes previous local entries. Anyone with access to the library can see these details. If a conflict occurs, wait for the file to download, refresh and review before retrying.
 
 Use the folder button beside the filter to create folders, including nested paths. Select a folder to rename it or delete it when empty. Choose a destination in **New note**, or click the folder above a note title to move it within the library. Open today's note with **… → Daily note**. Search titles, text and tags, filter by folder or tag, and use **Open items** to find notes with unfinished Markdown checkboxes. **New task** copies just that item's text into the task form for review. Completion remains manual.
 

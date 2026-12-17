@@ -15,6 +15,31 @@ import UniformTypeIdentifiers
     private var generation = 0
     var documents: [Note] { inventory.notes.filter { !$0.standalone } }
 
+    @Published var savingShortcuts = false
+    var shortcutsBlocked: Bool { busy || savingShortcuts || inventory.shortcutsUnavailable }
+
+    func changeShortcuts(_ edit: (inout Shortcuts) -> Void) {
+        guard let store = files, !shortcutsBlocked else { return }
+        var next = inventory.shortcuts
+        edit(&next)
+        let original = inventory.shortcutData
+        savingShortcuts = true
+        Task {
+            defer { savingShortcuts = false }
+            do {
+                let data = try await store.saveShortcuts(next, original: original)
+                guard files === store else { return }
+                generation += 1
+                inventory.shortcuts = next
+                inventory.shortcutData = data
+            } catch {
+                guard files === store else { return }
+                message = error.localizedDescription
+                await refresh()
+            }
+        }
+    }
+
     func restore() async {
         #if DEBUG && targetEnvironment(simulator)
         if ProcessInfo.processInfo.arguments.contains("-MeshworkSample") {
@@ -29,6 +54,11 @@ import UniformTypeIdentifiers
                 _ = try await store.save("Inbox/" + todo.id + ".mwtask", text: "- [ ] 补充断网恢复用例 <!--mw:" + (try json(todo)) + "-->\n")
                 let summary = try Note("demo.md", "").rendered("核对设备状态，记录交接时间和待确认的问题。", title: "现场交接记录", labels: ["现场"])
                 _ = try await store.save("Quick Notes/demo.md", text: summary)
+                var sampleMarks = Shortcuts()
+                sampleMarks.favorites = [sample.path]
+                sampleMarks.pins = ["Quick Notes/demo.md"]
+                sampleMarks.icons = [sample.path:"🎯", "Quick Notes/demo.md":"📝"]
+                _ = try await store.saveShortcuts(sampleMarks, original: nil)
                 if ProcessInfo.processInfo.arguments.contains("-ProfilePreview") {
                     let identity = try LibraryIdentity(name: "示例用户", image: nil)
                     try await store.saveIdentity(identity, original: nil)
@@ -200,7 +230,7 @@ struct Home: View {
                         if !full {
                             Group {
                                 switch selection {
-                                case .documents: Documents(filters: $filters)
+                                case .documents: Documents(filters: $filters, showShortcuts: !expanded)
                                 case .today, .calendar: Planner(today: selection == .today, selected: $selectedDate, month: $month)
                                 }
                             }
@@ -276,6 +306,9 @@ struct Home: View {
                         if expanded { Text("收件箱") }
                     }.padding(.horizontal, 12).frame(height: 44)
                 }
+            }
+            if expanded && space.files != nil {
+                ScrollView { ShortcutGroups(rail: true) }.scrollIndicators(.hidden)
             }
             Spacer(minLength: 8)
             create(compact: false)

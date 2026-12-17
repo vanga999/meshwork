@@ -5,7 +5,7 @@ import { recordTaskRemoval, syncTaskCalendar } from '../runtime/task-calendar.ts
 import { queryApple, writeApple } from '../runtime/apple.ts'
 import { saveTarget } from '../runtime/targets.ts'
 import { isStandalone } from '../shared/library.ts'
-import { readNoteImage, saveNoteImage, cloudLibrary, defaultLibrary, changeLibrary, loadBoard, saveBoard, boardPreview, scanLibrary, trashNote, trashNoteDetails, writeNote } from '../runtime/library.ts'
+import { saveShortcuts, readNoteImage, saveNoteImage, cloudLibrary, defaultLibrary, changeLibrary, loadBoard, saveBoard, boardPreview, scanLibrary, trashNote, trashNoteDetails, writeNote } from '../runtime/library.ts'
 import { statSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -135,6 +135,7 @@ else {
       writes = result.then(() => {}, () => {})
       return result
     }
+    register(channels.saveShortcuts, input => queueLibraryChange(root => saveShortcuts(root,input)))
     register(channels.saveTarget, input => queueLibraryChange(root => saveTarget(root,input)))
     register(channels.changeLibrary, input => queueLibraryChange(root => changeLibrary(root,input)))
     register(channels.useCloudLibrary, async () => {

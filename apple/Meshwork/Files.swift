@@ -34,7 +34,39 @@ struct LibraryIdentity: Equatable {
     }
 }
 
+struct Shortcuts: Codable, Equatable {
+    static let filename = "meshwork.shortcuts.json"
+    static let symbols = ["⭐","📍","🗺️","🚀","💡","🎯","📌","🔥","❤️","✨","✅","🔖",
+                          "📚","📖","📝","🗓️","📊","📈","💼","💻","🛠️","⚙️","🧪","🧩",
+                          "🏠","🌱","🌏","☀️","🌙","☕","🎨","🎵","📷","✈️","🏃","🎁"]
+    var version = 1
+    var favorites = [String]()
+    var pins = [String]()
+    var icons = [String:String]()
+
+    static func decode(_ data: Data) throws -> Shortcuts {
+        let value = try JSONDecoder().decode(Self.self, from: data)
+        guard let object = try JSONSerialization.jsonObject(with: data) as? [String:Any],
+              object.count == 4, value.version == 1,
+              Set(value.favorites).count == value.favorites.count, Set(value.pins).count == value.pins.count,
+              value.icons.values.allSatisfy(symbols.contains),
+              (value.favorites + value.pins + Array(value.icons.keys)).allSatisfy({ path in
+                  path.utf16.count <= 1024 && path.lowercased().hasSuffix(".md") && !path.contains("\\") &&
+                  path.components(separatedBy: "/").allSatisfy { !$0.isEmpty && !$0.hasPrefix(".") }
+              }) else { throw Problem.message("文档快捷方式格式无效。") }
+        return value
+    }
+
+    mutating func toggle(_ key: WritableKeyPath<Shortcuts,[String]>, path: String) {
+        if self[keyPath: key].contains(path) { self[keyPath: key].removeAll { $0 == path } }
+        else { self[keyPath: key].insert(path, at: 0) }
+    }
+}
+
 struct Inventory {
+    var shortcuts = Shortcuts()
+    var shortcutData: Data?
+    var shortcutsUnavailable = false
     var identity: LibraryIdentity?
     var profileUnavailable = false
     var notes = [Note]()
@@ -101,6 +133,15 @@ actor Files {
 
     func scan() throws -> Inventory {
         var result = Inventory()
+        do {
+            if let data = try readShortcuts() {
+                result.shortcuts = try Shortcuts.decode(data)
+                result.shortcutData = data
+            }
+        } catch {
+            result.shortcutsUnavailable = true
+            result.unavailable.append(Shortcuts.filename)
+        }
         do { result.identity = try readIdentity() }
         catch { result.profileUnavailable = true }
         var remaining = 32 * limit
@@ -150,6 +191,40 @@ actor Files {
         try visit(root, prefix: "")
         result.notes.sort { $0.modified > $1.modified }
         return result
+    }
+
+    private func readShortcuts() throws -> Data? {
+        let url = try location(Shortcuts.filename)
+        let pending = root.appendingPathComponent("." + Shortcuts.filename + ".icloud")
+        if fm.fileExists(atPath: pending.path) {
+            try? fm.startDownloadingUbiquitousItem(at: url)
+            throw Problem.message("正在下载文档快捷方式。")
+        }
+        guard fm.fileExists(atPath: url.path) else { return nil }
+        if try url.resourceValues(forKeys: [.ubiquitousItemDownloadingStatusKey]).ubiquitousItemDownloadingStatus == .notDownloaded {
+            try? fm.startDownloadingUbiquitousItem(at: url)
+            throw Problem.message("正在下载文档快捷方式。")
+        }
+        return try coordinated(url, writing: false) { try self.read($0, bytes: self.limit) }
+    }
+
+    func saveShortcuts(_ value: Shortcuts, original: Data?) throws -> Data {
+        let data = try JSONEncoder().encode(value)
+        guard data.count <= limit, try Shortcuts.decode(data) == value else { throw Problem.message("文档快捷方式文件过大。") }
+        let changed = Problem.message("文档快捷方式已在其他位置更改，请刷新后重试。")
+        guard try readShortcuts() == original else { throw changed }
+        let url = try location(Shortcuts.filename)
+        try coordinated(url, writing: true) { current in
+            let pending = self.root.appendingPathComponent("." + Shortcuts.filename + ".icloud")
+            guard !self.fm.fileExists(atPath: pending.path) else { throw changed }
+            if let original {
+                guard try self.read(current, bytes: self.limit) == original else { throw changed }
+                try data.write(to: current, options: .atomic)
+            } else {
+                try data.write(to: current, options: .withoutOverwriting)
+            }
+        }
+        return data
     }
 
     private func readIdentity() throws -> LibraryIdentity? {
