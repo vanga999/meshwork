@@ -1,0 +1,35 @@
+# Meshwork 移动端
+
+使用 Xcode 26 或更新版本打开 [Meshwork.xcodeproj](Meshwork.xcodeproj)。项目使用 SwiftUI、UIKit、EventKit 和 PencilKit，部署目标为 iOS / iPadOS 17。没有服务端依赖或 Agent 配置。
+
+## 开始使用
+
+1. 选择 Meshwork scheme 和模拟器，按 ⌘R。真机调试需要在 Signing & Capabilities 选择自己的开发团队，并按需修改 Bundle Identifier。仓库没有签名证书。
+2. 在「今天」选择文件夹，指向 Mac 使用的 iCloud Drive/Meshwork。首次联调建议选择测试副本。目录授权保存在本机，失效后从设置重新选择。只选择文档库，应用会扫描所选目录及子目录。
+3. 在设置中分别连接日历、提醒事项，按需关闭不展示的来源。授权后默认展示所有可读来源。创建日程时在系统编辑器里确认目标日历，跨设备同步需要选择已同步的账户。
+4. 手机底部切换今天、日历和文档。宽屏使用自适应分栏，系统可以自动收起侧栏。右上角加号可建笔记、待办、日程或提醒。日历页新建待办默认安排在所选日期。今天页的加号默认生成未排期待办。
+5. 点击日程文字打开系统编辑器，点击文档图标会直接打开或创建会议笔记，把标题和时间写入文档库。待办旁的文档图标会将独立待办转换为关联 Markdown。时钟用于排期，圆圈用于完成或撤销完成。收件箱可以找回已完成项。
+6. 在笔记阅读模式点编辑。标题、待办、相册、手写、粘贴和相机工具将内容追加到文末。手写以 PNG 保存。任务行末的蓝色时钟代表隐藏的排期或关联数据。编辑时请保留在行末。日程笔记通过修改正文首行标题改名。
+7. 约 750 毫秒空闲后自动保存。界面显示已保存指文件写入成功，不能保证其他设备已收到更新。冲突会保留原文件和本地草稿，可以另存无关联副本。离线只编辑已下载的文件，重新进入前台或下拉可刷新。
+
+## 验证
+
+从仓库根目录执行以下命令，Swift 文件测试使用临时目录，需能访问 macOS 文件协调服务。
+
+```sh
+swiftc apple/Meshwork/{Format,Files}.swift apple/Tests/Check.swift -o /tmp/meshwork-file-check
+/tmp/meshwork-file-check
+node --test --experimental-strip-types tests/mobile.test.ts tests/apple.test.ts
+xcodebuild -project apple/Meshwork.xcodeproj -scheme Meshwork -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
+xcodebuild -project apple/Meshwork.xcodeproj -scheme Meshwork -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
+```
+
+模拟器 Debug 可加启动参数 `-MeshworkSample`，使用临时目录且跳过文档库书签。附加 `-OpenNote` 打开示例会议记录，再附加 `-EditPreview` 演示编辑与自动保存。去掉参数即可恢复正常启动。此模式仍使用模拟器的系统日历设置。
+
+## 验收与限制
+
+- 真机验证同一测试库的双方新增、移动、排期和离线重连。在两端分别修改同一文档后检查冲突处理。文件协调和写前比较只能检查当前设备已看到的版本，无法预防两个离线设备同时修改。发现 iCloud 未解决的冲突时暂停该文件读写。
+- 在测试日历验证跨天、全天、重复会议和笔记复用。Mac 的自动日程同步只在一台 Mac 上开启。移动端将带 Meshwork 链接的日程折叠为只读列表。移动端清空排期后，Mac 同步时可能移除生成的日程。不同来源的权限和同步由系统控制。
+- 提醒事项仅展示选定日到期、未完成的提醒，重复提醒只读。未实现无日期提醒浏览、桌面小组件、分享扩展和 App Intents。
+- Markdown 阅读支持基本标题、行内样式、清单和 Meshwork 图片。复杂表格、代码块和多图混排行请在编辑模式核对。文件夹可筛选和新建，暂不支持批量移动或删除。全文搜索只覆盖已载入文档。
+- [跨端文件约定](../specs/mobile.md) 记录兼容性边界。

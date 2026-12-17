@@ -47,12 +47,22 @@ export interface AppleApi {
   readApple(kind:AppleKind,calendar:string,day:string,days?:number):Promise<AppleEntry[]>
 }
 
-export async function calendarNotePath(calendar:string, entry:AppleEntry, notes:readonly {path:string}[] = []) {
-  const bytes = new TextEncoder().encode(JSON.stringify([calendar,entry.id]))
+async function occurrenceKey(calendar:string, id:string) {
+  const bytes = new TextEncoder().encode(JSON.stringify([calendar,id]))
   const hash = new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
-  const key = Array.from(hash.slice(0,16),v=>v.toString(16).padStart(2,'0')).join('')
+  return Array.from(hash.slice(0,16),v=>v.toString(16).padStart(2,'0')).join('')
+}
+
+export async function calendarNotePath(calendar:string, entry:AppleEntry, notes:readonly {path:string}[] = []) {
+  // EventKit calendar identifiers are local to the device. Preserve old files in place.
+  const legacy = await occurrenceKey(calendar,entry.id)
+  const portable = entry.source ? await occurrenceKey(entry.source,entry.id) : legacy
+  const existing = (key:string) => notes.filter(n => n.path.split('/').at(-1) === key+'.md')
+  const old = existing(legacy)
+  if (portable !== legacy && old.length && existing(portable).length) throw new Error('Multiple notes match this event. Check your library.')
+  const key = old.length ? legacy : portable
   const path = 'Calendar/'+key+'.md'
-  const matches = notes.filter(n => n.path.split('/').at(-1) === key+'.md')
+  const matches = existing(key)
   if (matches.length > 1 && !matches.some(n => n.path === path)) throw new Error('Multiple notes match this event. Check your library.')
   return matches.length === 1 ? matches[0].path : path
 }

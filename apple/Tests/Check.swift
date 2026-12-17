@@ -1,0 +1,61 @@
+import Foundation
+
+@main struct Check {
+    static func require(_ condition: Bool, _ name: String) throws {
+        guard condition else { throw Problem.message(name) }
+    }
+
+    static func rejects(_ name: String, _ work: () async throws -> Void) async throws {
+        do { try await work() } catch { return }
+        throw Problem.message(name)
+    }
+
+    static func main() async {
+        do { try await check(); print("Meshwork mobile compatibility and file checks passed") }
+        catch { print("FAILED:", error); exit(1) }
+    }
+
+    static func check() async throws {
+        let fixture = try String(contentsOfFile: "specs/fixtures/mobile.md", encoding: .utf8)
+        for text in [fixture, fixture.replacingOccurrences(of: "\n", with: "\r\n")] {
+            let n = Note("A.md",text)
+            try require(n.title == "工厂-A" && n.tags == ["现场","EAP"], "footers")
+            try require(n.tasks.count == 2 && n.tasks[0].title == "设备验证" && n.tasks[1].done,"task parsing")
+            try require(n.tasks[0].schedule?.time == "09:30","schedule")
+            try n.checkTaskLinks(n.body + "\n记录")
+            try await rejects("lost task marker") { try n.checkTaskLinks("empty") }
+            let toggled = try n.rendered(n.tasks[0].changed(n.body))
+            try require(toggled.utf8.elementsEqual(text.replacingOccurrences(of:"[ ] 设备",with:"[x] 设备").utf8), "toggle preserves bytes")
+            let updated = try n.tasks[0].changed(n.body,schedule: Schedule(id: n.tasks[0].schedule!.id, plan:"2026-12-18"))
+            let rescheduled = Note("A.md",try n.rendered(updated))
+            try require(rescheduled.tasks.first?.schedule?.plan == "2026-12-18" && rescheduled.tags == n.tags, "reschedule")
+            let edited = Note("A.md",try n.rendered(n.body,title:"A-<",labels:["设备"]))
+            try require(edited.title == "A-<" && edited.tags == ["设备"] && edited.body == n.body,"metadata edit")
+        }
+        try require(try meetingFile("iCloud · 工作","abc/1") == "de0e99d0a68ad22c1107be7f7c94851f.md","meeting hash")
+        try require(Todo.parse("- [ ] a <!--mw:{\"id\":\"bad\"}-->")[0].schedule == nil,"unknown markers")
+        let dir = FileManager.default.temporaryDirectory.appendingPathComponent(uid())
+        let fm = FileManager.default
+        try fm.createDirectory(at: dir, withIntermediateDirectories:false)
+        defer { try? fm.removeItem(at: dir) }
+        let store = Files(dir)
+        let path = "Demo/A.md"
+        _ = try await store.save(path,text:fixture)
+        try await rejects("overwritten") { _ = try await store.save(path,text:"lost") }
+        _ = try await store.save(path,text:"mac",original:fixture)
+        try await rejects("stale write") { _ = try await store.save(path,text:"stale",original:fixture) }
+        try await rejects("path escape") { _ = try await store.save("../bad.md",text:"") }
+        try await rejects("size limit") { _ = try await store.save("big.md",text:String(repeating:"a",count:1048577)) }
+        try fm.createSymbolicLink(at: dir.appendingPathComponent("link"),withDestinationURL:dir)
+        try await rejects("symlink") { _ = try await store.save("link/bad.md",text:"") }
+        let s = Schedule()
+        _ = try await store.save("Inbox/" + s.id + ".mwtask",text:"- [ ] 验证 <!--mw:" + (try json(s)) + "-->\n")
+        let scan = try await store.scan()
+        try require(scan.notes.count == 2 && scan.notes.first(where: { $0.path == path })?.body == "mac","scan after conflict")
+        try require(scan.notes.first(where: \.standalone)?.tasks.first?.schedule == s,"standalone")
+        let promoted = try await store.promote(scan.notes.first(where: \.standalone)!)
+        let next = try await store.scan()
+        try require(promoted.title == "验证" && promoted.tasks.first?.schedule == s &&
+                    !next.notes.contains(where: \.standalone) && next.notes.count == 2, "promote standalone")
+    }
+}
