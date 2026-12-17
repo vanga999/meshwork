@@ -39,6 +39,24 @@ import Foundation
         try fm.createDirectory(at: dir, withIntermediateDirectories:false)
         defer { try? fm.removeItem(at: dir) }
         let store = Files(dir)
+        let shortcutURL = dir.appendingPathComponent(Shortcuts.filename)
+        let sample = try Data(contentsOf: URL(fileURLWithPath: "specs/fixtures/meshwork.shortcuts.json"))
+        try sample.write(to: shortcutURL)
+        var marks = try await store.scan().shortcuts
+        try require(marks.icons["旅行/路线.md"] == "🗺️" && marks.pins == ["工作.md"], "read desktop shortcuts")
+        marks.toggle(\.favorites, path: "工作.md")
+        marks.toggle(\.pins, path: "旅行/路线.md")
+        marks.icons["工作.md"] = nil
+        let changed = try await store.saveShortcuts(marks, original: sample)
+        try require(try await store.scan().shortcuts == marks && marks.favorites == ["旅行/路线.md"] &&
+                    marks.pins == ["旅行/路线.md","工作.md"], "mobile shortcut round trip")
+        try await rejects("shortcut stale") { _ = try await store.saveShortcuts(marks, original: sample) }
+        try await rejects("shortcut overwrite") { _ = try await store.saveShortcuts(marks, original: nil) }
+        try Data("broken".utf8).write(to: shortcutURL)
+        try require(try await store.scan().shortcutsUnavailable, "unreadable shortcuts")
+        try await rejects("malformed shortcut overwrite") { _ = try await store.saveShortcuts(marks, original: changed) }
+        try fm.removeItem(at: shortcutURL)
+        _ = try await store.saveShortcuts(marks, original: nil)
         let profileURL = dir.appendingPathComponent(LibraryIdentity.filename)
         let fixtureData = try Data(contentsOf: URL(fileURLWithPath: "specs/fixtures/meshwork.profile.json"))
         try fixtureData.write(to: profileURL)

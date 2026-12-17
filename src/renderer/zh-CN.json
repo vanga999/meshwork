@@ -1,4 +1,8 @@
 {
+  "Download or repair meshwork.shortcuts.json and refresh the library.": "请下载或修复 meshwork.shortcuts.json，然后刷新文档库。",
+  "Could not save shortcuts. Refresh the library and retry.": "收藏、图标或置顶未保存，请刷新文档库后重试。",
+  "Favorites, icons and pins are shared with everyone who can access this library.": "收藏、图标和置顶会与可访问此文档库的所有人共享。",
+  "Import local favorites, icons and pins": "导入本机收藏、图标和置顶",
   "Favorites": "收藏",
   "Recent": "最近",
   "Sidebar note limits": "侧边栏文档展示数量",

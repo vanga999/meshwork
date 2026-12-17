@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import { ChevronRight, FileText, SmilePlus, Star } from 'lucide-react'
 import { noteTitle, noteLabel, recentNotes, type Note } from '../shared/library.ts'
 import { favoriteNotes, icons, limits, type Preferences } from './note-preferences.ts'
@@ -28,11 +28,20 @@ export function NoteShortcuts({notes,prefs,current,locked,open,debugMode}:{
   notes:Note[]; current?:string; locked:boolean; open(note:Note):void; debugMode:boolean
 }) {
   const tr=useText()
+  const [collapsed,setCollapsed]=useState(()=>({
+    favoriteLimit:localStorage.getItem('meshwork.favorites-collapsed')==='true',
+    recentLimit:localStorage.getItem('meshwork.recent-collapsed')==='true',
+  }))
   const recent=useMemo(()=>recentNotes(notes,prefs.recentLimit),[notes,prefs.recentLimit])
   const favorites=useMemo(()=>favoriteNotes(notes,prefs),[notes,prefs])
   function group(label:string,key:'favoriteLimit'|'recentLimit',items:Note[]) {
     return <div className="note-shortcuts">
-      <details open>
+      <details open={!collapsed[key]} onToggle={event=>{
+        const closed=!event.currentTarget.open
+        if (closed===collapsed[key]) return
+        setCollapsed(prev=>({...prev,[key]:closed}))
+        localStorage.setItem(key==='favoriteLimit'?'meshwork.favorites-collapsed':'meshwork.recent-collapsed',String(closed))
+      }}>
         <summary>{label}<ChevronRight size={12}/></summary>
         {items.map(n=><button key={n.path} title={noteLabel(n,debugMode)} disabled={locked}
           aria-current={current===n.path ? 'page' : undefined} onClick={()=>open(n)}>

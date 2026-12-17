@@ -2,6 +2,114 @@ import SwiftUI
 import PhotosUI
 import CryptoKit
 
+struct ShortcutActions: View {
+    @EnvironmentObject var space: Workspace
+    let path: String
+
+    var body: some View {
+        let favorite = space.inventory.shortcuts.favorites.contains(path)
+        let pinned = space.inventory.shortcuts.pins.contains(path)
+        Button(favorite ? "取消收藏" : "收藏", systemImage: favorite ? "star.slash" : "star") {
+            space.changeShortcuts { $0.toggle(\.favorites, path: path) }
+        }.disabled(space.shortcutsBlocked)
+        Button(pinned ? "取消置顶" : "在文件夹中置顶", systemImage: pinned ? "pin.slash" : "pin") {
+            space.changeShortcuts { $0.toggle(\.pins, path: path) }
+        }.disabled(space.shortcutsBlocked)
+    }
+}
+
+struct ShortcutGroups: View {
+    @EnvironmentObject var space: Workspace
+    @AppStorage("favoriteLimit") private var favoriteLimit = 5
+    @AppStorage("recentLimit") private var recentLimit = 5
+    @AppStorage("favoritesExpanded") private var favoritesExpanded = true
+    @AppStorage("recentExpanded") private var recentExpanded = true
+    var rail: Bool
+
+    var body: some View {
+        let notes = space.documents
+        let paths = Dictionary(notes.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        let favorites = space.inventory.shortcuts.favorites.compactMap { paths[$0] }
+        VStack(alignment: .leading, spacing: 6) {
+            if !notes.isEmpty {
+                group("收藏", Array(favorites.prefix(max(0, favoriteLimit))), $favoritesExpanded)
+                let recent = notes.lazy.filter(\.isRecentNote).prefix(max(0, recentLimit))
+                if !recent.isEmpty { group("最近", Array(recent), $recentExpanded) }
+            }
+        }
+    }
+
+    func group(_ title: String, _ notes: [Note], _ expanded: Binding<Bool>) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            Button { expanded.wrappedValue.toggle() } label: {
+                HStack(spacing: 6) {
+                    Text(title).font(.subheadline.weight(.semibold))
+                    Image(systemName: expanded.wrappedValue ? "chevron.down" : "chevron.right").font(.caption2)
+                    Spacer()
+                }.foregroundStyle(rail ? MW.nav : MW.muted).padding(.horizontal, rail ? 12 : 0)
+                    .frame(minHeight: 40).contentShape(Rectangle())
+            }.buttonStyle(.plain)
+            if expanded.wrappedValue {
+                if notes.isEmpty {
+                    Text("点按文档中的星标即可收藏").font(.caption).foregroundStyle(rail ? MW.nav : MW.muted)
+                        .padding(.horizontal, rail ? 12 : 0)
+                }
+                ForEach(notes) { note in
+                    let active = note.path == space.selected?.path
+                    Button { space.open(note) } label: {
+                        HStack(spacing: 9) {
+                            if let icon = space.inventory.shortcuts.icons[note.path] { Text(icon).frame(width: 20) }
+                            else { Image(systemName: note.meeting ? "calendar" : "doc.text").frame(width: 20) }
+                            Text(note.title.isEmpty ? "无标题" : note.title).lineLimit(1)
+                        }.font(.subheadline).padding(.horizontal, 12)
+                            .frame(maxWidth: .infinity, minHeight: 42, alignment: .leading)
+                            .foregroundStyle(rail ? (active ? .white : MW.nav) : (active ? MW.accent : MW.ink))
+                            .background(active ? (rail ? Color.white.opacity(0.1) : MW.blush) : .clear, in: Capsule())
+                            .contentShape(Rectangle())
+                    }.buttonStyle(.plain).contextMenu { ShortcutActions(path: note.path) }
+                }
+            }
+        }
+    }
+}
+
+struct ShortcutIcon: View {
+    @EnvironmentObject var space: Workspace
+    let path: String
+    @State private var choosing = false
+
+    var body: some View {
+        let icon = space.inventory.shortcuts.icons[path]
+        Button { choosing = true } label: {
+            Group {
+                if let icon { Text(icon).font(.title2) }
+                else { Image(systemName: "face.smiling").font(.title3).foregroundStyle(MW.muted) }
+            }.frame(width: 44, height: 44)
+        }.disabled(space.shortcutsBlocked).accessibilityLabel("文档图标")
+            .popover(isPresented: $choosing) {
+                VStack {
+                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(44), spacing: 0), count: 6), spacing: 0) {
+                        ForEach(Shortcuts.symbols, id: \.self) { symbol in
+                            Button {
+                                choosing = false
+                                space.changeShortcuts { $0.icons[path] = symbol }
+                            } label: {
+                                Text(symbol).font(.title2).frame(width: 44, height: 44)
+                                    .background(symbol == icon ? MW.blush : .clear, in: RoundedRectangle(cornerRadius: 10))
+                            }
+                        }
+                    }
+                    if icon != nil {
+                        Button("移除图标") {
+                            choosing = false
+                            space.changeShortcuts { $0.icons[path] = nil }
+                        }.frame(height: 44)
+                    }
+                }.padding(10).frame(width: 284).presentationCompactAdaptation(.popover)
+            }
+    }
+}
+
 struct NoteRow: View {
     @EnvironmentObject var space: Workspace
     var note: Note
@@ -14,8 +122,10 @@ struct NoteRow: View {
         let current = space.selected?.path == note.path
         Button { space.open(note) } label: {
             HStack(alignment: .top, spacing: 12) {
-                Image(systemName: note.meeting ? "calendar" : "doc.text")
-                    .font(.system(size: 16, weight: .medium))
+                Group {
+                    if let icon = space.inventory.shortcuts.icons[note.path] { Text(icon).font(.title3) }
+                    else { Image(systemName: note.meeting ? "calendar" : "doc.text").font(.system(size: 16, weight: .medium)) }
+                }
                     .foregroundStyle(note.meeting ? MW.accent : MW.muted)
                     .frame(width: 34, height: 36)
                     .background(note.meeting ? MW.blush : MW.raised, in: RoundedRectangle(cornerRadius: 10))
@@ -31,11 +141,17 @@ struct NoteRow: View {
                         if let tag = note.tags.first { Text("#" + tag).foregroundStyle(MW.green).lineLimit(1) }
                     }.font(.caption).foregroundStyle(MW.muted)
                 }.frame(maxWidth: .infinity, alignment: .leading)
+                if space.inventory.shortcuts.pins.contains(note.path) {
+                    Image(systemName: "pin.fill").font(.caption).foregroundStyle(MW.muted)
+                }
+                if space.inventory.shortcuts.favorites.contains(note.path) {
+                    Image(systemName: "star.fill").font(.caption).foregroundStyle(.orange)
+                }
                 if compact { Image(systemName: "chevron.right").font(.caption).foregroundStyle(MW.muted).padding(.top, 10) }
             }.multilineTextAlignment(.leading).padding(.vertical, compact ? 9 : 14)
                 .padding(.horizontal, 9).background(current ? MW.blush : .clear, in: RoundedRectangle(cornerRadius: 12))
                 .padding(.horizontal, -9).contentShape(Rectangle())
-        }.buttonStyle(.plain)
+        }.buttonStyle(.plain).contextMenu { ShortcutActions(path: note.path) }
     }
 }
 
@@ -48,17 +164,24 @@ struct DocumentFilters {
 struct Documents: View {
     @EnvironmentObject var space: Workspace
     @Binding var filters: DocumentFilters
+    var showShortcuts: Bool
     private var query: String { filters.query }
     private var folder: String { filters.folder }
     private var tag: String { filters.tag }
     var body: some View {
-        let notes = space.documents.filter { note in
+        let filtered = space.documents.filter { note in
             (folder == "*" || note.folder == folder) && (tag.isEmpty || note.tags.contains(tag)) &&
             (query.isEmpty || ([note.title,note.body,note.path] + note.tags).contains { $0.localizedCaseInsensitiveContains(query) })
         }
+        let scope = folder == "*" ? "" : folder
+        let pinned = space.inventory.shortcuts.pins
+        let matches = Dictionary(filtered.filter { $0.folder == scope }.map { ($0.path, $0) }, uniquingKeysWith: { first, _ in first })
+        let first = pinned.compactMap { matches[$0] }
+        let paths = Set(first.map(\.path))
+        let notes = first + filtered.filter { !paths.contains($0.path) }
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                PaneTitle(title: "文档", subtitle: "\(notes.count) 篇 · 最近修改优先") {
+                PaneTitle(title: "文档", subtitle: "\(notes.count) 篇") {
                     IconAction(name: "新建笔记", icon: "square.and.pencil", filled: true) { space.dialog = .note }
                         .disabled(space.files == nil || space.dirty)
                 }
@@ -85,6 +208,10 @@ struct Documents: View {
                                 ForEach(Set(space.documents.flatMap(\.tags)).sorted(), id: \.self) { Text($0).tag($0) }
                             }
                         } label: { filterLabel("tag", tag.isEmpty ? "标签" : tag, !tag.isEmpty) }
+                    }
+                    if showShortcuts && query.isEmpty && folder == "*" && tag.isEmpty && !notes.isEmpty {
+                        ShortcutGroups(rail: false)
+                        GroupTitle(title: "全部文档", count: notes.count)
                     }
                     LazyVStack(alignment: .leading, spacing: 0) {
                         ForEach(notes) { note in
@@ -219,6 +346,11 @@ struct Editor: View {
                 Text(base.folder.isEmpty ? "文档" : base.folder)
                     .font(.subheadline).foregroundStyle(MW.muted).lineLimit(1).truncationMode(.middle)
                 Spacer()
+                if base.meeting && (edit || !base.body.hasPrefix("# ")) { ShortcutIcon(path: base.path) }
+                let favorite = space.inventory.shortcuts.favorites.contains(base.path)
+                IconAction(name: favorite ? "取消收藏" : "收藏", icon: favorite ? "star.fill" : "star") {
+                    space.changeShortcuts { $0.toggle(\.favorites, path: base.path) }
+                }.foregroundStyle(favorite ? Color.orange : MW.ink).disabled(space.shortcutsBlocked)
                 if wide {
                     IconAction(name: focus ? "显示列表" : "专注阅读", icon: focus ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") {
                         focus.toggle()
@@ -247,7 +379,12 @@ struct Editor: View {
                 }.disabled(saving)
             }
             if edit {
-                if !base.meeting { TextField("标题", text: $draft.title).font(.title2.bold()) }
+                if !base.meeting {
+                    HStack(spacing: 4) {
+                        ShortcutIcon(path: base.path)
+                        TextField("标题", text: $draft.title).font(.title2.bold())
+                    }
+                }
                 TextField("标签，用逗号分隔", text: $draft.tags).font(.subheadline)
                 Divider()
                 MarkdownField(text: $draft.text) {
@@ -277,7 +414,12 @@ struct Editor: View {
             } else {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 14) {
-                        if !base.meeting { Text(draft.title).font(.title.bold()) }
+                        if !base.meeting {
+                            HStack(spacing: 4) {
+                                ShortcutIcon(path: base.path)
+                                Text(draft.title).font(.title.bold())
+                            }
+                        }
                         if !draft.tags.isEmpty { Text(draft.tags).font(.caption).foregroundStyle(.secondary) }
                         MarkdownReader(note: base)
                     }.frame(maxWidth: .infinity, alignment: .leading)
@@ -411,7 +553,12 @@ struct MarkdownReader: View {
                     TaskRow(row: RowTask(note: note, item: task), inline: true)
                 } else if let match = line.firstMatch(of: #/!\[[^\]]*\]\((?:\.\.\/)*(assets\/image-[a-f0-9-]+\.png)\)/#) {
                     Attachment(path: String(match.1))
-                } else if line.hasPrefix("# ") { Text(String(line.dropFirst(2))).font(.title.bold()) }
+                } else if line.hasPrefix("# ") {
+                    HStack(spacing: 4) {
+                        if i == 0 && note.meeting { ShortcutIcon(path: note.path) }
+                        Text(String(line.dropFirst(2))).font(.title.bold())
+                    }
+                }
                 else if line.hasPrefix("## ") { Text(String(line.dropFirst(3))).font(.title3.bold()).padding(.top, 6) }
                 else if line.isEmpty { Color.clear.frame(height: 2) }
                 else { Text((try? AttributedString(markdown: line)) ?? AttributedString(line)).lineSpacing(6).textSelection(.enabled) }

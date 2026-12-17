@@ -1,6 +1,7 @@
+import type { Shortcuts } from '../src/shared/shortcuts.ts'
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { defaults, favoriteNotes, relocate, type Preferences } from '../src/renderer/note-preferences.ts'
+import { defaults, mergeShortcuts, favoriteNotes, relocate, type Preferences } from '../src/renderer/note-preferences.ts'
 import { recentNotes } from '../src/shared/library.ts'
 
 test('favorites keep starred order, skipping absent notes before limiting independently of recent',()=>{
@@ -19,4 +20,10 @@ test('icons and favorites follow moves and nested folder renames and clear on tr
   assert.deepEqual(moved.favorites,['n.md','AA/n.md'])
   assert.equal(moved.icons['n.md'],'🚀')
   assert.deepEqual(relocate(moved,'n.md'),{...defaults(),favorites:['AA/n.md'],icons:{'AA/n.md':'⭐','B/a.md':'📍'}})
+})
+
+test('import keeps shared order and icons, omits device limits and adds local entries once',()=>{
+  const shared:Shortcuts={version:1,favorites:['a.md'],pins:['a.md'],icons:{'a.md':'⭐'}}
+  const merged=mergeShortcuts(shared,{...defaults(),favorites:['b.md','a.md'],icons:{'a.md':'💡','b.md':'🎯'}},new Set(['a.md','b.md']))
+  assert.deepEqual(merged,{version:1,favorites:['a.md','b.md'],pins:['a.md','b.md'],icons:{'a.md':'⭐','b.md':'🎯'}})
 })

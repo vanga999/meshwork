@@ -1,9 +1,8 @@
 import { z } from 'zod'
 import type { Note } from '../shared/library.ts'
 
-export const icons = ['⭐','📍','🗺️','🚀','💡','🎯','📌','🔥','❤️','✨','✅','🔖',
-  '📚','📖','📝','🗓️','📊','📈','💼','💻','🛠️','⚙️','🧪','🧩',
-  '🏠','🌱','🌏','☀️','🌙','☕','🎨','🎵','📷','✈️','🏃','🎁'] as const
+import { icons, type Shortcuts } from '../shared/shortcuts.ts'
+export { icons }
 export const limits = [3,5,10,20] as const
 const schema = z.object({
   favorites:z.array(z.string()),
@@ -38,4 +37,13 @@ export function relocate(prefs:Preferences,from:string,to?:string):Preferences {
     if (dest) icons[dest]=icon
   }
   return {...prefs,icons,favorites:[...new Set(prefs.favorites.map(rename).filter(p=>p!==undefined))]}
+}
+
+export function mergeShortcuts(shared:Shortcuts | undefined, local:Preferences, pins:Set<string>) {
+  return {
+    version:1 as const,
+    favorites:[...new Set([...(shared?.favorites ?? []),...local.favorites])],
+    pins:[...new Set([...(shared?.pins ?? []),...pins])],
+    icons:{...local.icons,...shared?.icons},
+  }
 }

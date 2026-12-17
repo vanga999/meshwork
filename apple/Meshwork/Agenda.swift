@@ -38,6 +38,8 @@ import EventKitUI
 }
 
 struct Settings: View {
+    @AppStorage("favoriteLimit") private var favoriteLimit = 5
+    @AppStorage("recentLimit") private var recentLimit = 5
     @EnvironmentObject var space: Workspace
     @EnvironmentObject var agenda: Agenda
     @Environment(\.dismiss) var dismiss
@@ -51,6 +53,15 @@ struct Settings: View {
                     Task { try? await Task.sleep(for: .milliseconds(400)); space.picking = true }
                 }.disabled(space.dirty || space.busy)
             }
+            Section {
+                Picker("收藏", selection: $favoriteLimit) {
+                    ForEach([3,5,10,20], id: \.self) { Text("\($0) 条").tag($0) }
+                }
+                Picker("最近", selection: $recentLimit) {
+                    ForEach([3,5,10,20], id: \.self) { Text("\($0) 条").tag($0) }
+                }
+            } header: { Text("文档展示数量") }
+              footer: { Text("数量和折叠状态仅保存在本机。收藏、图标和置顶与能访问文档库的人共享。") }
             sources(.event, "日历")
             sources(.reminder, "提醒事项")
         }.workspaceForm().navigationTitle("设置").toolbar { Button("完成") { dismiss() } }

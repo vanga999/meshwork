@@ -14,6 +14,7 @@ import './planner.css'
 
 type Row = { note: Note; item: Action }
 type Props = {
+  recentLimit:number
   icons:Record<string,string>
   syncing:boolean; calendarVersion:number; requestSync():void; syncError:string
   debugMode:boolean
@@ -138,7 +139,7 @@ function ScheduleDialog({ row: {note,item}, day, close, write }: { row: Row; day
   </DialogForm>
 }
 
-export function Planner({ icons, syncing, calendarVersion, requestSync, syncError, debugMode, trashNote, openTarget, openInbox, quick, setQuick, page, source, clearSource, draft, setDraft, library, tasks, openTask, openNote, delegate, write, promote, error, refresh, locked }: Props) {
+export function Planner({ recentLimit, icons, syncing, calendarVersion, requestSync, syncError, debugMode, trashNote, openTarget, openInbox, quick, setQuick, page, source, clearSource, draft, setDraft, library, tasks, openTask, openNote, delegate, write, promote, error, refresh, locked }: Props) {
   const tr=useText()
   const [today,setToday] = useState(() => dayKey())
   const [week,setWeek] = useState(false)
@@ -195,7 +196,7 @@ export function Planner({ icons, syncing, calendarVersion, requestSync, syncErro
   const inbox = page === 'inbox'
   const daily = page === 'today'
   const unscheduled = rows.filter(r => !r.item.done && matchesInbox(r.item,'Unscheduled'))
-  const recent = useMemo(()=>recentNotes(library?.notes ?? []),[library?.notes])
+  const recent = useMemo(()=>recentNotes(library?.notes ?? [],recentLimit),[library?.notes,recentLimit])
   const filtered = rows.filter(({item,note}) => {
     if (source) return library?.root === source.root && item.schedule?.id === source.id && (note.path === source.path || actionPaths.get(source.id) === note.path)
     if (inbox) return matchesInbox(item,filter) && (item.text+' '+noteLabel(note,debugMode)).toLowerCase().includes(query.trim().toLowerCase())

@@ -1,3 +1,4 @@
+import type { ShortcutSnapshot, shortcutWrite } from './shortcuts.ts'
 import type { Target, TargetWrite } from './targets.ts'
 import type { Board, BoardInfo, BoardTarget, BoardWrite } from './boards.ts'
 import { parseItem, type Action } from './planner.ts'
@@ -20,7 +21,7 @@ export const noteWrite = noteTarget.extend({
 })
 export type NoteWrite = z.infer<typeof noteWrite>
 export type Note = { path: string; revision: string; body: string; title?: string; tags?: string[]; modified: number }
-export type Library = { targets?: Target[]; root: string; folders: string[]; notes: Note[]; standalone?: Note[]; boards: BoardInfo[]; skipped: string[] }
+export type Library = { shortcuts?: ShortcutSnapshot; shortcutsUnavailable?:boolean; targets?: Target[]; root: string; folders: string[]; notes: Note[]; standalone?: Note[]; boards: BoardInfo[]; skipped: string[] }
 export function isStandalone(path:string) {
   return /(?:^|\/)[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.mwtask$/.test(path)
 }
@@ -41,6 +42,7 @@ export interface LibraryApi {
   saveBoard(input: BoardWrite): Promise<Board>
   boardPreview(input: BoardTarget): Promise<string>
   saveTarget(input:TargetWrite): Promise<Target>
+  saveShortcuts(input:z.infer<typeof shortcutWrite>):Promise<ShortcutSnapshot>
   loadLibrary(): Promise<Library>
   useCloudLibrary(): Promise<Library>
   changeLibrary(input:LibraryChange): Promise<Library>

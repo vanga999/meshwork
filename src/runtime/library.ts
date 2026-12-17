@@ -1,3 +1,4 @@
+import { shortcutFile, shortcuts, shortcutWrite } from '../shared/shortcuts.ts'
 import { z } from 'zod'
 import { imagePath, maxImageBytes, relocateImages } from '../shared/note-image.ts'
 import { readTargets, moveTargetLinks } from './targets.ts'
@@ -29,6 +30,34 @@ async function readDocument(root: string, path: string, limit = maxNoteBytes): P
     if (body.includes('\0') || bytes.length !== stat.size) throw new Error('Unreadable document. Refresh the library.')
     return { path, body, modified: stat.mtimeMs, revision: hash(body) }
   } finally { await file.close() }
+}
+
+async function readShortcuts(root:string) {
+  const pending = await lstat(join(root,'.'+shortcutFile+'.icloud')).catch(e=>{
+    if (e.code!=='ENOENT') throw e
+  })
+  if (pending) throw new Error('Download the shortcuts file first.')
+  const file = await readDocument(root,shortcutFile).catch(e=>{
+    if (e.code!=='ENOENT') throw e
+  })
+  if (file) return {revision:file.revision,data:shortcuts.parse(JSON.parse(file.body))}
+}
+
+export async function saveShortcuts(root:string,raw:unknown) {
+  const {root:expected,revision,data}=shortcutWrite.parse(raw)
+  if (root!==expected) throw new Error('Library changed.')
+  const body=JSON.stringify(data)+'\n'
+  if (Buffer.byteLength(body)>maxNoteBytes) throw new Error('Shortcut file too large.')
+  await directory(root)
+  const temp=join(root,'.'+randomUUID()+'.tmp')
+  const target=join(root,shortcutFile)
+  try {
+    if (revision) await writeFile(temp,body,{flag:'wx',mode:0o600,flush:true})
+    if (((await readShortcuts(root))?.revision ?? null)!==revision) throw new Error('Shortcuts changed. Refresh and retry.')
+    if (revision) await rename(temp,target)
+    else await writeFile(target,body,{flag:'wx',mode:0o600,flush:true})
+    return {data,revision:hash(body)}
+  } finally { if (revision) await unlink(temp).catch(()=>{}) }
 }
 
 export async function scanLibrary(root: string): Promise<Library> {
@@ -63,7 +92,10 @@ export async function scanLibrary(root: string): Promise<Library> {
     }
   }
   await walk('')
-  return { root, standalone:standalone.sort((a,b)=>b.modified-a.modified), targets:await readTargets(root,skipped), folders:folders.sort(), boards: boards.sort((a,b) => b.modified - a.modified), notes: notes.sort((a,b) => b.modified - a.modified), skipped }
+  const shared:Pick<Library,'shortcuts'|'shortcutsUnavailable'>={}
+  try { shared.shortcuts=await readShortcuts(root) }
+  catch { shared.shortcutsUnavailable=true }
+  return { root, ...shared, standalone:standalone.sort((a,b)=>b.modified-a.modified), targets:await readTargets(root,skipped), folders:folders.sort(), boards: boards.sort((a,b) => b.modified - a.modified), notes: notes.sort((a,b) => b.modified - a.modified), skipped }
 }
 
 function libraryParts(root: string, input: { root: string; path: string }) {
