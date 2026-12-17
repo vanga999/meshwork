@@ -7,7 +7,7 @@ private final class ScheduleToken: NSTextAttachment {
     init(source: String) {
         self.source = source
         super.init(data: nil, ofType: nil)
-        image = UIImage(systemName: "clock.fill")?.withTintColor(.systemBlue, renderingMode: .alwaysOriginal)
+        image = UIImage(systemName: "clock.fill")?.withTintColor(UIColor(MW.accent), renderingMode: .alwaysOriginal)
         bounds = CGRect(x: 0, y: -2, width: 16, height: 16)
     }
     required init?(coder: NSCoder) { nil }
@@ -15,7 +15,9 @@ private final class ScheduleToken: NSTextAttachment {
 
 enum MarkdownCodec {
     static var attributes: [NSAttributedString.Key:Any] {
-        [.font: UIFont.preferredFont(forTextStyle: .body), .foregroundColor: UIColor.label]
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = 4
+        return [.font: UIFont.preferredFont(forTextStyle: .body), .foregroundColor: UIColor(MW.ink), .paragraphStyle: paragraph]
     }
 
     static func display(_ text: String) -> NSAttributedString {
@@ -36,7 +38,27 @@ enum MarkdownCodec {
             let source = (text as NSString).substring(with: range)
             result.replaceCharacters(in: range, with: NSAttributedString(attachment: ScheduleToken(source: source)))
         }
+        styleHeadings(result, range: NSRange(location: 0, length: result.length))
         return result
+    }
+
+    // Apply display attributes only. Never replace user input or attachment ranges.
+    static func styleHeadings(_ text: NSMutableAttributedString, range: NSRange) {
+        let source = text.string as NSString
+        var start = range.location
+        while start < NSMaxRange(range) {
+            let line = source.lineRange(for: NSRange(location: start, length: 0))
+            guard line.length > 0 else { break }
+            let sample = source.substring(with: NSRange(location: start, length: min(4, line.length)))
+            if let prefix = ["# ", "## ", "### "].first(where: { sample.hasPrefix($0) }) {
+                let style: UIFont.TextStyle = prefix == "# " ? .title1 : prefix == "## " ? .title3 : .headline
+                let font = UIFont.boldSystemFont(ofSize: UIFont.preferredFont(forTextStyle: style).pointSize)
+                text.addAttribute(.font, value: font, range: line)
+                text.addAttributes([.foregroundColor: UIColor(MW.accent), .font: UIFont.preferredFont(forTextStyle: .caption1)],
+                                   range: NSRange(location: start, length: prefix.count))
+            }
+            start = NSMaxRange(line)
+        }
     }
 
     static func markdown(_ value: NSAttributedString) -> String {
@@ -56,6 +78,13 @@ struct MarkdownField: UIViewRepresentable {
         var last = ""
         init(_ parent: MarkdownField) { self.parent = parent }
         func textViewDidChange(_ view: UITextView) {
+            if view.markedTextRange == nil, view.selectedRange.location <= view.textStorage.length {
+                let line = (view.textStorage.string as NSString).lineRange(for: view.selectedRange)
+                view.textStorage.beginEditing()
+                view.textStorage.addAttributes(MarkdownCodec.attributes, range: line)
+                MarkdownCodec.styleHeadings(view.textStorage, range: line)
+                view.textStorage.endEditing()
+            }
             last = MarkdownCodec.markdown(view.attributedText)
             parent.text = last
             view.typingAttributes = MarkdownCodec.attributes

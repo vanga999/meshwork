@@ -38,6 +38,8 @@ export function PersonalSettings({ libraryRoot, language, previewLanguage, libra
   const [debugMode,setDebugMode] = useState(profile.debugMode)
   const [nickname, setNickname] = useState(profile.nickname)
   const avatar = useAvatarPicker(profile.avatar)
+  const libraryProfile = profile.libraryProfile
+  const [publish,setPublish] = useState(libraryProfile?.publish ?? false)
 
   return <div className="content-page personal-settings">
     <form className="form preferences" onSubmit={async event => {
@@ -47,7 +49,8 @@ export function PersonalSettings({ libraryRoot, language, previewLanguage, libra
       setError('')
       const taskCalendar=syncEnabled && draft.events.includes(sync.calendar)
         ? {root:libraryRoot,calendar:sync.calendar,minutes:sync.minutes} : undefined
-      try { await save({ taskCalendar, nickname, avatar: avatar.value(), debugMode, notchEnabled }, appearance, draft) }
+      try { await save({ taskCalendar, nickname, avatar: avatar.value(), debugMode, notchEnabled,
+        libraryProfile:libraryProfile && {...libraryProfile,publish} }, appearance, draft) }
       catch (e) { setError(errorMessage(e)) }
       finally { setBusy(false) }
     }}>
@@ -58,6 +61,17 @@ export function PersonalSettings({ libraryRoot, language, previewLanguage, libra
           <AvatarPicker picker={avatar} fileLabel={tr("Profile image")} preview={<ProfileAvatar avatar={avatar.avatar} />} />
           <label>{tr("Nickname")}<input value={nickname} maxLength={nicknameLimit} required autoComplete="nickname" onChange={(event) => setNickname(event.target.value)} /></label>
         </div>
+        {libraryProfile && (libraryProfile.unavailable
+          ? <small className="muted">{tr("Library profile unavailable. Only local settings can be saved.")}</small>
+          : <div>
+            {libraryProfile.publish ? <strong>{tr("Profile synced through this library")}</strong> :
+              <label className="checkbox-label">
+                <input type="checkbox" checked={publish} disabled={busy || libraryProfile.root!==libraryRoot}
+                  onChange={event=>setPublish(event.target.checked)}/>
+                {tr("Save nickname and avatar in this library")}
+              </label>}
+            <small className="muted">{tr("Choose the same iCloud Drive folder on all devices. Anyone with folder access can see this profile.")}</small>
+          </div>)}
       </section>
       <section className="theme-row" aria-labelledby="appearance-title">
         <h3 id="appearance-title">{tr("Appearance")}</h3>
@@ -109,7 +123,7 @@ export function PersonalSettings({ libraryRoot, language, previewLanguage, libra
         <small className="muted">{tr("Show the Inbox folder in the sidebar, note IDs and deletion details.")}</small>
       </section>
       <footer className="form-footer">
-        {error && <p className="form-error" role="alert">{error}</p>}
+        {error && <p className="form-error" role="alert">{tr(error)}</p>}
         <button type="button" className="button secondary" disabled={busy} onClick={close}>{tr("Cancel")}</button>
         <button type="submit" className="button primary" disabled={busy || avatar.pending}>{busy ? tr("Saving…") : tr("Save changes")}</button>
       </footer>
