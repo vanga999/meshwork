@@ -7,7 +7,7 @@ import { appleKinds, AppleSelections } from './apple-settings.tsx'
 import { monthItems, type MonthItem } from '../shared/month.ts'
 import { CalendarEditor, type CalendarDraft } from './calendar-editor.tsx'
 import { AppleAgenda, useAgenda } from './apple-agenda.tsx'
-import { deleteItemBody, inboxFilters, matchesInbox, type InboxFilter, movePlan, dayStripStart, shiftDay, weekGrid, taskCapture, dayKey, type ItemSource, monthGrid, onDate, outstanding, reschedule, reviewedBody, type Action, type PlannerPage } from '../shared/planner.ts'
+import { deleteItemBody, inboxFilters, matchesInbox, type InboxFilter, movePlan, dayStripStart, pageDayStrip, shiftDay, weekGrid, taskCapture, dayKey, type ItemSource, monthGrid, onDate, outstanding, reschedule, reviewedBody, type Action, type PlannerPage } from '../shared/planner.ts'
 import { canReviewTask, type Task } from '../shared/workflow.ts'
 import { DialogForm, errorMessage } from './forms.tsx'
 import './planner.css'
@@ -326,8 +326,8 @@ export function Planner({ icons, syncing, calendarVersion, requestSync, syncErro
         <button className={week ? 'selected' : ''} onClick={() => setWeek(true)}>{tr("Week")}</button></div>}
         {daily && <>
           <button className="button secondary" onClick={resetDay}>{tr("Today")}</button>
-          <button className="icon-button" aria-label={tr("Previous day")} onClick={() => selectDay(offset-1)}><ChevronLeft size={16}/></button>
-          <button className="icon-button" aria-label={tr("Next day")} onClick={() => selectDay(offset+1)}><ChevronRight size={16}/></button>
+          <button className="icon-button" aria-label={tr("Previous date range")} onClick={() => setStrip(current => pageDayStrip(current,-1))}><ChevronLeft size={16}/></button>
+          <button className="icon-button" aria-label={tr("Next date range")} onClick={() => setStrip(current => pageDayStrip(current,1))}><ChevronRight size={16}/></button>
           {compact && <button className="icon-button" aria-label={tr("Show inbox")} onClick={() => setCompact(false)}><Inbox size={16}/></button>}
         </>}
       </div>

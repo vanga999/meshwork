@@ -1,0 +1,25 @@
+<!doctype html><meta charset="utf-8"><title>Meshwork · 图标提案</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#efeeeb;color:#252426;font:15px -apple-system,BlinkMacSystemFont,sans-serif}main{max-width:1160px;padding:40px;margin:auto}header,footer,.row,.name{display:flex;align-items:center;justify-content:space-between}header{margin-bottom:28px}h1{margin:0;font-size:29px;letter-spacing:-1px}small,footer{color:#777571;font-size:13px}section{display:grid;grid-template-columns:repeat(4,1fr);gap:14px}article{border-radius:22px;background:#fffefa;overflow:hidden}.name{padding:20px 22px 0;font-size:18px;font-weight:650}.name span{color:#918d87;font:500 14px monospace}.hero{height:248px;display:grid;place-items:center}.dock{display:block;filter:drop-shadow(0 2px 1px #17120825) drop-shadow(0 7px 8px #17120817)}.row{padding:18px 24px;justify-content:center;gap:23px;background:linear-gradient(130deg,#dee1e4,#eee8e2);height:102px}.brand{height:66px;background:#18181a;color:#f5f4f4;display:flex;align-items:center;justify-content:center;gap:7px;font-weight:650;letter-spacing:-.025em}footer{margin-top:20px}button{font:inherit;border:0;background:none;color:inherit;cursor:pointer;padding:6px}button:hover{text-decoration:underline}body.dark{background:#121214;color:white}.dark article{background:#252529}.dark .row{background:linear-gradient(130deg,#393941,#514745)}.dark small,.dark footer{color:#bbb}@media(max-width:950px){section{grid-template-columns:repeat(2,1fr)}}@media(max-width:540px){main{padding:16px}section{grid-template-columns:1fr}small{display:none}}
+</style>
+<main><header><h1>Meshwork</h1><small>macOS &nbsp; / &nbsp; Dock 与侧栏图标</small></header><section></section><footer><span>Dock 预览 &nbsp; 64 · 40 · 24 px　 /　侧栏 18 px</span><button onclick="document.body.classList.toggle('dark')">切换深浅背景 ◐</button></footer></main>
+<script>
+const designs=[
+['折带','#ff886b','#ff553f','#fffaf1','#f5644b',
+`<path fill="currentColor" d="M15 74 23 30Q24 24 30 24H40L50 47 61 24H77L85 74H68L64 48 55 68H45L35 48 31 74Z"/>`,
+`<path fill="#bd3029" d="M30 24H40L58 62 55 68H45Z"/><path fill="#ffceaa" d="M45 68 61 24H76L55 68Z"/><path fill="currentColor" d="M15 74 23 30Q24 24 30 24H40L31 74ZM61 24H72Q77 24 78 30L85 74H68Z"/>`],
+['织结','#393844','#15151e','#ff996f','#ff8967',
+`<g fill="none" stroke="currentColor" stroke-width="13" stroke-linecap="round" transform="rotate(35 50 50)"><path d="M37 25V75M63 25V75"/><path d="M25 37H75M25 63H75" stroke="ACCENT"/><path d="M37 28V46M63 54V72" stroke-linecap="butt"/></g>`],
+['叠页','#fffefa','#ece8e1','#ff7352','#ff8d70',
+`<path fill="currentColor" d="M19 35 50 19 81 35 50 51Z M19 50 29 45 50 56 71 45 81 50 50 66Z M19 65 29 60 50 71 71 60 81 65 50 81Z"/>`,
+`<g stroke-linejoin="round" stroke-width="6"><path fill="#372e36" stroke="#372e36" d="M21 64 50 49 79 64 50 79Z"/><path fill="#ffad61" stroke="#ffad61" d="M21 49 50 34 79 49 50 64Z"/><path fill="currentColor" stroke="currentColor" d="M21 34 50 19 79 34 50 49Z"/></g>`],
+['飞梭','#5888ff','#4334c6','#fff','#8faaff',
+`<path fill="currentColor" d="M16 52Q14 49 19 47L78 21Q83 19 81 25L59 80Q57 85 54 81L42 62 64 38 36 57Z"/><circle fill="ACCENT" cx="28" cy="72" r="8"/>`]
+]
+function svg(i,n,sidebar=false){
+const [name,top,bottom,ink,tint,flat,full]=designs[i],id='g'+i+'_'+n
+const outline='M50 1C70 1 81 1 90 10S99 30 99 50 99 81 90 90 70 99 50 99 19 99 10 90 1 70 1 50 1 19 10 10 30 1 50 1Z'
+return `<svg xmlns="http://www.w3.org/2000/svg" class="${sidebar?'':'dock'}" width="${n}" height="${n}" viewBox="${sidebar?'12 12 76 76':'0 0 100 100'}" color="${sidebar?tint:ink}">${sidebar?'':`<defs><linearGradient id="${id}" x2="0" y2="1"><stop stop-color="${top}"/><stop offset="1" stop-color="${bottom}"/></linearGradient></defs><path d="${outline}" fill="url(#${id})" stroke="#0001" stroke-width=".6"/><path d="${outline}" transform="translate(1 1) scale(.98)" fill="none" stroke="#ffffff38" stroke-width=".75"/>`}${(sidebar?flat:full||flat).replaceAll('ACCENT',sidebar?'currentColor':i===1?'#ffe3bc':'#7fe7ff')}</svg>`
+}
+document.querySelector('section').innerHTML=designs.map(([title],i)=>`<article><div class="name">${title}<span>${'ABCD'[i]}</span></div><div class="hero">${svg(i,178)}</div><div class="row">${[64,40,24].map(n=>svg(i,n)).join('')}</div><div class="brand">${svg(i,18,true)}Meshwork</div></article>`).join('')
+</script>

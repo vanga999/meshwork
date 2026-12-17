@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import { recentNotes, actions, toggleAction, noteTitle, noteLabel, sidebarFolders } from '../src/shared/library.ts'
-import { dayStripStart, deleteItemBody, inboxFilters, matchesInbox, capture, dayKey, inboxPath, monthGrid, onDate, outstanding, reschedule, reviewedBody } from '../src/shared/planner.ts'
+import { pageDayStrip, shiftDay, dayStripStart, deleteItemBody, inboxFilters, matchesInbox, capture, dayKey, inboxPath, monthGrid, onDate, outstanding, reschedule, reviewedBody } from '../src/shared/planner.ts'
 import { taskInputSchema } from '../src/shared/workflow.ts'
 
 test('captured items round-trip without leaking planning metadata into task text', () => {
@@ -115,6 +115,21 @@ test('Inbox identifiers and the sidebar shortcut are visible only in debug mode'
   const folders=['Inbox/','training/','training/Inbox/']
   assert.deepEqual(sidebarFolders(folders),folders.slice(1))
   assert.deepEqual(sidebarFolders(folders,true),folders)
+})
+
+test('Today pages by a full row and preserves the selected column', () => {
+  for (const count of [7,9,12]) {
+    for (const offset of [0,3,count-1]) {
+      const strip = {start:0,offset,count}
+      const next = pageDayStrip(strip,1)
+      assert.deepEqual(next,{start:count,offset:offset+count,count})
+      assert.deepEqual(pageDayStrip(next,-1),strip)
+      assert.deepEqual(pageDayStrip(strip,-1),{start:-count,offset:offset-count,count})
+    }
+  }
+  const next = pageDayStrip({start:0,offset:0,count:12},1)
+  assert.equal(shiftDay('2026-12-16',next.start),'2026-12-28')
+  assert.equal(shiftDay('2026-12-16',next.start+next.count-1),'2027-01-08')
 })
 
 test('Today keeps dates in place until selection leaves the visible strip', () => {

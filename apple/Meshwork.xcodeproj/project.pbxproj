@@ -142,6 +142,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = YFD5DAZ5K8;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "显示和编辑你的日程，并从会议创建笔记。";
 				INFOPLIST_KEY_NSCameraUsageDescription = "拍照并插入当前笔记。";
@@ -168,6 +169,7 @@
 				CODE_SIGN_IDENTITY = "Apple Development";
 				CODE_SIGN_STYLE = Automatic;
 				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = YFD5DAZ5K8;
 				GENERATE_INFOPLIST_FILE = YES;
 				INFOPLIST_KEY_NSCalendarsFullAccessUsageDescription = "显示和编辑你的日程，并从会议创建笔记。";
 				INFOPLIST_KEY_NSCameraUsageDescription = "拍照并插入当前笔记。";

@@ -89,7 +89,7 @@ Notes autosave locally. The **Saving…** indicator stays in place while you typ
 
 ## Personal planner
 
-A dot under a date in **Today** marks a local plan, deadline, connected calendar event or open reminder. Selecting a visible date keeps the strip in place. Click **Today** to return to the current day.
+A dot under a date in **Today** marks a local plan, deadline, connected calendar event or open reminder. Selecting a visible date keeps the strip in place. The arrows move one full row at a time and keep the same column selected. Click **Today** to return to the current day.
 
 **Today** opens by default with today's plans, due and outstanding items, active runs and tasks requiring attention. **Inbox** opens on **Scheduled** for actions with a plan or deadline. Choose **Unscheduled** for undated actions or **All** for both. In Today and Inbox, press Enter or click Add to save just the task as a .mwtask file under Inbox. Choose Create document on the right of the task row, just before Schedule, to create and open a linked Markdown note. Checking an item marks it complete and can be undone. The trash button deletes the selected line after confirmation. A standalone capture with no other content goes to Trash. Linked agent tasks are retained. Use the clock to set a planned day, local start time and separate deadline. **Calendar** displays these dates by month and day, without automatically running tasks.
 

@@ -117,6 +117,11 @@ export function dayStripStart(start:number,selected:number,count:number) {
   return Math.max(selected-count+1,Math.min(start,selected))
 }
 
+export function pageDayStrip(strip:{start:number;offset:number;count:number},direction:-1|1) {
+  const delta = direction * strip.count
+  return {...strip,start:strip.start+delta,offset:strip.offset+delta}
+}
+
 export function shiftDay(day:string, offset:number) {
   const date = new Date(day+'T12:00:00')
   date.setDate(date.getDate()+offset)
