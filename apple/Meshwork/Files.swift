@@ -1,0 +1,174 @@
+import Foundation
+
+struct Inventory {
+    var notes = [Note]()
+    var folders = [String]()
+    var unavailable = [String]()
+}
+
+actor Files {
+    let root: URL
+    private let fm = FileManager.default
+    private let scoped: Bool
+    private let limit = 1024 * 1024
+
+    init(_ url: URL) {
+        root = url
+        scoped = url.startAccessingSecurityScopedResource()
+    }
+    deinit { if scoped { root.stopAccessingSecurityScopedResource() } }
+
+    private func location(_ path: String, create: Bool = false) throws -> URL {
+        var url = root
+        let parts = path.components(separatedBy: "/")
+        guard path.utf16.count <= 1024, !parts.contains(where: {
+            $0.isEmpty || $0.hasPrefix(".") || $0 == "node_modules" || $0.contains(":") || $0.contains("\\") ||
+            $0.rangeOfCharacter(from: .controlCharacters) != nil || $0.trimmingCharacters(in: .whitespacesAndNewlines) != $0
+        }) else {
+            throw Problem.message("无效路径")
+        }
+        for (i, part) in parts.enumerated() {
+            url.appendPathComponent(part)
+            if create && i < parts.count - 1 && !fm.fileExists(atPath: url.path) {
+                try fm.createDirectory(at: url, withIntermediateDirectories: false)
+            }
+            if (try? fm.destinationOfSymbolicLink(atPath: url.path)) != nil {
+                throw Problem.message("不支持符号链接")
+            }
+        }
+        return url
+    }
+
+    private func coordinated<T>(_ url: URL, writing: Bool, _ block: @escaping (URL) throws -> T) throws -> T {
+        var error: NSError?
+        var result: Result<T,Error>?
+        let coordinator = NSFileCoordinator()
+        let access: (URL) -> Void = { current in result = Result { try block(current) } }
+        if writing {
+            coordinator.coordinate(writingItemAt: url, options: [], error: &error, byAccessor: access)
+        } else {
+            coordinator.coordinate(readingItemAt: url, options: [], error: &error, byAccessor: access)
+        }
+        if let result { return try result.get() }
+        throw error ?? CocoaError(.fileReadUnknown) as NSError
+    }
+
+    private func read(_ url: URL, bytes: Int) throws -> Data {
+        let info = try url.resourceValues(forKeys: [.fileSizeKey,.isRegularFileKey,.ubiquitousItemHasUnresolvedConflictsKey])
+        guard info.isRegularFile == true, info.ubiquitousItemHasUnresolvedConflicts != true, (info.fileSize ?? 0) <= bytes else {
+            throw Problem.message("文件过大、存在冲突或不可读")
+        }
+        let data = try Data(contentsOf: url)
+        guard data.count <= bytes else { throw Problem.message("文件过大") }
+        return data
+    }
+
+    func scan() throws -> Inventory {
+        var result = Inventory()
+        var remaining = 32 * limit
+        let keys: Set<URLResourceKey> = [.isDirectoryKey,.isSymbolicLinkKey,.contentModificationDateKey,.ubiquitousItemDownloadingStatusKey]
+        func visit(_ folder: URL, prefix: String) throws {
+            let urls = try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys))
+            for url in urls {
+                let name = url.lastPathComponent
+                let path = prefix + name
+                do {
+                    if name.hasPrefix(".") {
+                        if name.hasSuffix(".md.icloud") || name.hasSuffix(".mwtask.icloud") {
+                            let target = folder.appendingPathComponent(String(name.dropFirst().dropLast(7)))
+                            try? fm.startDownloadingUbiquitousItem(at: target)
+                            result.unavailable.append(path)
+                        }
+                        continue
+                    }
+                    let info = try url.resourceValues(forKeys: keys)
+                    if info.isSymbolicLink == true || name == "node_modules" { continue }
+                    if info.isDirectory == true {
+                        result.folders.append(path)
+                        try visit(url, prefix: path + "/")
+                        continue
+                    }
+                    guard name.lowercased().hasSuffix(".md") || name.hasSuffix(".mwtask") else { continue }
+                    guard remaining > 0 && result.notes.count < 4000 else {
+                        result.unavailable.append(path)
+                        continue
+                    }
+                    if info.ubiquitousItemDownloadingStatus == .notDownloaded {
+                        try? fm.startDownloadingUbiquitousItem(at: url)
+                        result.unavailable.append(path)
+                        continue
+                    }
+                    let data = try coordinated(url, writing: false) { try self.read($0, bytes: self.limit) }
+                    guard let raw = String(data: data, encoding: .utf8), !raw.contains("\0") else { throw Problem.message("编码无效") }
+                    let note = Note(path, raw, modified: info.contentModificationDate ?? .distantPast)
+                    if note.standalone && (note.tasks.count != 1 || note.tasks.first?.schedule?.id != String(name.dropLast(7))) {
+                        throw Problem.message("待办格式无效")
+                    }
+                    result.notes.append(note)
+                    remaining -= data.count
+                } catch { result.unavailable.append(path) }
+            }
+        }
+        try visit(root, prefix: "")
+        result.notes.sort { $0.modified > $1.modified }
+        return result
+    }
+
+    func save(_ path: String, text: String, original: String? = nil) throws -> Note {
+        guard path.lowercased().hasSuffix(".md") || path.hasSuffix(".mwtask"),
+              !text.contains("\0"), text.utf8.count <= limit else { throw Problem.message("请使用 1 MiB 以内的 Markdown 或待办文件。") }
+        let url = try location(path, create: original == nil)
+        try coordinated(url, writing: true) { current in
+            if let original {
+                guard try self.read(current, bytes: self.limit) == Data(original.utf8) else {
+                    throw Problem.message("文件已在其他位置修改。已保留原文件，请另存副本。")
+                }
+                try Data(text.utf8).write(to: current, options: .atomic)
+            } else {
+                let placeholder = current.deletingLastPathComponent().appendingPathComponent("." + current.lastPathComponent + ".icloud")
+                guard !self.fm.fileExists(atPath: placeholder.path) else { throw Problem.message("请等待 iCloud 下载完成。") }
+                try Data(text.utf8).write(to: current, options: .withoutOverwriting)
+            }
+        }
+        return Note(path, text)
+    }
+
+    func promote(_ note: Note) throws -> Note {
+        guard note.standalone, note.tasks.count == 1, let task = note.tasks.first,
+              let id = task.schedule?.id, note.filename == id + ".mwtask" else {
+            throw Problem.message("待办来源无效")
+        }
+        let source = try location(note.path)
+        let slug = task.title.replacing(#/[^\p{L}\p{N}_ -]+/#, with: " ")
+            .replacing(#/ +/#, with: " ").trimmingCharacters(in: .whitespaces)
+        let name = slug.isEmpty ? "Note" : String(slug.prefix(32))
+        let path = "Inbox/\(stamp(.now)) \(name) \(id.prefix(8)).md"
+        let raw = try note.rendered(note.body, title: task.title)
+        guard try coordinated(source, writing: false, { try self.read($0, bytes: self.limit) }) == Data(note.raw.utf8)
+        else { throw Problem.message("待办已变化，请刷新。") }
+        let saved = try save(path, text: raw)
+        do {
+            try coordinated(source, writing: true) { url in
+                guard try self.read(url, bytes: self.limit) == Data(note.raw.utf8) else {
+                    throw Problem.message("待办已变化")
+                }
+                try self.fm.removeItem(at: url)
+            }
+        } catch {
+            throw Problem.message("文档已创建，但原待办有变化或无法移除。已保留两份，请检查收件箱。")
+        }
+        return saved
+    }
+
+    func addImage(_ data: Data) throws -> String {
+        guard data.count <= 20 * limit else { throw Problem.message("图片不能超过 20 MiB") }
+        let path = "assets/image-" + uid() + ".png"
+        try coordinated(location(path, create: true), writing: true) { try data.write(to: $0, options: .withoutOverwriting) }
+        return path
+    }
+
+    func image(_ path: String) throws -> Data {
+        guard path.wholeMatch(of: #/assets\/image-[a-f0-9-]+\.png/#) != nil else { throw Problem.message("图片路径无效") }
+        return try coordinated(location(path), writing: false) { try self.read($0, bytes: self.limit * 20) }
+    }
+}
