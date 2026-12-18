@@ -331,6 +331,23 @@ struct Editor: View {
         _edit = State(initialValue: note.body.isEmpty)
     }
 
+    @ViewBuilder private var taskOrigin: some View {
+        if let id = base.taskDocumentID {
+            let matches = space.inventory.notes.filter { $0.standalone && $0.filename == id + ".mwtask" }
+            if matches.count == 1, let note = matches.first, let item = note.tasks.first, let schedule = item.schedule {
+                let detail = [schedule.plan, schedule.time, schedule.due.map { "截止 " + $0 }, item.done ? "已完成" : "未完成"]
+                    .compactMap { $0 }.joined(separator: " · ")
+                Button { sourceTask = RowTask(note: note, item: item) } label: {
+                    Label("任务 · " + detail, systemImage: "checklist")
+                }.font(.caption).disabled(space.dirty || saving)
+                    .sheet(item: $sourceTask) { row in NavigationStack { TaskForm(row: row) }.errors() }
+            } else {
+                Label("任务 · 来源任务暂不可用", systemImage: "checklist").font(.caption).foregroundStyle(.secondary)
+            }
+        }
+    }
+    @State private var sourceTask: RowTask?
+
     var recovery: URL {
         let path = (space.files?.root.path ?? "") + "/" + note.path
         let hash = SHA256.hash(data: Data(path.utf8)).map { String(format:"%02x",$0) }.joined()
@@ -385,6 +402,7 @@ struct Editor: View {
                         TextField("标题", text: $draft.title).font(.title2.bold())
                     }
                 }
+                taskOrigin
                 TextField("标签，用逗号分隔", text: $draft.tags).font(.subheadline)
                 Divider()
                 MarkdownField(text: $draft.text) {
@@ -420,6 +438,7 @@ struct Editor: View {
                                 Text(draft.title).font(.title.bold())
                             }
                         }
+                        taskOrigin
                         if !draft.tags.isEmpty { Text(draft.tags).font(.caption).foregroundStyle(.secondary) }
                         MarkdownReader(note: base)
                     }.frame(maxWidth: .infinity, alignment: .leading)

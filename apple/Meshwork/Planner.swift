@@ -185,7 +185,8 @@ struct TaskRow: View {
                 }.padding(.vertical, 8).frame(maxWidth: .infinity, minHeight: 46, alignment: .leading).contentShape(Rectangle())
             }.buttonStyle(.plain)
             if row.note.standalone {
-                IconAction(name: "创建关联文档", icon: "doc.badge.plus") {
+                let linked = space.documents.contains { $0.taskDocumentID != nil && $0.taskDocumentID == row.item.schedule?.id }
+                IconAction(name: linked ? "打开关联文档" : "创建关联文档", icon: linked ? "doc.text" : "doc.badge.plus") {
                     guard let store = space.files else { return }
                     promoting = true
                     Task {

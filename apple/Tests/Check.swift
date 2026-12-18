@@ -88,7 +88,10 @@ import Foundation
         try require(scan.notes.first(where: \.standalone)?.tasks.first?.schedule == s,"standalone")
         let promoted = try await store.promote(scan.notes.first(where: \.standalone)!)
         let next = try await store.scan()
-        try require(promoted.title == "验证" && promoted.tasks.first?.schedule == s &&
-                    !next.notes.contains(where: \.standalone) && next.notes.count == 2, "promote standalone")
+        try require(promoted.title == "验证" && promoted.body.isEmpty && promoted.taskDocumentID == s.id &&
+                    next.notes.first(where: \.standalone)?.tasks.first?.schedule == s && next.notes.count == 3, "link standalone")
+        let editedDocument = try await store.save(promoted.path, text: promoted.rendered("- [ ] 跟进", title: "讨论纪要"), original: promoted.raw)
+        let reopened = try await store.promote(next.notes.first(where: \.standalone)!)
+        try require(reopened.raw == editedDocument.raw && reopened.tasks.count == 1 && reopened.title == "讨论纪要", "open linked document")
     }
 }

@@ -284,25 +284,18 @@ actor Files {
             throw Problem.message("待办来源无效")
         }
         let source = try location(note.path)
-        let slug = task.title.replacing(#/[^\p{L}\p{N}_ -]+/#, with: " ")
-            .replacing(#/ +/#, with: " ").trimmingCharacters(in: .whitespaces)
-        let name = slug.isEmpty ? "Note" : String(slug.prefix(32))
-        let path = "Inbox/\(stamp(.now)) \(name) \(id.prefix(8)).md"
-        let raw = try note.rendered(note.body, title: task.title)
         guard try coordinated(source, writing: false, { try self.read($0, bytes: self.limit) }) == Data(note.raw.utf8)
         else { throw Problem.message("待办已变化，请刷新。") }
-        let saved = try save(path, text: raw)
-        do {
-            try coordinated(source, writing: true) { url in
-                guard try self.read(url, bytes: self.limit) == Data(note.raw.utf8) else {
-                    throw Problem.message("待办已变化")
-                }
-                try self.fm.removeItem(at: url)
-            }
-        } catch {
-            throw Problem.message("文档已创建，但原待办有变化或无法移除。已保留两份，请检查收件箱。")
-        }
-        return saved
+        let inventory = try scan()
+        let matches = inventory.notes.filter { $0.taskDocumentID == id }
+        guard matches.count <= 1 else { throw Problem.message("该任务关联了多篇文档，请检查文档库。") }
+        if let existing = matches.first { return existing }
+        let name = "task-\(id).md"
+        guard !inventory.unavailable.contains(where: { $0.hasSuffix(name) || $0.hasSuffix(name + ".icloud") })
+        else { throw Problem.message("请等待 iCloud 下载完成。") }
+        var title = task.title
+        while title.utf16.count > 1024 { title.removeLast() }
+        return try save("Inbox/" + name, text: note.rendered("", title: title))
     }
 
     func addImage(_ data: Data) throws -> String {
