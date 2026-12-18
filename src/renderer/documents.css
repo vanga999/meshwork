@@ -216,3 +216,7 @@ button[data-autosaving]:disabled { opacity:1 }
   .docs-head > div:first-child { flex-basis:100% }
   .docs-head .docs-save-status { margin-right:auto }
 }
+
+.task-origin { display:flex; align-items:center; align-self:flex-start; flex-wrap:wrap; gap:8px; border:0; padding:0; background:none; color:var(--muted); font-size:12px }
+.task-origin strong { display:flex; align-items:center; gap:5px; padding:3px 8px; border-radius:6px; background:var(--raised); color:var(--ink); font-weight:550 }
+.task-origin:hover:enabled,.task-origin:hover:enabled strong { color:var(--accent) }

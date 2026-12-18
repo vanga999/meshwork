@@ -26,6 +26,26 @@ export function isStandalone(path:string) {
   return /(?:^|\/)[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}\.mwtask$/.test(path)
 }
 
+// The filename survives folder moves and edits to the visible title or Markdown.
+export function taskDocumentId(path:string) {
+  return /(?:^|\/)task-([a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12})\.md$/.exec(path)?.[1]
+}
+
+export function taskDocument(library:Library,id:string) {
+  const matches=library.notes.filter(n=>taskDocumentId(n.path)===id)
+  if (matches.length>1) throw new Error('Multiple documents are linked to this task.')
+  return matches[0]
+}
+
+export function documentTask(library:Library,path:string) {
+  const id=taskDocumentId(path)
+  if (!id) return
+  const sources=library.standalone?.filter(n=>n.path.split('/').at(-1)===id+'.mwtask')
+  if (sources?.length!==1) return
+  const [task]=actions(sources[0].body)
+  if (task?.schedule?.id===id) return {task,source:{root:library.root,path:sources[0].path,id,text:task.text}}
+}
+
 export function plannerSources(library?:Library) {
   return library ? [...library.notes,...library.standalone ?? []] : []
 }
@@ -158,7 +178,7 @@ export const libraryChange = z.discriminatedUnion('kind',[
   z.object({kind:z.literal('create'),root:z.string(),path:z.string().max(1024)}),
   z.object({kind:z.literal('rename'),root:z.string(),path:z.string().max(1024),name:z.string().max(255)}),
   z.object({kind:z.literal('remove'),root:z.string(),path:z.string().max(1024)}),
-  noteTarget.extend({kind:z.literal('promote'),day:z.iso.date()}),
+  noteTarget.extend({kind:z.literal('promote')}),
   noteTarget.extend({kind:z.literal('move'),folder:z.string().max(1024)}),
 ])
 export type LibraryChange = z.infer<typeof libraryChange>

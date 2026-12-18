@@ -118,6 +118,11 @@ struct Note: Identifiable {
     var folder: String { (path as NSString).deletingLastPathComponent }
     var filename: String { (path as NSString).lastPathComponent }
     var standalone: Bool { path.hasSuffix(".mwtask") }
+    var taskDocumentID: String? {
+        guard let match = filename.wholeMatch(of: #/task-([a-f0-9-]{36})\.md/#),
+              UUID(uuidString: String(match.1)) != nil else { return nil }
+        return String(match.1)
+    }
     // Match desktop recentNotes: legacy Inbox task captures are not documents.
     var isRecentNote: Bool {
         if standalone { return false }

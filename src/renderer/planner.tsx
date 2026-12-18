@@ -1,8 +1,8 @@
 import { useText } from './language.ts'
 import { needsReview } from '../shared/targets.ts'
 import { useContext, useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowUpRight, CheckCheck, Clock3, CircleDashed, Inbox, CalendarClock, ChevronLeft, ChevronRight, FilePlus2, FileText, Play, Plus, RefreshCw, Trash2 } from 'lucide-react'
-import { recentNotes, plannerSources, isStandalone, noteTitle, noteLabel, actions, toggleAction, type Library, type Note } from '../shared/library.ts'
+import { ArrowUpRight, CheckCheck, Clock3, CircleDashed, Ellipsis, Inbox, CalendarClock, ChevronLeft, ChevronRight, FilePlus2, FileText, Play, Plus, RefreshCw, Trash2 } from 'lucide-react'
+import { taskDocumentId, recentNotes, plannerSources, isStandalone, noteTitle, noteLabel, actions, toggleAction, type Library, type Note } from '../shared/library.ts'
 import { appleKinds, AppleSelections } from './apple-settings.tsx'
 import { monthItems, upcomingDays, type MonthItem } from '../shared/month.ts'
 import { CalendarEditor, type CalendarDraft } from './calendar-editor.tsx'
@@ -226,6 +226,7 @@ export function Planner({ recentLimit, icons, syncing, calendarVersion, requestS
   useEffect(() => {
     if (page !== 'inbox') setFilter('Scheduled')
   }, [page])
+  const linkedDocuments = useMemo(()=>new Set(library?.notes.map(n=>taskDocumentId(n.path)).filter(Boolean)),[library])
   const rows = useMemo(() => plannerSources(library).flatMap(note => actions(note.body).map(item => ({note,item}))), [library])
   // A move preserves the action UUID. Never guess between duplicate IDs.
   const actionPaths = useMemo(() => {
@@ -302,19 +303,33 @@ export function Planner({ recentLimit, icons, syncing, calendarVersion, requestS
     if (body!==null) setDeleting({row,body})
     else if (await trashNote(note) && source) clearSource()
   }
-  function renderRow(row: Row) {
+  function renderRow(row: Row, menuId?:string) {
     const {item,note} = row
     const {plan,time,due,id} = item.schedule ?? {}
+    const linked = !!id && linkedDocuments.has(id)
     const latest = id ? linkedTasks.get(note.path+':'+id) : undefined
     const canWrite = latest?.status === 'completed' && latest.trigger.kind === 'manual' && latest.trigger.item?.text === item.text
       && rows.filter(r => r.item.schedule?.id === id).length === 1
     const summary = latest?.attempts.findLast(a => a.status === 'completed' && a.result?.summary)?.result?.summary
     const tag = noteLabel(note,debugMode).split('/')[0].replace(/\.md$/i,'')
     const color = Array.from(tag).reduce((v,c) => v+c.charCodeAt(0),0)%4
+    const controls = <>
+        {isStandalone(note.path) && linked && <button className="plan-link" disabled={locked}
+          onClick={()=>void run(()=>promote(note,item))}><FileText size={13}/>{tr("Open document")}</button>}
+        {isStandalone(note.path) && !linked && <button type="button" className="icon-button" title={tr("Create document")}
+          aria-label={tr("Create document")} disabled={locked} onClick={()=>void run(()=>promote(note,item))}><FilePlus2 size={17}/></button>}
+        {!item.done && <>
+          <button className="icon-button" title={tr("Schedule")} aria-label={tr("Schedule")} disabled={locked} onClick={() => setEditing(row)}><CalendarClock size={17}/></button>
+          <button className="icon-button" title={delegate ? tr("New task") : tr("Create a project first")} aria-label={tr("New task")} disabled={locked || !delegate}
+            onClick={() => delegate && void run(() => delegate(note,item))}><Play size={15}/></button>
+        </>}
+        <button className="icon-button delete-item" title={tr("Delete item")} aria-label={tr("Delete item")}
+          disabled={locked} onClick={() => void run(() => requestDelete(row))}><Trash2 size={15}/></button>
+    </>
     return <div className="plan-row" data-late={!!due && due < today && !item.done} key={note.path+':'+item.index}>
       <input type="checkbox" aria-label={item.text} checked={item.done} disabled={locked} onChange={() => void run(() => write(note.path,note.revision,toggleAction(note.body,item)))}/>
       <div className="plan-text">
-        <b>{item.text}</b>
+        <b title={item.text}>{item.text}</b>
         <div className="actions">
           {plan && <small><Clock3 size={12}/>{new Date(plan+'T12:00:00').toLocaleDateString(tr.language,{month:'short',day:'numeric'})} {time && <em>{time}</em>}</small>}
           {due && <small className={due < today && !item.done ? 'late' : ''}>{tr("Due")} {due}</small>}
@@ -324,17 +339,11 @@ export function Planner({ recentLimit, icons, syncing, calendarVersion, requestS
         {latest && <button className="plan-link" onClick={() => openTask(latest)}>{latest.project.name} · {tr(latest.status)} ↗</button>}
         {!item.done && canWrite && summary && <button className="plan-link" disabled={locked} onClick={() => setReview({row,summary})}>{tr("Add reviewed summary")}</button>}
       </div>
-      <div className="actions">
-        {isStandalone(note.path) && <button type="button" className="icon-button" title={tr("Create document")}
-          aria-label={tr("Create document")} disabled={locked} onClick={()=>void run(()=>promote(note,item))}><FilePlus2 size={17}/></button>}
-        {!item.done && <>
-          <button className="icon-button" title={tr("Schedule")} aria-label={tr("Schedule")} disabled={locked} onClick={() => setEditing(row)}><CalendarClock size={17}/></button>
-          <button className="icon-button" title={delegate ? tr("New task") : tr("Create a project first")} aria-label={tr("New task")} disabled={locked || !delegate}
-            onClick={() => delegate && void run(() => delegate(note,item))}><Play size={15}/></button>
-        </>}
-        <button className="icon-button delete-item" title={tr("Delete item")} aria-label={tr("Delete item")}
-          disabled={locked} onClick={() => void run(() => requestDelete(row))}><Trash2 size={15}/></button>
-      </div>
+      {menuId ? <>
+        <button className="icon-button inbox-more" title={tr("Task actions")} aria-label={tr("Task actions for {}",item.text)}
+          popoverTarget={menuId}><Ellipsis size={17}/></button>
+        <div id={menuId} className="task-row-menu inbox-actions" popover="auto" onClick={e=>e.currentTarget.hidePopover()}>{controls}</div>
+      </> : <div className="actions">{controls}</div>}
     </div>
   }
   const selection = useContext(AppleSelections)
@@ -434,15 +443,15 @@ export function Planner({ recentLimit, icons, syncing, calendarVersion, requestS
         </div>}
         <section className="plan-group">
           {!daily && <h3>{source ? tr("Source item") : inbox ? tr("Open items") : tr("Agenda")} <small>{pending.length}</small></h3>}
-          {pending.map(renderRow)}
-          {source && done.map(renderRow)}
+          {pending.map(row=>renderRow(row))}
+          {source && done.map(row=>renderRow(row))}
           {source && !filtered.length && !locked && <p className="muted">{tr("Source not found. Check the library, file path and item ID.")}</p>}
           {source && filtered.length > 0 && (filtered.length !== 1 || filtered[0].item.text !== source.text) && <p className="muted">{tr("The original item changed or has duplicate IDs. Automatic matching is disabled.")}</p>}
           {!source && !pending.length && <p className="muted">{locked ? tr("Updating…") : inbox ? tr("No open items in this view.") : tr("No plans for this day.")}</p>}
         </section>
         {!source && !!done.length && <section className="plan-group">
           <button className="plan-link" onClick={() => setShowDone(!showDone)}>{showDone ? tr("Hide") : tr("Show")} {tr('completed')} · {done.length}</button>
-          {showDone && done.map(renderRow)}
+          {showDone && done.map(row=>renderRow(row))}
         </section>}
     </div>
     {daily && <>{taskGroup(tr("Needs your attention"),needs)}{taskGroup(tr("In progress"),running)}</>}
@@ -450,12 +459,12 @@ export function Planner({ recentLimit, icons, syncing, calendarVersion, requestS
     </section>
     {daily && !compact && <aside className="inbox-paper">
       <header><h2>{tr("Inbox")}</h2>
-        <button className="icon-button" aria-label={tr("Open inbox")} title={tr("Open inbox")} onClick={openInbox}><ArrowUpRight size={16}/></button>
+        <button className="icon-button" aria-label={tr("Open inbox")} title={tr("Open inbox")} onClick={()=>openInbox()}><ArrowUpRight size={16}/></button>
         <button className="icon-button" aria-label={tr("Hide inbox")} title={tr("Hide inbox")} onClick={() => setCompact(true)}><ChevronRight size={16}/></button>
       </header>
       {captureForm(true)}
       <section className="plan-group"><h3>{tr("Unscheduled")}</h3>
-        {unscheduled.slice(0,8).map(renderRow)}
+        {unscheduled.slice(0,8).map((row,index)=>renderRow(row,'inbox-actions-'+index))}
         {!unscheduled.length && <p className="muted">{tr("Your inbox is clear.")}</p>}
         {unscheduled.length > 8 && <button className="plan-link" onClick={() => { setFilter('Unscheduled'); openInbox() }}>{tr("Show all")} {unscheduled.length} {tr('items')}</button>}
       </section>

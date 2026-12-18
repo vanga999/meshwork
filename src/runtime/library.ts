@@ -7,8 +7,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { lstat, mkdir, open, readdir, realpath, rename, rmdir, unlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join } from 'node:path'
-import { inboxPath } from '../shared/planner.ts'
-import { actions, isStandalone, libraryChange, maxNoteBytes, noteName, noteTags, noteTarget, noteWrite, type Library, type LibraryChange, type Note } from '../shared/library.ts'
+import { actions, taskDocument, isStandalone, libraryChange, maxNoteBytes, noteName, noteTags, noteTarget, noteWrite, type Library, type LibraryChange, type Note } from '../shared/library.ts'
 
 const hash = (body: string) => createHash('sha256').update(body).digest('hex')
 
@@ -376,27 +375,31 @@ export async function changeLibrary(root:string, raw:unknown):Promise<Library> {
       return note
     }
     const note = await current()
-    let path:string
-    let title:string|undefined
     if (input.kind==='promote') {
       const items=actions(note.body)
       const id=items[0]?.schedule?.id
       if (items.length!==1 || !id || filename!==id+'.mwtask') throw new Error('Invalid task source.')
-      path=inboxPath(input.day,id,items[0].text)
-      title=items[0].text.slice(0,1024)
-    } else {
-      path=input.folder ? input.folder+'/'+filename : filename
-      if (path === input.path) throw new Error('Choose a different folder.')
+      const library=await scanLibrary(root)
+      if (taskDocument(library,id)) return library
+      const name='task-'+id+'.md'
+      if (library.skipped.some(p=>p.endsWith(name) || p.endsWith(name+'.icloud'))) {
+        throw new Error('Download this document from iCloud before editing.')
+      }
+      await current()
+      await writeNote(root,{root,path:'Inbox/'+name,body:'',title:items[0].text.slice(0,1024),revision:null})
+      return scanLibrary(root)
     }
+    const path=input.folder ? input.folder+'/'+filename : filename
+    if (path === input.path) throw new Error('Choose a different folder.')
     // Exclusive creation works across iCloud file providers. Keep both if the source changes.
-    await writeNote(root,{root,path,body:relocateImages(note.body,note.path,path),title,revision:null})
+    await writeNote(root,{root,path,body:relocateImages(note.body,note.path,path),revision:null})
     try {
       await current()
       await unlink(join(root,input.path))
     } catch {
       throw new Error('The new copy was saved but the original could not be removed. Refresh and review both files.')
     }
-    if (input.kind==='move') failed = await moveTargetLinks(root,input.path,path,false)
+    failed = await moveTargetLinks(root,input.path,path,false)
   } else {
     const parts = libraryParts(root,input)
     const target = join(root,input.path)

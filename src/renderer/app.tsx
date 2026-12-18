@@ -188,7 +188,7 @@ function Workspace({language,previewLanguage}:{language:Language;previewLanguage
       {error && <div className="error-banner" role="alert"><span>{error}</span><button className="icon-button" aria-label={tr("Dismiss error")} onClick={() => setError('')}><X size={17} /></button></div>}
 
       <AppleSelections value={appleSelection}>
-        <Documents setLibraryRoot={setLibraryRoot} taskCalendar={personalProfile?.taskCalendar} bots={data.bots} openChat={id=>{setSelectedChat(id); setPage('chat')}} debugMode={personalProfile?.debugMode ?? false} targetsVisible={page === 'targets'} showTargets={() => setPage('targets')} slots={{toolbar,sidebar,librarySettings}} openInbox={() => { setSource(undefined); setPage('inbox') }} visible={page === 'documents'} hasProjects={hasProjects}
+        <Documents setLibraryRoot={setLibraryRoot} taskCalendar={personalProfile?.taskCalendar} bots={data.bots} openChat={id=>{setSelectedChat(id); setPage('chat')}} debugMode={personalProfile?.debugMode ?? false} targetsVisible={page === 'targets'} showTargets={() => setPage('targets')} slots={{toolbar,sidebar,librarySettings}} openInbox={item => { setSource(item); setPage('inbox') }} visible={page === 'documents'} hasProjects={hasProjects}
           planner={page === 'today' || page === 'calendar' || page === 'inbox' ? page : undefined}
           source={page === 'inbox' ? source : undefined} clearSource={() => setSource(undefined)}
           tasks={data.tasks} showDocuments={() => setPage('documents')}

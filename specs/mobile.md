@@ -12,7 +12,7 @@ TypeScript 实现见 src/shared/library.ts、src/shared/planner.ts、src/shared/
 ## 待办
 
 - 独立任务为 Inbox/小写UUID.mwtask，内含一行 Markdown 勾选项和 mw 注释。id 与文件名一致。plan、due 为本地 yyyy-MM-dd，time 为 HH:mm 且必须有 plan。正文中的普通勾选项首次排期时生成 ID。忽略围栏代码块内的勾选项。
-- 创建关联文档时先独占创建 Inbox 下的 Markdown，沿用待办 ID，复核原始字节一致后移除独立任务。两次操作间若出现冲突则保留两份并提示人工核对。
+- 创建关联文档时保留独立任务，校验原任务版本，在 Inbox 下独占创建 `task-<小写UUID>.md`。标题取自任务，正文为空。来源标识由文件名确定，跨目录按完整 ID 查找，重复打开复用同一文档。有多份匹配时提示冲突。外部重命名文件会影响关联，应用内改标题或移动目录不影响关联。旧版正文中的待办保留原样。
 - Mac 的日历关联记录保留在本机数据库。meshwork://task/ 后的键独立于待办 ID。移动端不生成此类日程，也不根据日程标题自动合并任务。
 
 ## 会议笔记

@@ -1,12 +1,12 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtemp,realpath,rm,unlink } from 'node:fs/promises'
+import { mkdtemp,realpath,rm,unlink,writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { interval, recordTaskRemoval, syncTaskCalendar } from '../src/runtime/task-calendar.ts'
 import { changeLibrary, scanLibrary, writeNote } from '../src/runtime/library.ts'
-import { inboxPath, taskCapture, capture, reschedule } from '../src/shared/planner.ts'
-import { plannerSources,actions,toggleAction } from '../src/shared/library.ts'
+import { taskCapture, capture, reschedule } from '../src/shared/planner.ts'
+import { documentTask,taskDocument,plannerSources,actions,toggleAction } from '../src/shared/library.ts'
 import { personalProfileSchema } from '../src/shared/personal-profile.ts'
 
 const day='2026-12-16'
@@ -152,7 +152,7 @@ test('a committed event without revision metadata is not recreated on the next s
   assert.deepEqual(f.writes,['create'])
 })
 
-test('standalone capture survives reload and becomes one document without duplicating the calendar event',async t=>{
+test('standalone capture survives reload and links to one document without duplicating the calendar event',async t=>{
   const {config,run,writes}=await setup(t)
   const {root}=config
   await unlink(join(root,path))
@@ -164,13 +164,29 @@ test('standalone capture survives reload and becomes one document without duplic
   assert.equal(plannerSources(loaded)[0].path,saved.path)
   await run()
   assert.deepEqual(writes,['create'])
-  const promoted=await changeLibrary(root,{kind:'promote',root,day,path:saved.path,revision:saved.revision})
-  assert.equal(plannerSources(promoted).length,1)
-  assert.equal(promoted.notes[0].path,inboxPath(day,id,'联调'))
-  assert.equal(promoted.notes[0].title,'联调')
-  assert.equal(promoted.notes[0].body,task.body)
+  const promoted=await changeLibrary(root,{kind:'promote',root,path:saved.path,revision:saved.revision})
+  const doc=taskDocument(promoted,id)!
+  assert.equal(doc.path,'Inbox/task-'+id+'.md')
+  assert.equal(doc.title,'联调')
+  assert.equal(doc.body,'')
+  assert.equal(documentTask(promoted,doc.path)?.task.schedule?.time,'12:45')
+  assert.deepEqual(plannerSources(promoted).flatMap(n=>actions(n.body)),actions(task.body))
   await run()
   assert.deepEqual(writes,['create'])
+  const edited=await writeNote(root,{root,...doc,title:'纪要',body:'- [ ] 跟进',tags:['记录']})
+  await changeLibrary(root,{root,kind:'move',path:edited.path,revision:edited.revision,folder:'Work'})
+  const reopened=await changeLibrary(root,{root,kind:'promote',path:saved.path,revision:saved.revision})
+  assert.equal(reopened.notes.length,1)
+  const moved=taskDocument(reopened,id)!
+  assert.equal(moved.path,'Work/task-'+id+'.md')
+  assert.equal(moved.title,'纪要')
+  assert.deepEqual(moved.tags,['记录'])
+  assert.equal(moved.body,'- [ ] 跟进')
+  assert.equal(documentTask(reopened,moved.path)?.task.text,'联调')
+  await unlink(join(root,saved.path))
+  const orphan=await scanLibrary(root)
+  assert.equal(taskDocument(orphan,id)?.title,'纪要')
+  assert.equal(documentTask(orphan,moved.path),undefined)
 })
 
 test('creating a document checks the revision and preserves completion',async t=>{
@@ -178,9 +194,29 @@ test('creating a document checks the revision and preserves completion',async t=
   const task=taskCapture('打电话',{id:crypto.randomUUID()})
   const saved=await writeNote(root,{root,...task,revision:null})
   const done=await writeNote(root,{root,...saved,body:toggleAction(saved.body,actions(saved.body)[0])})
-  const request={kind:'promote',root,day,path:saved.path,revision:saved.revision}
+  const request={kind:'promote',root,path:saved.path,revision:saved.revision}
   await assert.rejects(changeLibrary(root,request),/changed on disk/)
   const result=await changeLibrary(root,{...request,revision:done.revision})
   assert.equal(result.notes.length,2)
-  assert.equal(result.notes.find(n=>n.title==='打电话')?.body,done.body)
+  const doc=result.notes.find(n=>n.title==='打电话')!
+  assert.equal(doc.body,'')
+  assert.equal(documentTask(result,doc.path)?.task.done,true)
+  await unlink(join(root,doc.path))
+  assert.equal((await scanLibrary(root)).standalone?.[0].body,done.body)
+})
+
+test('a moved iCloud placeholder or multiple linked documents prevent duplicate creation',async t=>{
+  const {config:{root}}=await setup(t)
+  const task=await writeNote(root,{root,...taskCapture('Review',{id}),revision:null})
+  const request={kind:'promote',root,path:task.path,revision:task.revision}
+  const name='task-'+id+'.md'
+  const placeholder=join(root,'.'+name+'.icloud')
+  await writeFile(placeholder,'')
+  await assert.rejects(changeLibrary(root,request),/Download/)
+  await unlink(placeholder)
+  await writeNote(root,{root,path:'A/'+name,body:'First',revision:null})
+  await writeNote(root,{root,path:'B/'+name,body:'Second',revision:null})
+  await assert.rejects(changeLibrary(root,request),/Multiple documents/)
+  const library=await scanLibrary(root)
+  assert.equal(library.notes.filter(n=>n.path.endsWith(name)).length,2)
 })

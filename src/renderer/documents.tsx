@@ -11,9 +11,9 @@ import { FolderDialog, FolderPicker } from './folders.tsx'
 import { Drawing } from './drawing.tsx'
 import { boardLink, checkBoard, embeddedPath, emptyBoard, maxBoardBytes, type Board } from '../shared/boards.ts'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ListTree, FileDown, Maximize2, Minimize2, Forward, Pin, PinOff, Copy, Target, FolderInput, FolderPlus, FolderPen, ChevronDown, BookOpen, Ellipsis, PencilRuler, Upload, CalendarDays, FolderOpen, Plus, RefreshCw, Play, Trash2 } from 'lucide-react'
-import { isStandalone, plannerSources, withSavedSource, libraryFolders, editableTitle, noteBody, noteEdit, noteTitle, noteFolder, noteLabel, actions, toggleAction, type Library, type Note } from '../shared/library.ts'
-import { dayKey, inboxPath, reschedule, type Action, type ItemSource, type PlannerPage } from '../shared/planner.ts'
+import { ListChecks, ArrowUpRight, ListTree, FileDown, Maximize2, Minimize2, Forward, Pin, PinOff, Copy, Target, FolderInput, FolderPlus, FolderPen, ChevronDown, BookOpen, Ellipsis, PencilRuler, Upload, CalendarDays, FolderOpen, Plus, RefreshCw, Play, Trash2 } from 'lucide-react'
+import { taskDocumentId, taskDocument, documentTask, isStandalone, plannerSources, withSavedSource, libraryFolders, editableTitle, noteBody, noteEdit, noteTitle, noteFolder, noteLabel, actions, toggleAction, type Library, type Note } from '../shared/library.ts'
+import { dayKey, reschedule, type Action, type ItemSource, type PlannerPage } from '../shared/planner.ts'
 import type { Bot, Task } from '../shared/workflow.ts'
 import { LibraryTools, type ToolSlots } from './library-tools.tsx'
 import { Planner } from './planner.tsx'
@@ -36,7 +36,7 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
   taskCalendar?:TaskCalendar; setLibraryRoot(root:string):void
   bots:Bot[]; openChat(id:string):void
   debugMode:boolean; targetsVisible:boolean; showTargets():void
-  slots: ToolSlots; openInbox(): void
+  slots: ToolSlots; openInbox(source?:ItemSource): void
   visible: boolean; hasProjects: boolean; delegate(objective: string, item: ItemSource): void
   source?: ItemSource; clearSource(): void
   planner?: PlannerPage; tasks: Task[]; openTask(task: Task): void; showDocuments(): void
@@ -165,6 +165,7 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
   const dirty = !!note && (currentTitle !== savedTitle || body !== noteBody(note) || JSON.stringify(tags)!==JSON.stringify(note.tags??[]))
   const autosaving = (dirty || saving) && !error && !busy && !drawing && !creating
   const locked = dirty || saving || busy || writingShortcuts || !!drawing
+  const origin = useMemo(()=>note && library ? documentTask(library,note.path) : undefined,[note,library])
   const items = useMemo(() => actions(body), [body])
   const index = useMemo(() => (library?.notes ?? []).map(n => ({
     note: n, text: (noteLabel(n,debugMode) + '\n' + (n.title??'') + '\n' + n.body + '\n' + (n.tags??[]).join(' ')).toLowerCase(), tags: n.tags??[], pending: actions(n.body).filter(i => !i.done),
@@ -507,14 +508,14 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
 
   async function promote(source:Note,item:Action) {
     if (!library || locked || !item.schedule) return
-    const day=dayKey()
     setBusy(true)
     try {
-      const next=await window.meshwork.changeLibrary({kind:'promote',root:library.root,path:source.path,revision:source.revision,day})
+      const existing=taskDocument(library,item.schedule.id)
+      if (existing) { openNote(existing); return }
+      const next=await window.meshwork.changeLibrary({kind:'promote',root:library.root,path:source.path,revision:source.revision})
       setLibrary(next)
-      const path=inboxPath(day,item.schedule.id,item.text)
-      const saved=next.notes.find(n=>n.path===path)
-      if (!saved) throw new Error(tr("Library unavailable.")+' '+path)
+      const saved=taskDocument(next,item.schedule.id)
+      if (!saved) throw new Error(tr("Library unavailable."))
       openNote(saved)
     } finally { setBusy(false) }
   }
@@ -717,6 +718,15 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
             disabled={locked} onClick={()=>setSharing(true)}><Forward size={18} aria-hidden="true"/></button>
           {focusToggle}
         </div>
+        {taskDocumentId(note.path) && <button className="task-origin" disabled={!origin || locked}
+          title={origin?.task.text ?? tr("Task unavailable")} onClick={()=>origin && openInbox(origin.source)}>
+          <strong><ListChecks size={15}/>{tr("Task")}</strong>
+          {origin ? <>
+            {origin.task.schedule?.plan && <span>{origin.task.schedule.plan} {origin.task.schedule.time}</span>}
+            {origin.task.schedule?.due && <span>{tr("Due")} {origin.task.schedule.due}</span>}
+            <span>{tr(origin.task.done ? "Completed" : "Incomplete")}</span><ArrowUpRight size={14}/>
+          </> : <span>{tr("Task unavailable")}</span>}
+        </button>}
         {!focused && <NoteTagBar key={note.path} tags={tags} counts={counts} locked={locked} busy={busy}
           change={next=>{
             setTags(next)
