@@ -1,4 +1,4 @@
-import { monthItems } from '../src/shared/month.ts'
+import { monthItems, upcomingDays } from '../src/shared/month.ts'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readAgenda, selectedSources, appleQuery, appleEntries, calendarNotePath, calendarNoteBody } from '../src/shared/apple.ts'
@@ -90,4 +90,23 @@ test('month merges all-day and timed sources, local plans and deadlines without 
     [{...event,title:'Call',time:'08:30'}])
   assert.deepEqual(items.get(day)?.map(i => [i.title,i.time]),[['Holiday',''],['Call','08:30'],['Review','10:00'],['BJJ','11:00']])
   assert.deepEqual(items.get(next)?.map(i => i.kind),['due','events'])
+})
+
+test('upcoming sidebar skips today and empty dates, including day seven across the year boundary', () => {
+  const event = {calendar:'home',title:'Breakfast',time:'09:00',id:'event'}
+  const items = monthItems([],['2027-01-06','2026-12-30','2026-12-31','2027-01-07'].map(day => ({...event,day})),
+    [{...event,day:'2027-01-01',completed:true},{...event,day:'2026-12-31',title:'Call',time:'08:00'}])
+  assert.deepEqual(upcomingDays('2026-12-30',items).map(g => [g.offset,g.day,g.entries.map(e => e.title)]),[
+    [1,'2026-12-31',['Call','Breakfast']],[7,'2027-01-06',['Breakfast']]
+  ])
+})
+
+test('preview counts matching rows without hiding a deadline or modifying the agenda', () => {
+  const day = '2026-12-20'
+  const entry = {calendar:'home',day,title:'Review',time:'All day',id:'event'}
+  const item = {index:0,offset:0,done:false,text:'Review',schedule:{id:'x',due:day}}
+  const items = monthItems([{item}],[entry,{...entry,time:'10:00'}],[entry])
+  const [group] = upcomingDays('2026-12-18',items)
+  assert.deepEqual(group.entries.map(e => [e.kind,e.count]),[['events',2],['due',1],['events',1]])
+  assert.equal(items.get(day)?.length,4)
 })
