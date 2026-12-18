@@ -4,7 +4,7 @@ import { useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowUpRight, CheckCheck, Clock3, CircleDashed, Inbox, CalendarClock, ChevronLeft, ChevronRight, FilePlus2, FileText, Play, Plus, RefreshCw, Trash2 } from 'lucide-react'
 import { recentNotes, plannerSources, isStandalone, noteTitle, noteLabel, actions, toggleAction, type Library, type Note } from '../shared/library.ts'
 import { appleKinds, AppleSelections } from './apple-settings.tsx'
-import { monthItems, type MonthItem } from '../shared/month.ts'
+import { monthItems, upcomingDays, type MonthItem } from '../shared/month.ts'
 import { CalendarEditor, type CalendarDraft } from './calendar-editor.tsx'
 import { AppleAgenda, useAgenda } from './apple-agenda.tsx'
 import { deleteItemBody, inboxFilters, matchesInbox, type InboxFilter, movePlan, dayStripStart, pageDayStrip, shiftDay, weekGrid, taskCapture, dayKey, type ItemSource, monthGrid, onDate, outstanding, reschedule, reviewedBody, type Action, type PlannerPage } from '../shared/planner.ts'
@@ -29,6 +29,32 @@ type Props = {
 }
 
 const dateLabel = (day: string,language:string) => new Date(day+'T12:00:00').toLocaleDateString(language,{ weekday:'long', month:'long', day:'numeric' })
+
+function Upcoming({today,day,items,select,loading,warning}:{
+  today:string; day:string; items:Map<string,MonthItem[]>; select(offset:number):void; loading:boolean; warning:string
+}) {
+  const tr = useText()
+  const groups = upcomingDays(today,items)
+  return <section className="plan-group upcoming">
+    <h3>{tr("Next 7 days")}</h3>
+    {groups.map(group => <button key={group.day} aria-pressed={day === group.day} onClick={() => select(group.offset)}>
+      <time dateTime={group.day} aria-label={dateLabel(group.day,tr.language)} title={dateLabel(group.day,tr.language)}>
+        <strong>{Number(group.day.slice(-2))}</strong>
+        {new Date(group.day+'T12:00:00').toLocaleDateString(tr.language,{weekday:'short'})}
+      </time>
+      <span className="upcoming-list">
+        {group.entries.map((entry,index) => <span className="upcoming-item" key={index} data-kind={entry.kind}>
+          <i style={{backgroundColor:entry.color}} aria-hidden="true"/>
+          <span title={entry.title}>{entry.title}</span>
+          {entry.count > 1 && <small>×{entry.count}</small>}
+          <small>{entry.time || (entry.kind === 'due' ? tr("Due") : tr("All day"))}</small>
+        </span>)}
+      </span>
+    </button>)}
+    {warning && <p role="alert">{warning}</p>}
+    {loading ? <p className="muted">{tr("Loading…")}</p> : !groups.length && !warning && <p className="muted">{tr("Nothing scheduled.")}</p>}
+  </section>
+}
 
 function Month({ day, today, dates, items, select, open }: {
   day:string; today:string; dates:string[]; items:Map<string,MonthItem[]>; select(day:string):void; open(draft:CalendarDraft):void
@@ -120,12 +146,18 @@ function Week({day,rows,select,move,locked}: {
   </section>
 }
 
+const scheduleHours = Array.from({length: 24}, (_, hour) => String(hour).padStart(2, '0'))
+const quarterHours = ['00', '15', '30', '45']
+
 function ScheduleDialog({ row: {note,item}, day, close, write }: { row: Row; day: string; close(): void; write: Props['write'] }) {
   const tr=useText()
   const [title,setTitle]=useState(item.text)
   const [plan, setPlan] = useState(item.schedule?.plan ?? (item.schedule?.due ? '' : day))
   const [due, setDue] = useState(item.schedule?.due ?? '')
   const [time, setTime] = useState(item.schedule?.time ?? '')
+  const [hour, minute] = time.split(':')
+  // Keep an existing off-quarter time visible until the user picks another minute.
+  const minutes = minute && !quarterHours.includes(minute) ? [...quarterHours, minute].sort() : quarterHours
   return <DialogForm title={tr("Schedule item")} submitDisabled={!title.trim()} action={tr("Save schedule")} close={close} submit={async () => {
     const data = {id:item.schedule?.id ?? crypto.randomUUID(), plan:plan || undefined, due:due || undefined, time:plan && time || undefined}
     await write(note.path,note.revision,reschedule(note.body,item,data,title))
@@ -133,7 +165,18 @@ function ScheduleDialog({ row: {note,item}, day, close, write }: { row: Row; day
   }}>
     <label>{tr("Title")}<input required maxLength={2000} value={title} onChange={e=>setTitle(e.target.value)}/></label>
     <label>{tr("Plan for")}<input type="date" value={plan} onChange={e => setPlan(e.target.value)}/></label>
-    <label>{tr("Start time")}<input type="time" disabled={!plan} value={time} onChange={e => setTime(e.target.value)}/></label>
+    <fieldset className="schedule-time" disabled={!plan}>
+      <legend>{tr("Start time")}</legend>
+      <select aria-label={tr("Hour")} value={hour} onChange={e => setTime(e.target.value ? `${e.target.value}:${minute ?? '00'}` : '')}>
+        <option value="">{tr("No time")}</option>
+        {scheduleHours.map(h => <option key={h}>{h}</option>)}
+      </select>
+      <span aria-hidden="true">:</span>
+      <div className="segment" role="group" aria-label={tr("Minute")}>
+        {minutes.map(m => <button key={m} type="button" disabled={!hour} aria-pressed={minute === m}
+          className={minute === m ? 'selected' : ''} onClick={() => setTime(`${hour}:${m}`)}>{m}</button>)}
+      </div>
+    </fieldset>
     <label>{tr("Due date")}<input type="date" value={due} onChange={e => setDue(e.target.value)}/></label>
     <button type="button" className="button secondary" onClick={() => { setPlan(''); setDue(''); setTime('') }}>{tr("Clear dates · return to Inbox")}</button>
   </DialogForm>
@@ -305,10 +348,22 @@ export function Planner({ recentLimit, icons, syncing, calendarVersion, requestS
   },[enabled,selection])
   const dates = daily ? Array.from({length:count},(_,i) => shiftDay(today,start+i))
     : page === 'calendar' && !week ? monthGrid(day) : [day]
-  const events = useAgenda('events',enabled ? selection.events : [],dates[0],dates.length,refreshKey+calendarVersion)
-  const reminders = useAgenda('reminders',enabled ? selection.reminders : [],dates[0],dates.length,refreshKey)
+  // Include day seven even when the narrow strip shows today and only six more days.
+  const preview = daily && !compact
+  const days = preview && start === 0 ? Math.max(8,count) : dates.length
+  const events = useAgenda('events',enabled ? selection.events : [],dates[0],days,refreshKey+calendarVersion)
+  const reminders = useAgenda('reminders',enabled ? selection.reminders : [],dates[0],days,refreshKey)
+  // Paging can move the strip arbitrarily far away. Keep the preview query bounded.
+  const separate = preview && enabled && (start > 1 || start + days < 8)
+  const tomorrow = shiftDay(today,1)
+  const nextEvents = useAgenda('events',separate ? selection.events : [],tomorrow,7,refreshKey+calendarVersion)
+  const nextReminders = useAgenda('reminders',separate ? selection.reminders : [],tomorrow,7,refreshKey)
+  const previewEvents = separate ? nextEvents : events
+  const previewReminders = separate ? nextReminders : reminders
   const items = useMemo(() => dates.length > 1 ? monthItems(rows,events?.entries ?? [],reminders?.entries ?? []) : new Map<string,MonthItem[]>(),
     [rows,events,reminders,dates.length])
+  const previewItems = useMemo(() => separate ? monthItems(rows,nextEvents?.entries ?? [],nextReminders?.entries ?? []) : items,
+    [separate,rows,nextEvents,nextReminders,items])
   const apple = enabled && <div className="plan-services">
     {appleKinds.map(kind => selection[kind].length > 0 &&
       <AppleAgenda result={kind === 'events' ? events : reminders} key={kind} kind={kind} day={day} library={library} locked={locked}
@@ -404,6 +459,9 @@ export function Planner({ recentLimit, icons, syncing, calendarVersion, requestS
         {!unscheduled.length && <p className="muted">{tr("Your inbox is clear.")}</p>}
         {unscheduled.length > 8 && <button className="plan-link" onClick={() => { setFilter('Unscheduled'); openInbox() }}>{tr("Show all")} {unscheduled.length} {tr('items')}</button>}
       </section>
+      <Upcoming today={today} day={day} items={previewItems} select={selectDay}
+        loading={enabled && ((selection.events.length > 0 && !previewEvents) || (selection.reminders.length > 0 && !previewReminders))}
+        warning={previewEvents?.warning || previewReminders?.warning || ''}/>
       {recent.length > 0 && <section className="plan-group recent-notes"><h3>{tr("Recent notes")}</h3>
         {recent.map(n => <button key={n.path} disabled={locked} title={noteLabel(n)} onClick={() => openNote(n)}>
           {icons[n.path] ?? <FileText size={16}/>}<span>{noteTitle(n,debugMode)}</span>
