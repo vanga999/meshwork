@@ -59,6 +59,7 @@ export interface LibraryApi {
   loadBoard(input: BoardTarget): Promise<Board>
   saveNoteImage(input:{root:string;bytes:ArrayBuffer}):Promise<string>
   readNoteImage(input:{root:string;path:string}):Promise<string>
+  trashBoard(input: BoardTarget & BoardInfo & { language: string }): Promise<boolean>
   saveBoard(input: BoardWrite): Promise<Board>
   boardPreview(input: BoardTarget): Promise<string>
   saveTarget(input:TargetWrite): Promise<Target>
@@ -67,7 +68,7 @@ export interface LibraryApi {
   useCloudLibrary(): Promise<Library>
   changeLibrary(input:LibraryChange): Promise<Library>
   chooseLibrary(): Promise<Library | null>
-  exportNotePdf(input: z.infer<typeof noteTarget>): Promise<void>
+  exportNotePdf(input: z.infer<typeof noteTarget> & {png?:string}): Promise<void>
   trashNote(input: z.infer<typeof noteTarget>): Promise<boolean>
   saveNote(input: NoteWrite): Promise<Note>
 }

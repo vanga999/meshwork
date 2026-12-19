@@ -14,6 +14,13 @@ export type BoardWrite = z.infer<typeof boardWrite>
 export const emptyBoard = JSON.stringify({type:'excalidraw', version:2, elements:[], appState:{}, files:{}})
 export const embeddedPath = /^(?:.*\/)?assets\/[0-9a-f-]{36}\.excalidraw$/
 
+export function nextBoardPath(base: string, boards: BoardInfo[]) {
+  const used = new Set(boards.map(board => board.path.toLowerCase()))
+  let path = base + '.excalidraw'
+  for (let n = 2; used.has(path.toLowerCase()); n++) path = base + ' ' + n + '.excalidraw'
+  return path
+}
+
 export function checkBoard(body: string) {
   const scene = JSON.parse(body)
   if (scene?.type !== 'excalidraw' || !Array.isArray(scene.elements) || scene.version !== 2 ||

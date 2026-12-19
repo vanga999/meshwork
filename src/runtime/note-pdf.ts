@@ -35,6 +35,15 @@ export async function notePdfHtml(title:string, body:string, preview:(href:strin
     },
   })
   const content=await markdown.parse(body,{async:true})
+  return pdfPage(title,content,/^# ([^\r\n]*)/.exec(body)?.[1].trim()===title)
+}
+
+export function drawingPdfHtml(title:string,png:string) {
+  if (!/^iVBORw0KGgo[a-zA-Z0-9+/]*={0,2}$/.test(png)) throw new Error('Invalid drawing preview.')
+  return pdfPage(title,'<img src="data:image/png;base64,'+png+'">',false)
+}
+
+function pdfPage(title:string,content:string,hasHeading:boolean) {
   const name=escapeText(title)
   return `<!doctype html><html><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'">
@@ -56,5 +65,5 @@ th { background:#f3f4f6 }
 tr,img { break-inside:avoid }
 img { display:block; margin:1em auto; max-width:100%; max-height:235mm }
 a { color:#285ca4 }
-</style></head><body>${/^# ([^\r\n]*)/.exec(body)?.[1].trim()===title?'':'<h1>'+name+'</h1>'}${content}</body></html>`
+</style></head><body>${hasHeading?'':'<h1>'+name+'</h1>'}${content}</body></html>`
 }

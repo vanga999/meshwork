@@ -7,6 +7,7 @@ export const channels = {
   loadBoard: 'meshwork:load-board',
   saveNoteImage: 'meshwork:save-note-image',
   readNoteImage: 'meshwork:read-note-image',
+  trashBoard: 'meshwork:trash-board',
   saveBoard: 'meshwork:save-board',
   boardPreview: 'meshwork:board-preview',
   saveTarget: 'meshwork:save-target',

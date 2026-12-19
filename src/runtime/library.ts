@@ -192,7 +192,7 @@ async function writeDocument(root: string, input: {root:string; path:string; bod
       if (error.code === 'EEXIST') throw new Error('A document already exists at this path.')
       throw error
     })
-    return { path, revision: hash(body), body, modified: Date.now() }
+    return { path, revision: hash(body), body, modified: board ? (await lstat(target)).mtimeMs : Date.now() }
   }
   const tmp = join(parent, '.' + randomUUID() + '.tmp')
   try {
@@ -200,8 +200,25 @@ async function writeDocument(root: string, input: {root:string; path:string; bod
     const current = await readDocument(root, path, board ? maxBoardBytes : maxNoteBytes)
     if (current.revision !== revision) throw new Error('File changed outside Meshwork. Save a copy or reload the file.')
     await rename(tmp, target)
-    return { path, revision: hash(body), body, modified: Date.now() }
+    return { path, revision: hash(body), body, modified: board ? (await lstat(target)).mtimeMs : Date.now() }
   } finally { await unlink(tmp).catch(() => {}) }
+}
+
+const boardRemoval = boardTarget.extend({ modified: z.number(), language: z.string() })
+
+export async function trashBoard(root: string, raw: unknown, confirm: (path: string, language: string) => Promise<boolean>, trash: (path: string) => Promise<void>) {
+  const input = boardRemoval.parse(raw)
+  documentParts(root,input,true)
+  if (embeddedPath.test(input.path.toLowerCase())) throw new Error('Cannot delete an embedded drawing.')
+  const current = () => readDocument(root,input.path,maxBoardBytes)
+  const original = await current()
+  const changed = new Error('Drawing changed on disk. Refresh and review it before deleting.')
+  if (original.modified !== input.modified) throw changed
+  if (!await confirm(input.path,input.language)) return false
+  const latest = await current()
+  if (latest.revision !== original.revision || latest.modified !== original.modified) throw changed
+  await trash(join(root,input.path))
+  return true
 }
 
 export async function loadBoard(root: string, raw: unknown) {
@@ -367,11 +384,13 @@ export async function changeLibrary(root:string, raw:unknown):Promise<Library> {
   if (input.kind==='renameTag') return renameTag(root,input)
   let failed:string[] = []
   if (input.kind === 'move' || input.kind === 'promote') {
-    const filename = documentParts(root,input).at(-1)!
+    const board = input.kind === 'move' && /\.excalidraw$/i.test(input.path)
+    const filename = documentParts(root,input,board).at(-1)!
+    if (board && embeddedPath.test(input.path.toLowerCase())) throw new Error('Cannot move an embedded drawing.')
     if (isStandalone(input.path)!==(input.kind==='promote')) throw new Error('Invalid task source.')
     const current = async () => {
-      const note = await readDocument(root,input.path)
-      if (note.revision !== input.revision) throw new Error('Note changed on disk. Refresh before moving.')
+      const note = board ? await loadBoard(root,input) : await readDocument(root,input.path)
+      if (note.revision !== input.revision) throw new Error(board ? 'Drawing changed on disk. Refresh before moving.' : 'Note changed on disk. Refresh before moving.')
       return note
     }
     const note = await current()
@@ -392,7 +411,10 @@ export async function changeLibrary(root:string, raw:unknown):Promise<Library> {
     const path=input.folder ? input.folder+'/'+filename : filename
     if (path === input.path) throw new Error('Choose a different folder.')
     // Exclusive creation works across iCloud file providers. Keep both if the source changes.
-    await writeNote(root,{root,path,body:relocateImages(note.body,note.path,path),revision:null})
+    if (board) {
+      if (embeddedPath.test(path.toLowerCase())) throw new Error('Cannot move a drawing into an attachment path.')
+      await saveBoard(root,{root,path,body:note.body,revision:null})
+    } else await writeNote(root,{root,path,body:relocateImages(note.body,note.path,path),revision:null})
     try {
       await current()
       await unlink(join(root,input.path))

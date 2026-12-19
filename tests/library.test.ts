@@ -1,6 +1,6 @@
 import { defaultPersonalProfile, personalProfileSchema } from '../src/shared/personal-profile.ts'
-import { saveShortcuts, trashNoteDetails, boardPreview, loadBoard, saveBoard } from '../src/runtime/library.ts'
-import { boardLink, emptyBoard, linkedBoard } from '../src/shared/boards.ts'
+import { saveShortcuts, trashNoteDetails, boardPreview, loadBoard, saveBoard, trashBoard } from '../src/runtime/library.ts'
+import { boardLink, emptyBoard, linkedBoard, nextBoardPath } from '../src/shared/boards.ts'
 import assert from 'node:assert/strict'
 import { mkdir, mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
@@ -94,6 +94,65 @@ test('trash rejects stale roots, traversal, links and missing revisions; failed 
   assert.equal(prompts,0)
   await assert.rejects(trashNote(root,input,async () => true,async () => { throw Error('Trash unavailable') }),/Trash unavailable/)
   assert.equal(await readFile(join(root,note.path),'utf8'),'data')
+})
+
+test('quick drawings get distinct files in the selected folder and reopen after a rescan', async t => {
+  const root = await library(t)
+  const base = 'notes/画板 2026-12-18'
+  for (const suffix of ['', ' 2']) {
+    const path = nextBoardPath(base,(await scanLibrary(root)).boards)
+    assert.equal(path,base + suffix + '.excalidraw')
+    await saveBoard(root,{root,path,body:emptyBoard,revision:null})
+  }
+  const {boards} = await scanLibrary(root)
+  assert.equal(boards.length,2)
+  for (const {path} of boards) assert.equal((await loadBoard(root,{root,path})).body,emptyBoard)
+})
+
+test('trash only confirmed standalone drawings and reject changes during confirmation', async t => {
+  const root = await library(t)
+  const path = 'notes/sub/流程.excalidraw'
+  const board = await saveBoard(root,{root,path,body:emptyBoard,revision:null})
+  const input = {root,path,modified:board.modified,language:'zh-CN'}
+  const removed: string[] = []
+  const trash = async (file:string) => { removed.push(file); await rm(file) }
+  const yes = async () => true
+  assert.equal(await trashBoard(root,input,async () => false,trash),false)
+  await assert.rejects(trashBoard(root,{...input,path:'notes/assets/'+crypto.randomUUID()+'.excalidraw'},yes,trash),/embedded/)
+  await assert.rejects(trashBoard(root,{...input,modified:0},yes,trash),/changed/)
+  await assert.rejects(trashBoard(root,{...input,root:root+'-old'},yes,trash),/relative/)
+  await assert.rejects(trashBoard(root,input,async () => {
+    await saveBoard(root,{root,...board,body:emptyBoard+' '})
+    return true
+  },trash),/changed/)
+  assert.deepEqual(removed,[])
+  const saved = await saveBoard(root,{root,...await loadBoard(root,input),body:emptyBoard})
+  assert.equal(await trashBoard(root,{...input,modified:saved.modified},yes,trash),true)
+  assert.deepEqual(removed,[join(root,path)])
+  assert.equal((await scanLibrary(root)).boards.length,0)
+  const fresh = await saveBoard(root,{root,path,body:emptyBoard,revision:null})
+  assert.equal(await trashBoard(root,{...input,modified:fresh.modified},yes,trash),true)
+})
+
+test('move a standalone drawing without rewriting its scene or overwriting another file', async t => {
+  const root = await library(t)
+  const path = 'notes/设计.excalidraw'
+  const body = JSON.stringify({...JSON.parse(emptyBoard),appState:{name:'assets/diagram.png'},padding:' '.repeat(maxNoteBytes)})
+  const board = await saveBoard(root,{root,path,body,revision:null})
+  const move = {root,path,revision:board.revision,kind:'move',folder:'new/sub'}
+  await assert.rejects(changeLibrary(root,{...move,revision:'0'.repeat(64)}),/changed/)
+  await assert.rejects(changeLibrary(root,{...move,folder:'../outside'}))
+  const target = 'new/sub/设计.excalidraw'
+  const index = await changeLibrary(root,move)
+  assert.deepEqual(index.boards.map(b=>b.path),[target])
+  assert.equal((await loadBoard(root,{root,path:target})).body,body)
+  const other = await saveBoard(root,{root,path,body:emptyBoard,revision:null})
+  await assert.rejects(changeLibrary(root,{...move,revision:other.revision}),/already exists/)
+  assert.equal((await loadBoard(root,{root,path:target})).body,body)
+  assert.equal((await loadBoard(root,{root,path})).body,emptyBoard)
+  const embedded = 'notes/assets/'+crypto.randomUUID()+'.excalidraw'
+  await saveBoard(root,{root,path:embedded,body:emptyBoard,revision:null})
+  await assert.rejects(changeLibrary(root,{...move,path:embedded,revision:other.revision}),/embedded/)
 })
 
 test('drawing scenes stay outside the Markdown index and detect competing edits', async t => {
@@ -349,14 +408,14 @@ test('desktop shares the Swift fixture, detects concurrent changes and preserves
   const fixture=JSON.parse(await readFile('specs/fixtures/meshwork.shortcuts.json','utf8'))
   const first=await saveShortcuts(root,{root,revision:null,data:fixture})
   assert.deepEqual((await scanLibrary(root)).shortcuts,first)
-  const updated={...fixture,pins:[]}
+  const updated={...fixture,pins:['docs/流程.excalidraw',...fixture.pins]}
   await writeFile(file,JSON.stringify(updated))
   await assert.rejects(saveShortcuts(root,{root,revision:first.revision,data:fixture}))
   await assert.rejects(saveShortcuts(root,{root,revision:null,data:fixture}))
   const next=(await scanLibrary(root)).shortcuts!
   assert.deepEqual(next.data,updated)
   await assert.rejects(saveShortcuts(root,{root:root+'x',revision:next.revision,data:fixture}))
-  for (const bad of [{version:2},{pins:['../a.md']},{favorites:['a.md','a.md']},{icons:{'a.md':'bad'}},{recentLimit:20}]) {
+  for (const bad of [{version:2},{pins:['../a.md']},{pins:['../x.excalidraw']},{pins:['x.png']},{favorites:['x.excalidraw']},{favorites:['a.md','a.md']},{icons:{'a.md':'bad'}},{recentLimit:20}]) {
     await assert.rejects(saveShortcuts(root,{root,revision:next.revision,data:{...fixture,...bad}}))
   }
   await saveShortcuts(root,{root,revision:next.revision,data:fixture})

@@ -45,11 +45,12 @@ import Foundation
         var marks = try await store.scan().shortcuts
         try require(marks.icons["旅行/路线.md"] == "🗺️" && marks.pins == ["工作.md"], "read desktop shortcuts")
         marks.toggle(\.favorites, path: "工作.md")
+        marks.toggle(\.pins, path: "图.excalidraw")
         marks.toggle(\.pins, path: "旅行/路线.md")
         marks.icons["工作.md"] = nil
         let changed = try await store.saveShortcuts(marks, original: sample)
         try require(try await store.scan().shortcuts == marks && marks.favorites == ["旅行/路线.md"] &&
-                    marks.pins == ["旅行/路线.md","工作.md"], "mobile shortcut round trip")
+                    marks.pins == ["旅行/路线.md","图.excalidraw","工作.md"], "mobile shortcut round trip")
         try await rejects("shortcut stale") { _ = try await store.saveShortcuts(marks, original: sample) }
         try await rejects("shortcut overwrite") { _ = try await store.saveShortcuts(marks, original: nil) }
         try Data("broken".utf8).write(to: shortcutURL)

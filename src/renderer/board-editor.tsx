@@ -14,8 +14,15 @@ export type DrawingControls = {
 declare global {
   interface Window {
     EXCALIDRAW_ASSET_PATH?: string
+    drawingPng(body: string): Promise<string>
     mountDrawing(body: string, name: string, ready: (api: DrawingControls) => void, change: () => void, save: () => void): Promise<void>
   }
+}
+
+window.drawingPng = async body => {
+  const {elements,appState,files} = await loadFromBlob(new Blob([body],{type:'application/json'}),null,null)
+  const canvas = await exportToCanvas({elements:elements ?? [],appState:appState ?? {},files:files ?? null,maxWidthOrHeight:2560,exportPadding:24})
+  return canvas.toDataURL('image/png').split(',')[1]
 }
 
 window.mountDrawing = async (body,name,ready,change,save) => {

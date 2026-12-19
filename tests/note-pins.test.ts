@@ -20,8 +20,8 @@ test('folder rename preserves nested pins without touching similarly named folde
 })
 
 test('pin order follows the shared list independently of note modification dates',()=>{
-  const items=['new.md','other.md','old.md'].map(path=>({note:{path}}))
-  const {pinned,rest}=folderPins(items,new Set(['old.md','new.md']),'')
+  const items=['new.md','other.md','old.excalidraw'].map(path=>({note:{path}}))
+  const {pinned,rest}=folderPins(items,new Set(['old.excalidraw','new.md']),'')
   assert.deepEqual(pinned,[items[2],items[0]])
   assert.deepEqual(rest,[items[1]])
 })

@@ -50,8 +50,10 @@ struct Shortcuts: Codable, Equatable {
               object.count == 4, value.version == 1,
               Set(value.favorites).count == value.favorites.count, Set(value.pins).count == value.pins.count,
               value.icons.values.allSatisfy(symbols.contains),
+              (value.favorites + Array(value.icons.keys)).allSatisfy({ $0.lowercased().hasSuffix(".md") }),
+              value.pins.allSatisfy({ $0.lowercased().hasSuffix(".md") || $0.lowercased().hasSuffix(".excalidraw") }),
               (value.favorites + value.pins + Array(value.icons.keys)).allSatisfy({ path in
-                  path.utf16.count <= 1024 && path.lowercased().hasSuffix(".md") && !path.contains("\\") &&
+                  path.utf16.count <= 1024 && !path.contains("\\") &&
                   path.components(separatedBy: "/").allSatisfy { !$0.isEmpty && !$0.hasPrefix(".") }
               }) else { throw Problem.message("文档快捷方式格式无效。") }
         return value
