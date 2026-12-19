@@ -17,6 +17,7 @@ const api: DesktopApi = {
   loadBoard: input => ipcRenderer.invoke(channels.loadBoard,input),
   saveNoteImage: input => ipcRenderer.invoke(channels.saveNoteImage,input),
   readNoteImage: input => ipcRenderer.invoke(channels.readNoteImage,input),
+  trashBoard: input => ipcRenderer.invoke(channels.trashBoard,input),
   saveBoard: input => ipcRenderer.invoke(channels.saveBoard,input),
   boardPreview: input => ipcRenderer.invoke(channels.boardPreview,input),
   saveTarget: input => ipcRenderer.invoke(channels.saveTarget,input),

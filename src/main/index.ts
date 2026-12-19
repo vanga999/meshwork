@@ -5,7 +5,7 @@ import { recordTaskRemoval, syncTaskCalendar } from '../runtime/task-calendar.ts
 import { queryApple, writeApple } from '../runtime/apple.ts'
 import { saveTarget } from '../runtime/targets.ts'
 import { isStandalone } from '../shared/library.ts'
-import { saveShortcuts, readNoteImage, saveNoteImage, cloudLibrary, defaultLibrary, changeLibrary, loadBoard, saveBoard, boardPreview, scanLibrary, trashNote, trashNoteDetails, writeNote } from '../runtime/library.ts'
+import { saveShortcuts, readNoteImage, saveNoteImage, cloudLibrary, defaultLibrary, changeLibrary, trashBoard, loadBoard, saveBoard, boardPreview, scanLibrary, trashNote, trashNoteDetails, writeNote } from '../runtime/library.ts'
 import { statSync } from 'node:fs'
 import { isAbsolute, join } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -147,6 +147,14 @@ else {
     register(channels.loadBoard, input => queueLibraryChange(root => loadBoard(root, input)))
     register(channels.saveNoteImage, input => queueLibraryChange(root => saveNoteImage(root, input)))
     register(channels.readNoteImage, input => queueLibraryChange(root => readNoteImage(root, input)))
+    register(channels.trashBoard, input => queueLibraryChange(root => trashBoard(root, input, async (path, language) => {
+      const zh = language === 'zh-CN'
+      const { response } = await dialog.showMessageBox(window!, {
+        type: 'warning', message: zh ? '将此画板移到废纸篓？' : 'Move this drawing to Trash?',
+        detail: path, buttons: zh ? ['取消', '移到废纸篓'] : ['Cancel', 'Move to Trash'], defaultId: 0, cancelId: 0,
+      })
+      return response === 1
+    }, path => shell.trashItem(path))))
     register(channels.saveBoard, input => queueLibraryChange(root => saveBoard(root, input)))
     register(channels.boardPreview, input => queueLibraryChange(root => boardPreview(root, input)))
     let syncGeneration=0

@@ -1,3 +1,4 @@
+import { embeddedPath } from '../shared/boards.ts'
 import { useText } from './language.ts'
 import { lazy, Suspense, useRef, useState } from 'react'
 import { FileText, Folder, Link2, Plus, RefreshCw, Target as Icon } from 'lucide-react'
@@ -138,11 +139,12 @@ function Resources({library,links,set,recent}:{library:Library; links:TargetLink
   const [query,search]=useState('')
   const labels = new Map(library.notes.map(n=>[n.path,noteLabel(n)]))
   const options:TargetLink[] = [...(recent?[]:library.folders.filter(path=>!isAssetFolder(path)).map(path=>({kind:'folder' as const,path}))),
-    ...library.notes.map(n=>({kind:'note' as const,path:n.path}))]
+    ...library.notes.map(n=>({kind:'note' as const,path:n.path})),
+    ...(recent ? [] : library.boards.filter(b=>!embeddedPath.test(b.path)).map(b=>({kind:'note' as const,path:b.path})))]
   const known = new Set(options.map(identity))
   const chosen = new Set(links.map(identity))
   return <>
-    <input type="search" placeholder={recent?tr("Find evidence notes"):tr("Search notes and folders")} aria-label={tr("Search resources")} value={query} onChange={e=>search(e.target.value)}/>
+    <input type="search" placeholder={recent?tr("Find evidence notes"):tr("Search documents and folders")} aria-label={tr("Search resources")} value={query} onChange={e=>search(e.target.value)}/>
     <div className="target-options">
       {uniqueLinks([...links,...options]).filter(l=>(l.path+' '+(labels.get(l.path)??'')).toLowerCase().includes(query.trim().toLowerCase())).map(l=>
         <label className="checkbox-label" key={identity(l)} title={l.path}>
@@ -188,14 +190,14 @@ function WriteReview({target,library,submit,close}:{target:Target;library:Librar
 function Links({target,library,close,submit}:{target:Target;library:Library;close:()=>void;submit:(v:TargetLink[])=>Promise<void>}) {
   const tr=useText()
   const [links,set]=useState(target.links)
-  return <DialogForm title={tr("Related notes and folders")} action={tr("Save links")} close={close} submit={()=>submit(links)}>
+  return <DialogForm title={tr("Related documents and folders")} action={tr("Save links")} close={close} submit={()=>submit(links)}>
     <p>{tr("Folders include subfolders. Removing links keeps the original files and review history.")}</p>
     <Resources library={library} links={links} set={set}/>
   </DialogForm>
 }
 
-export function Targets({library,id,select,save,locked,refresh,openNote,error}:{
-  library:Library; id?:string; select:(id:string)=>void; save:Save; locked:boolean; refresh:()=>void;openNote:(n:Note)=>void;error:string
+export function Targets({library,id,select,save,locked,refresh,openNote,openDrawing,error}:{
+  library:Library; id?:string; select:(id:string)=>void; save:Save; locked:boolean; refresh:()=>void;openNote:(n:Note)=>void;openDrawing:(path:string)=>void;error:string
 }) {
   const tr=useText()
   const all = library.targets??[]
@@ -203,7 +205,8 @@ export function Targets({library,id,select,save,locked,refresh,openNote,error}:{
   const [mode,show]=useState<'new'|'edit'|'links'|'review'>()
   const {list,t,parent,children,group}=targetView(all,id,filter)
   const notes=t?relatedNotes(t.links,library.notes):[]
-  const availableNotes=new Set(notes.map(n=>n.path))
+  const boards=t ? library.boards.filter(b=>!embeddedPath.test(b.path) && t.links.some(l=>covers(l,b.path))) : []
+  const availableNotes=new Set([...notes,...boards].map(n=>n.path))
   const direct=new Set(t?.links.filter(l=>l.kind==='note').map(l=>l.path))
   function go(x:Target) { select(x.id); setFilter(undefined) }
   const close=()=>show(undefined)
@@ -243,10 +246,14 @@ export function Targets({library,id,select,save,locked,refresh,openNote,error}:{
         </div>}
       </div>}
       {!t.parentId && <Subtargets target={t} items={children} save={save} open={select} locked={locked}/>}
-      <div className="target-row"><h3>{tr("Related notes ·")} {notes.length}</h3>
+      <div className="target-row"><h3>{tr("Related documents ·")} {notes.length + boards.length}</h3>
         <button className="button secondary" disabled={locked} onClick={()=>show('links')}><Link2 size={15}/>{tr("Manage links")}</button></div>
       {t.links.filter(l=>l.kind==='folder'||!availableNotes.has(l.path)).map(l=>
         <small key={identity(l)}>{l.kind==='folder'?tr("Folder ·")+' ':''}{l.path}{l.kind==='folder' && library.folders.includes(l.path)?tr(' · includes subfolders'):tr(' · unavailable')}</small>)}
+      {boards.map(b=><div className="target-row" key={b.path}>
+        <button className="target-link" disabled={locked} onClick={()=>openDrawing(b.path)}>{b.path}</button>
+        <small>{tr("Drawing ·")} {direct.has(b.path)?tr("Direct"):tr("Via folder")}</small>
+      </div>)}
       {!!notes.length && <details open={notes.length<=4}><summary>{tr("Notes by last update")}</summary>
         {notes.map(n=><div className="target-row" key={n.path}><button className="target-link" disabled={locked} onClick={()=>openNote(n)}>{noteLabel(n)}</button>
           <small>{dayKey(new Date(n.modified))} · {direct.has(n.path)?tr("Direct"):tr("Via folder")}</small></div>)}

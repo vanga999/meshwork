@@ -59,6 +59,7 @@ export interface LibraryApi {
   loadBoard(input: BoardTarget): Promise<Board>
   saveNoteImage(input:{root:string;bytes:ArrayBuffer}):Promise<string>
   readNoteImage(input:{root:string;path:string}):Promise<string>
+  trashBoard(input: BoardTarget & BoardInfo & { language: string }): Promise<boolean>
   saveBoard(input: BoardWrite): Promise<Board>
   boardPreview(input: BoardTarget): Promise<string>
   saveTarget(input:TargetWrite): Promise<Target>
@@ -67,7 +68,7 @@ export interface LibraryApi {
   useCloudLibrary(): Promise<Library>
   changeLibrary(input:LibraryChange): Promise<Library>
   chooseLibrary(): Promise<Library | null>
-  exportNotePdf(input: z.infer<typeof noteTarget>): Promise<void>
+  exportNotePdf(input: z.infer<typeof noteTarget> & {png?:string}): Promise<void>
   trashNote(input: z.infer<typeof noteTarget>): Promise<boolean>
   saveNote(input: NoteWrite): Promise<Note>
 }
@@ -179,6 +180,7 @@ export const libraryChange = z.discriminatedUnion('kind',[
   z.object({kind:z.literal('rename'),root:z.string(),path:z.string().max(1024),name:z.string().max(255)}),
   z.object({kind:z.literal('remove'),root:z.string(),path:z.string().max(1024)}),
   noteTarget.extend({kind:z.literal('promote')}),
+  noteTarget.extend({kind:z.literal('renameBoard'),name:z.string().trim().min(1).max(244).regex(/^[^/]+$/)}),
   noteTarget.extend({kind:z.literal('move'),folder:z.string().max(1024)}),
 ])
 export type LibraryChange = z.infer<typeof libraryChange>

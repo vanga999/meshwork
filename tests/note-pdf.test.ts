@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import test from 'node:test'
-import { notePdfHtml } from '../src/runtime/note-pdf.ts'
+import { drawingPdfHtml, notePdfHtml } from '../src/runtime/note-pdf.ts'
 import { boardLink } from '../src/shared/boards.ts'
 
 test('PDF includes one title, styled text, tables, tasks and code without planner metadata', async()=>{
@@ -30,4 +30,11 @@ test('PDF restricts images to embedded board previews and escapes raw markup',as
 test('PDF keeps the note title above a different first section',async()=>{
   const html=await notePdfHtml('BJJ动作整理','# 站立摔法',async()=>'')
   assert.match(html,/<h1>BJJ动作整理<\/h1>\s*<h1>站立摔法<\/h1>/)
+})
+
+test('drawing PDF embeds only a PNG and escapes its title',()=>{
+  const html=drawingPdfHtml('<diagram>','iVBORw0KGgoAAA==')
+  assert.ok(html.includes('<h1>&lt;diagram&gt;</h1>'))
+  assert.ok(html.includes('src="data:image/png;base64,iVBORw0KGgoAAA=="'))
+  assert.throws(()=>drawingPdfHtml('x','iVBORw0KGgo"><script>'),/Invalid/)
 })

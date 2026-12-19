@@ -6,10 +6,10 @@ import { ShareNoteDialog } from './chat.tsx'
 import { useText } from './language.ts'
 import { Backlinks, LinkTargetDialog, Targets } from './targets.tsx'
 import type { TargetWrite } from '../shared/targets.ts'
-import { createPortal } from 'react-dom'
+import { createPortal, flushSync } from 'react-dom'
 import { FolderDialog, FolderPicker } from './folders.tsx'
-import { Drawing } from './drawing.tsx'
-import { boardLink, checkBoard, embeddedPath, emptyBoard, maxBoardBytes, type Board } from '../shared/boards.ts'
+import { Drawing, exportDrawingPdf } from './drawing.tsx'
+import { boardLink, checkBoard, embeddedPath, emptyBoard, maxBoardBytes, nextBoardPath, type BoardInfo, type Board } from '../shared/boards.ts'
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ListChecks, ArrowUpRight, ListTree, FileDown, Maximize2, Minimize2, Forward, Pin, PinOff, Copy, Target, FolderInput, FolderPlus, FolderPen, ChevronDown, BookOpen, Ellipsis, PencilRuler, Upload, CalendarDays, FolderOpen, Plus, RefreshCw, Play, Trash2 } from 'lucide-react'
 import { taskDocumentId, taskDocument, documentTask, isStandalone, plannerSources, withSavedSource, libraryFolders, editableTitle, noteBody, noteEdit, noteTitle, noteFolder, noteLabel, actions, toggleAction, type Library, type Note } from '../shared/library.ts'
@@ -57,9 +57,11 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
   const [draft,setDraft] = useState('')
   const [library, setLibrary] = useState<Library>()
   const [note, setNote] = useState<Note>()
-  const [linkNote,setLinkNote] = useState<Note>()
+  const [linkPath,setLinkPath] = useState<string>()
+  const [boardSource,setBoardSource] = useState<Board>()
   const menu = useRef<HTMLDivElement>(null)
-  const [menuNote,setMenuNote] = useState<Note>()
+  const [menuItem,setMenuItem] = useState<Note | BoardInfo>()
+  const menuBoard = menuItem && !('revision' in menuItem) ? menuItem : undefined
   const [local,setLocal] = useState(defaults)
   const [legacyPins,setLegacyPins] = useState(new Set<string>())
   const [preferenceError,setPreferenceError] = useState(false)
@@ -68,7 +70,7 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
   const shared=library?.shortcuts?.data
   const prefs=useMemo(()=>shared ? {...local,favorites:shared.favorites,icons:shared.icons} : local,[local,shared])
   const pins=useMemo(()=>shared ? new Set(shared.pins) : legacyPins,[shared,legacyPins])
-  const menuPinned = !!menuNote && pins.has(menuNote.path)
+  const menuPinned = !!menuItem && pins.has(menuItem.path)
   const hasLegacy=!!(local.favorites.length || Object.keys(local.icons).length || legacyPins.size)
   const shortcutWarning=library?.shortcutsUnavailable ? tr('Download or repair meshwork.shortcuts.json and refresh the library.')
     : sharingError ? tr('Could not save shortcuts. Refresh the library and retry.') : ''
@@ -114,7 +116,9 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
     const current=latest ? {...prefs,favorites:latest.favorites,icons:latest.icons} : prefs
     const currentPins=latest ? new Set(latest.pins) : pins
     if (![...current.favorites,...Object.keys(current.icons),...currentPins].some(affected)) return target
-    const nextPins=folder && to ? renamePins(currentPins,from,to) : new Set([...currentPins].filter(p=>p!==from))
+    const nextPins = to && (folder || noteFolder(from) === noteFolder(to))
+      ? renamePins(currentPins,from,to)
+      : new Set([...currentPins].filter(p=>p!==from))
     return persistShortcuts(target,relocate(current,from,to),nextPins)
   }
   const [tags,setTags] = useState<string[]>([])
@@ -125,7 +129,10 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
   const [scope, setScope] = useState('')
   const [creating, setCreating] = useState<'new' | 'copy' | 'drawing'>()
   const [destination,setDestination] = useState('')
-  const [operation,setOperation] = useState<'create'|'rename'|'remove'|'move'>()
+  const [operation,setOperation] = useState<'create'|'rename'|'remove'|'move'|'renameBoard'>()
+  const defaultDrawing = creating === 'drawing'
+    ? nextBoardPath(destination + tr("Drawing") + ' ' + dayKey(), library?.boards ?? []).slice(destination.length,-'.excalidraw'.length)
+    : ''
   const folders = useMemo(() => libraryFolders(library),[library])
   const activeFolder = isTag(scope) ? '' : scope
   const virtualCalendar = activeFolder === 'Calendar/' && !library?.folders.includes('Calendar') &&
@@ -143,7 +150,7 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
     localStorage.setItem(focusKey,String(focused))
   }, [focused])
   useEffect(() => {
-    if (!visible || drawing || creating || operation || linkNote) return
+    if (!visible || drawing || creating || operation || linkPath) return
     function shortcut(event: KeyboardEvent) {
       if (!(event.metaKey || event.ctrlKey) || event.altKey || event.shiftKey || event.key !== '\\'
         || event.isComposing || document.querySelector('dialog[open]')) return
@@ -152,7 +159,7 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
     }
     window.addEventListener('keydown',shortcut,true)
     return () => window.removeEventListener('keydown',shortcut,true)
-  }, [visible,drawing,creating,operation,linkNote])
+  }, [visible,drawing,creating,operation,linkPath])
   const focusLabel = focused ? tr("Exit focus mode") : tr("Enter focus mode")
   const focusToggle = <button type="button" className="icon-button docs-focus-toggle"
     aria-label={focusLabel} aria-expanded={!focused} title={focusLabel + (window.meshwork.platform === 'darwin' ? ' (⌘\\)' : ' (Ctrl+\\)')}
@@ -177,8 +184,6 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
   const filtered = index.filter(n => (!openOnly || n.pending.length > 0) && (!scope || (isTag(scope) ? n.tags.includes(scope) : noteFolder(n.note.path).startsWith(scope)))
     && n.text.includes(search.trim().toLowerCase()))
 
-  const {pinned,rest} = folderPins(filtered,pins,scope)
-  const results = [...pinned,...rest]
   function firstNote(scope:string) {
     return folderPins(index,pins,scope).pinned[0]?.note ??
       index.find(n=>isTag(scope)?n.tags.includes(scope):noteFolder(n.note.path).startsWith(scope))?.note
@@ -189,9 +194,19 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
   const boards = listedBoards.filter(b => !openOnly && !isTag(scope) && b.path.startsWith(scope)
     && b.path.toLowerCase().includes(search.trim().toLowerCase()))
 
+  const documents = [...boards.map(note=>({note,board:true as const})),...filtered]
+  const {pinned,rest} = folderPins(documents.sort((a,b)=>b.note.modified-a.note.modified),pins,scope)
+  const rows = [...pinned,...rest]
+  const results = rows.filter((row): row is typeof index[number] => 'pending' in row)
+
   function indexDrawing(board: Board) {
     const {path,modified} = board
-    setLibrary(prev => prev && ({...prev,boards:[{path,modified},...prev.boards.filter(b => b.path !== path)]}))
+    const parent = folder(path).slice(0,-1)
+    setLibrary(prev => prev && ({
+      ...prev,
+      folders: parent && !prev.folders.includes(parent) ? [...prev.folders,parent] : prev.folders,
+      boards: [{path,modified},...prev.boards.filter(b => b.path !== path)],
+    }))
   }
 
   async function openDrawing(path:string) {
@@ -200,6 +215,20 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
     try {
       setDrawing(await window.meshwork.loadBoard({root:library.root,path}))
     } catch (e) { setError(errorMessage(e)) }
+    finally { setBusy(false) }
+  }
+
+  async function removeDrawing(board: BoardInfo) {
+    if (!library || locked) return
+    setBusy(true)
+    try {
+      const removed = await window.meshwork.trashBoard({root:library.root,...board,language:tr.language})
+      if (removed) {
+        const updated = await moveShortcuts(library,board.path)
+        setLibrary({...updated,boards:updated.boards.filter(b => b.path !== board.path)})
+        setError('')
+      }
+    } catch (e) { setError(tr(errorMessage(e))) }
     finally { setBusy(false) }
   }
 
@@ -219,7 +248,7 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
     setBusy(true)
     try {
       if (file && file.size > maxBoardBytes) throw new Error(tr("Drawing exceeds 32 MiB."))
-      const content = file ? await file.text() : emptyBoard
+      const content = file ? await file.text() : insert ? emptyBoard : boardSource?.body ?? emptyBoard
       checkBoard(content)
       const preview = insert ? document.createElement('canvas').toDataURL().split(',')[1] : undefined
       const board = await window.meshwork.saveBoard({root:library.root,path,body:content,revision:null,preview})
@@ -229,9 +258,12 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
         const link=boardLink(path.slice(folder(note.path).length))
         setBody(body.slice(0,insert.from)+link+body.slice(insert.to))
       } else {
-        setScope(''); setSearch(''); setOpenOnly(false)
+        const nextScope = file ? activeFolder : folder(path)
+        if (scope !== nextScope) select(firstNote(nextScope))
+        setScope(nextScope); setSearch(''); setOpenOnly(false)
       }
       setCreating(undefined)
+      setBoardSource(undefined)
       setDrawing(board)
     } finally { setBusy(false) }
   }
@@ -244,14 +276,15 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
     setError('')
   }
 
-  function showNoteMenu(n:Note,source:HTMLElement,point?:{x:number;y:number}) {
+  function showDocumentMenu(item:Note | BoardInfo,source:HTMLElement,point?:{x:number;y:number}) {
     const popup = menu.current
     if (!popup || locked) return
     if (popup.matches(':popover-open')) {
       popup.hidePopover()
-      if (!point && menuNote===n) return
+      if (!point && menuItem===item) return
     }
-    setMenuNote(n)
+    // Render the correct actions before measuring and focusing the popover.
+    flushSync(() => setMenuItem(item))
     const rect=source.getBoundingClientRect()
     popup.showPopover({source})
     const x=point?.x ?? rect.right-popup.offsetWidth
@@ -262,16 +295,41 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
     popup.querySelector('button')?.focus({preventScroll:true})
   }
 
-  function noteAction(action:'pin'|'link'|'move'|'copy'|'pdf'|'trash') {
+  async function documentAction(action:'rename'|'pin'|'link'|'move'|'copy'|'pdf'|'trash') {
     menu.current?.hidePopover()
-    const n=menuNote
-    if (!n || locked || !library?.notes.includes(n)) return
+    const n=menuItem
+    if (!n || locked || !library) return
+    if ('revision' in n ? !library.notes.includes(n) : !library.boards.includes(n)) return
     if (action==='pin') {
       const next=pins.has(n.path) ? new Set([...pins].filter(path=>path!==n.path)) : new Set([n.path,...pins])
       void savePreferences(prefs,next)
       return
     }
-    if (action==='link') return setLinkNote(n)
+    if (action==='link') return setLinkPath(n.path)
+    if (!('revision' in n)) {
+      if (action==='trash') return removeDrawing(n)
+      setBusy(true)
+      try {
+        const source = await window.meshwork.loadBoard({root:library.root,path:n.path})
+        if (source.modified !== n.modified) throw new Error(tr("Drawing changed on disk. Refresh before moving."))
+        if (action==='pdf') {
+          await exportDrawingPdf(library.root,source)
+          return
+        }
+        setBoardSource(source)
+        setDestination(folder(n.path))
+        if (action==='rename') {
+          setName(n.path.slice(folder(n.path).length).replace(/\.excalidraw$/i,''))
+          setOperation('renameBoard')
+        } else if (action==='move') setOperation('move')
+        else {
+          setName(n.path.slice(folder(n.path).length).replace(/\.excalidraw$/i,'')+' copy')
+          setCreating('drawing')
+        }
+      } catch (e) { setError(errorMessage(e)) }
+      finally { setBusy(false) }
+      return
+    }
     if (action==='pdf') {
       setBusy(true)
       void window.meshwork.exportNotePdf({root:library.root,path:n.path,revision:n.revision})
@@ -294,12 +352,21 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
     setBusy(true)
     try {
       let next:Library
-      if (operation === 'move') {
-        if (!note) return
-        next = await window.meshwork.changeLibrary({kind:'move',root,path:note.path,revision:note.revision,folder:destination.slice(0,-1)})
-        nextPath = destination+note.path.split('/').at(-1)
+      if (operation === 'renameBoard') {
+        if (!boardSource) return
+        const {path,revision} = boardSource
+        next = await window.meshwork.changeLibrary({kind:'renameBoard',root,path,revision,name})
+        next = await moveShortcuts(next,path,folder(path)+name+'.excalidraw')
+        setBoardSource(undefined)
+      } else if (operation === 'move') {
+        const source = boardSource ?? note
+        if (!source) return
+        next = await window.meshwork.changeLibrary({kind:'move',root,path:source.path,revision:source.revision,folder:destination.slice(0,-1)})
+        const movedPath = destination+source.path.split('/').at(-1)
         nextScope = destination
-        next=await moveShortcuts(next,note.path,nextPath)
+        if (!boardSource) nextPath = movedPath
+        next=await moveShortcuts(next,source.path,movedPath)
+        setBoardSource(undefined)
       } else if (operation === 'create') {
         next = await window.meshwork.changeLibrary({kind:'create',root,path:activeFolder+name})
         nextScope = activeFolder+name+'/'
@@ -563,24 +630,36 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
     showDocuments()
   }
 
+  function rowActions(item: Note | BoardInfo, label: string) {
+    const drawing = !('revision' in item)
+    return {
+      onContextMenu(event: React.MouseEvent<HTMLDivElement>) {
+        event.preventDefault()
+        showDocumentMenu(item,event.currentTarget,{x:event.clientX,y:event.clientY})
+      },
+      button: <button className="icon-button note-actions" title={drawing ? tr("More actions") : tr("Note actions")}
+        aria-label={(drawing ? tr("More actions") : tr("Note actions for"))+' '+label}
+        disabled={locked} popoverTarget="note-actions" onClick={event=>{
+          event.preventDefault()
+          showDocumentMenu(item,event.currentTarget)
+        }}><Ellipsis size={18}/></button>,
+    }
+  }
+
   function noteRow({note:n,pending,tags}: (typeof index)[number]) {
-    return <div className="note-row" key={n.path} onContextMenu={event=>{
-      event.preventDefault()
-      showNoteMenu(n,event.currentTarget,{x:event.clientX,y:event.clientY})
-    }}>
+    const actions = rowActions(n,noteTitle(n,debugMode))
+    return <div className="note-row" key={n.path} onContextMenu={actions.onContextMenu}>
       <button disabled={locked} className={n.path === note?.path ? 'current' : ''} onClick={() => select(n)}>
         <b>{pins.has(n.path) && <Pin size={13} className="note-pin" aria-label={tr("Pinned in folder")}/>}{prefs.icons[n.path] && prefs.icons[n.path]+' '}{noteTitle(n,debugMode)}</b><span>{noteFolder(n.path)} {new Date(n.modified).toLocaleDateString(tr.language)}</span>
         <span>{openOnly ? pending.map(i => previewText(i.text)).join(" · ") : noteSummary(noteBody(n))}</span>
         {!!tags.length && <span className="row-tags">{tags.join(' · ')}</span>}
       </button>
-      <button className="icon-button note-actions" title={tr("Note actions")} aria-label={tr("Note actions for")+' '+noteTitle(n,debugMode)}
-        disabled={locked} popoverTarget="note-actions" onClick={event=>{
-          event.preventDefault()
-          showNoteMenu(n,event.currentTarget)
-        }}><Ellipsis size={18}/></button>
+      {actions.button}
     </div>
   }
 
+  const moving = boardSource ?? note
+  const drawingName = name.trim().replace(/\.excalidraw$/i,'').trim()
   return <>
     {slots.librarySettings && createPortal(<>
       {library && <p title={library.root}>{library.root.replace(/^.*\/com~apple~CloudDocs(?=\/|$)/,'iCloud Drive')}</p>}
@@ -607,7 +686,7 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
       renameTag={renameTag} autosaving={autosaving} debugMode={debugMode} folders={folders} slots={focused ? {...slots,sidebar:null} : slots} entries={index} counts={counts} tasks={tasks} locked={locked || !library} open={openNote} openTask={openTask}
       create={() => { showDocuments(); setDestination(activeFolder); setName(''); setCreating('new') }}/>
     {targetsVisible && (library ? <Targets key={library.root} library={library} id={targetId} select={setTargetId}
-      locked={locked} save={saveTarget} error={error} refresh={()=>void refresh()} openNote={openNote}/> :
+      locked={locked} save={saveTarget} error={error} refresh={()=>void refresh()} openNote={openNote} openDrawing={path=>{showDocuments(); void openDrawing(path)}}/> :
       <div className="content-page">{error || tr('Opening library…')}<button className="button secondary" disabled={busy} onClick={()=>void refresh()}>{tr("Refresh")}</button></div>)}
     {planner ? <Planner recentLimit={prefs.recentLimit} icons={prefs.icons} syncing={syncing} calendarVersion={calendarVersion} requestSync={()=>setSyncRequest(n=>n+1)}
       syncError={syncError} debugMode={debugMode} trashNote={remove} openTarget={openTarget} quick={quick} setQuick={setQuick} openInbox={openInbox} page={planner} source={source} clearSource={clearSource} draft={draft} setDraft={setDraft} library={library} locked={locked} error={error}
@@ -619,7 +698,7 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
           setDestination(activeFolder); setName(''); setCreating('new')
         }}><Plus size={16}/><b>{tr("New note")}</b><b>{tr("Note")}</b></button>
         <button className="button secondary" aria-label={tr("New drawing")} title={tr("New drawing")} disabled={!library || locked} onClick={() => {
-          setName(isTag(scope) ? '' : scope); setCreating('drawing')
+          setDestination(activeFolder); setName(''); setCreating('drawing')
         }}><PencilRuler size={15}/>{tr("Drawing")}</button>
         <button className="icon-button" popoverTarget="document-actions" title={tr("More actions")} aria-label={tr("More document actions")} disabled={locked}><Ellipsis size={18}/></button>
         <div className="task-row-menu docs-menu" id="document-actions" popover="auto" onClick={e => e.currentTarget.hidePopover()}>
@@ -659,24 +738,33 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
         <button className={openOnly ? 'selected' : ''} onClick={() => setOpenOnly(true)}>{tr("Open items ·")} {index.reduce((count,n) => count+n.pending.length,0)}</button>
       </div>
       <div className="docs-results" onScroll={()=>menu.current?.hidePopover()}>
-        {pinned.map(noteRow)}
-        {boards.map(board => <button key={board.path} disabled={locked} title={board.path} onClick={() => void openDrawing(board.path)}>
-          <b><PencilRuler size={14}/> {embeddedPath.test(board.path) ? tr("Embedded drawing ·")+' '+board.path.split('/').at(-1)?.slice(0,8) : board.path.slice(folder(board.path).length).replace(/\.excalidraw$/i,'')}</b>
-          <span>{folder(board.path)} {tr("Drawing ·")} {new Date(board.modified).toLocaleDateString(tr.language)}</span>
-        </button>)}
-        {rest.map(noteRow)}
-        {!busy && !results.length && !boards.length && <p className="muted">{index.length ? tr("No matching notes.") : tr("No notes yet.")}</p>}
+        {rows.map(row => {
+          if (!('board' in row)) return noteRow(row)
+          const board = row.note
+          const embedded = embeddedPath.test(board.path)
+          const label = embedded ? tr("Embedded drawing ·")+' '+board.path.split('/').at(-1)?.slice(0,8) : board.path.slice(folder(board.path).length).replace(/\.excalidraw$/i,'')
+          const actions = embedded ? undefined : rowActions(board,label)
+          return <div className="note-row" key={board.path} onContextMenu={actions?.onContextMenu}>
+            <button disabled={locked} title={board.path} onClick={() => void openDrawing(board.path)}>
+              <b>{pins.has(board.path) && <Pin size={13} className="note-pin" aria-label={tr("Pinned in folder")}/>}<PencilRuler size={14}/> {label}</b>
+              <span>{folder(board.path)} {tr("Drawing ·")} {new Date(board.modified).toLocaleDateString(tr.language)}</span>
+            </button>
+            {actions?.button}
+          </div>
+        })}
+        {!busy && !rows.length && <p className="muted">{index.length ? tr("No matching notes.") : tr("No notes yet.")}</p>}
       </div>
       <div ref={menu} className="task-row-menu docs-menu" id="note-actions" popover="auto">
-        <button disabled={library?.shortcutsUnavailable} onClick={()=>noteAction('pin')}>{menuPinned?<><PinOff size={16}/>{tr("Unpin from folder")}</>:<><Pin size={16}/>{tr("Pin in folder")}</>}</button>
-        <button onClick={()=>noteAction('link')}><Target size={16}/>{tr("Link to target")}</button>
-        <button onClick={()=>noteAction('move')}><FolderInput size={16}/>{tr("Move note")}</button>
-        <button onClick={()=>noteAction('copy')}><Copy size={16}/>{tr("Save a copy")}</button>
-        <button onClick={()=>noteAction('pdf')}><FileDown size={16}/>{tr("Export PDF")}</button>
-        <button onClick={()=>noteAction('trash')} className="task-menu-delete"><Trash2 size={16}/>{tr("Move to Trash")}</button>
+        <button disabled={library?.shortcutsUnavailable} onClick={()=>void documentAction('pin')}>{menuPinned?<><PinOff size={16}/>{tr("Unpin from folder")}</>:<><Pin size={16}/>{tr("Pin in folder")}</>}</button>
+        <button onClick={()=>void documentAction('link')}><Target size={16}/>{tr("Link to target")}</button>
+        {menuBoard && <button onClick={()=>void documentAction('rename')}><FolderPen size={16}/>{tr("Rename")}</button>}
+        <button onClick={()=>void documentAction('move')}><FolderInput size={16}/>{menuBoard ? tr("Move drawing") : tr("Move note")}</button>
+        <button onClick={()=>void documentAction('copy')}><Copy size={16}/>{tr("Save a copy")}</button>
+        <button onClick={()=>void documentAction('pdf')}><FileDown size={16}/>{tr("Export PDF")}</button>
+        <button onClick={()=>void documentAction('trash')} className="task-menu-delete"><Trash2 size={16}/>{tr("Move to Trash")}</button>
       </div>
 
-      {linkNote && <LinkTargetDialog resource={{kind:'note',path:linkNote.path}} targets={library?.targets??[]} save={saveTarget} close={()=>setLinkNote(undefined)}/>}
+      {linkPath && <LinkTargetDialog resource={{kind:'note',path:linkPath}} targets={library?.targets??[]} save={saveTarget} close={()=>setLinkPath(undefined)}/>}
       {!!library?.skipped.length && <details><summary>{library.skipped.length} {tr("unavailable or over limit")}</summary>{library.skipped.join(', ')}</details>}
     </section>}
     <section className="docs-pane">
@@ -751,15 +839,21 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
     {sharing && note && <ShareNoteDialog bots={bots} title={noteTitle(note,debugMode)} body={body}
       close={()=>setSharing(false)} sent={id=>{setSharing(false); openChat(id)}}/>}
     {drawing && library && <Drawing root={library.root} board={drawing} close={saved => { indexDrawing(saved); setDrawing(undefined) }}/>}
-    {operation === 'move' && note ? <DialogForm title={tr("Move note")} action={tr("Move")} close={() => { if (!busy) setOperation(undefined) }}
-      submitDisabled={destination === folder(note.path)} submit={() => organize()}>
-      <p>{noteTitle(note,debugMode)}</p>
-      {folder(note.path) !== noteFolder(note.path) && <small>{tr("Stored in")} {folder(note.path)} {tr("on disk. Choose Calendar to move the original file there.")}</small>}
+    {operation === 'renameBoard' ? boardSource && <DialogForm title={tr("Rename drawing")} action={tr("Rename")}
+      close={() => { if (!busy) { setOperation(undefined); setBoardSource(undefined) } }}
+      submitDisabled={!drawingName || folder(boardSource.path)+drawingName+'.excalidraw' === boardSource.path}
+      submit={() => organize(drawingName)}>
+      <label>{tr("Drawing name")}<input required autoFocus pattern="[^/]+" value={name} onFocus={e=>e.target.select()} onChange={e=>setName(e.target.value)}/></label>
+    </DialogForm> : operation === 'move' && moving ? <DialogForm title={boardSource ? tr("Move drawing") : tr("Move note")} action={tr("Move")} close={() => { if (!busy) { setOperation(undefined); setBoardSource(undefined) } }}
+      submitDisabled={destination === folder(moving.path)} submit={() => organize()}>
+      <p>{boardSource ? boardSource.path : noteTitle(moving,debugMode)}</p>
+      {!boardSource && note && folder(note.path) !== noteFolder(note.path) && <small>{tr("Stored in")} {folder(note.path)} {tr("on disk. Choose Calendar to move the original file there.")}</small>}
       <FolderPicker folders={folders} value={destination} change={setDestination}/>
     </DialogForm> : operation && operation !== 'move' && <FolderDialog mode={operation} folder={activeFolder} close={() => { if (!busy) setOperation(undefined) }} save={organize}/>}
-    {creating === 'drawing' ? <DialogForm title={tr("New drawing")} action={tr("Create")} close={() => { if (!busy) setCreating(undefined) }}
-      submit={() => newDrawing(name.trim().replace(/\.excalidraw$/i,'')+'.excalidraw')}>
-      <label>{tr("Drawing name or folder/name")}<input autoFocus required value={name} onChange={e => setName(e.target.value)} placeholder={tr("Design/Process flow")}/></label>
+    {creating === 'drawing' ? <DialogForm title={boardSource ? tr("Save a copy") : tr("New drawing")} action={tr("Create")} close={() => { if (!busy) { setCreating(undefined); setBoardSource(undefined) } }}
+      submit={() => newDrawing(destination + (drawingName || defaultDrawing) + '.excalidraw')}>
+      <FolderPicker folders={folders} value={destination} change={setDestination}/>
+      <label>{tr("Drawing name (optional)")}<input autoFocus pattern="[^/]+" value={name} onChange={e => setName(e.target.value)} placeholder={defaultDrawing}/></label>
       <small>{tr("Saved as an editable .excalidraw file in this library.")}</small>
     </DialogForm> : creating && <DialogForm title={creating === 'copy' ? tr("Save a copy") : tr("New note")} action={tr("Create")} close={() => { if (!busy) setCreating(undefined) }} submit={async () => {
       const path = destination+name.trim().replace(/\.md$/i,'') + '.md'

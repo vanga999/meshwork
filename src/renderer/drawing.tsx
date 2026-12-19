@@ -4,6 +4,22 @@ import { embeddedPath, type Board } from '../shared/boards.ts'
 import type { DrawingControls } from './board-editor.tsx'
 import { errorMessage, Modal } from './forms.tsx'
 
+// Load Excalidraw in its isolated page without opening an editor or changing the source.
+export async function exportDrawingPdf(root:string,board:Board) {
+  const frame = document.createElement('iframe')
+  frame.hidden = true
+  try {
+    await new Promise<void>((resolve,reject) => {
+      frame.onload = () => resolve()
+      frame.onerror = () => reject(new Error('Cannot load drawing renderer.'))
+      frame.src = './board.html'
+      document.body.append(frame)
+    })
+    const png = await frame.contentWindow!.drawingPng(board.body)
+    await window.meshwork.exportNotePdf({root,path:board.path,revision:board.revision,png})
+  } finally { frame.remove() }
+}
+
 export function Drawing({ root, board, close }: { root:string; board:Board; close(saved:Board):void }) {
   const tr=useText()
   const controls = useRef<DrawingControls>(undefined)

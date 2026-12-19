@@ -15,7 +15,7 @@ export function storePins(root:string,pins:Set<string>) {
 }
 
 export function renamePins(pins:Set<string>,from:string,to:string) {
-  return new Set([...pins].map(p=>p.startsWith(from)?to+p.slice(from.length):p))
+  return new Set([...pins].map(p=>p===from || (from.endsWith('/') && p.startsWith(from)) ? to+p.slice(from.length) : p))
 }
 
 export function folderPins<T extends {note:{path:string}}>(items:T[],pins:Set<string>,scope:string) {
