@@ -7,15 +7,16 @@ export function errorMessage(error: unknown) {
   return (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
 }
 
-export function Modal({ title, children, close, className }: { title: ReactNode; children: ReactNode; close(): void; className?: string }) {
+export function Modal({ title, toolbar, children, close, className }: { title: ReactNode; toolbar?: ReactNode; children: ReactNode; close(): void; className?: string }) {
   const tr=useText()
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => { ref.current?.showModal() }, [])
   return <dialog ref={ref} className={className} aria-labelledby="modal-title" onCancel={(event) => { event.preventDefault(); close() }}>
     <header className="modal-heading">
-      <h2 id="modal-title">{title}</h2>
+      {toolbar ?? <h2 id="modal-title">{title}</h2>}
       <button className="icon-button" type="button" onClick={close} aria-label={tr("Close")}><X size={19} /></button>
     </header>
+    {toolbar && <div id="modal-title" className="modal-title-row">{title}</div>}
     {children}
   </dialog>
 }

@@ -1,3 +1,4 @@
+import { NoteTagBar } from './note-tag-bar.tsx'
 import { useText } from './language.ts'
 import { useEffect, useRef, useState } from 'react'
 import { embeddedPath, type Board } from '../shared/boards.ts'
@@ -22,12 +23,16 @@ export async function exportDrawingPdf(root:string,board:Board) {
 
 const drawingTitle = (board:Board) => board.path.split('/').at(-1)!.replace(/\.excalidraw$/i,'')
 
-export function Drawing({ root, board, rename, close }: {
-  root:string; board:Board; rename(source:Board,name:string):Promise<Board>; close(saved:Board):void
+export function Drawing({ root, board, counts, rename, close }: {
+  root:string; board:Board; counts:[string,number][]
+  rename(source:Board,name:string):Promise<Board>; close(saved:Board,filter?:string):void
 }) {
   const tr=useText()
   const controls = useRef<DrawingControls>(undefined)
   const saved = useRef(board)
+  const [tags,setTags] = useState(board.tags ?? [])
+  const draftTags = useRef(tags)
+  const filter = useRef<string>(undefined)
   const title = useRef<HTMLInputElement>(null)
   const frame = useRef<HTMLIFrameElement>(null)
   const composing = useRef(false)
@@ -40,13 +45,17 @@ export function Drawing({ root, board, rename, close }: {
   const [error,setError] = useState('')
   const embedded = embeddedPath.test(board.path)
 
+  function tagsChanged() {
+    return !embedded && JSON.stringify(draftTags.current)!==JSON.stringify(saved.current.tags ?? [])
+  }
+
   function titleChanged() {
     return !!title.current && title.current.value !== drawingTitle(saved.current)
   }
 
   useEffect(() => {
     function guard(event:BeforeUnloadEvent) {
-      if (titleChanged() || version.current !== persisted.current || running.current) {
+      if (tagsChanged() || titleChanged() || version.current !== persisted.current || running.current) {
         event.preventDefault()
         event.returnValue = false
       }
@@ -71,8 +80,8 @@ export function Drawing({ root, board, rename, close }: {
     if (running.current) return
     clearTimeout(timer.current)
     const api = controls.current
-    if (persisted.current === version.current && !titleChanged()) {
-      if (exit) close(saved.current)
+    if (persisted.current === version.current && !tagsChanged() && !titleChanged()) {
+      if (exit) close(saved.current,filter.current)
       else if (api && !saved.current.previewError) { setStatus('Saved locally'); setError('') }
       return
     }
@@ -82,14 +91,14 @@ export function Drawing({ root, board, rename, close }: {
     try {
       // Serialize scene writes and renames so subsequent edits always use the latest path and revision.
       do {
-        if (api && version.current !== persisted.current) {
+        if (tagsChanged() || (api && version.current !== persisted.current)) {
           const current = version.current
-          const body = api.snapshot()
+          const body = api && current !== persisted.current ? api.snapshot() : saved.current.body
           let preview: string | undefined
-          if (embedded) {
+          if (embedded && api) {
             try { preview = await api.preview() } catch { /* Keep the editable scene even if canvas export fails. */ }
           }
-          saved.current = await window.meshwork.saveBoard({root,path:saved.current.path,revision:saved.current.revision,body,preview})
+          saved.current = await window.meshwork.saveBoard({root,path:saved.current.path,revision:saved.current.revision,body,preview,tags:embedded ? undefined : draftTags.current})
           if (embedded && !preview) saved.current.previewError = 'Drawing saved. PNG export failed.'
           persisted.current = current
         }
@@ -101,12 +110,13 @@ export function Drawing({ root, board, rename, close }: {
           if (name !== drawingTitle(saved.current)) saved.current = await rename(saved.current,name)
           if (input.value === raw) input.value = name
         }
-      } while (version.current !== persisted.current || (!composing.current && titleChanged()))
+      } while (tagsChanged() || version.current !== persisted.current || (!composing.current && titleChanged()))
       if (composing.current && titleChanged()) { setStatus('Unsaved changes'); return }
       setStatus('Saved locally')
       if (saved.current.previewError) setError(saved.current.previewError)
-      else if (closing.current) close(saved.current)
+      else if (closing.current) close(saved.current,filter.current)
     } catch (e) {
+      filter.current=undefined
       setError(tr(errorMessage(e)))
       setStatus('Unsaved changes')
     } finally { running.current = false; closing.current = false }
@@ -138,17 +148,22 @@ export function Drawing({ root, board, rename, close }: {
         frame.current?.focus()
       }
     }}/>
-  return <Modal className="drawing" title={heading} close={() => void save(true)}>
-    <div className="actions">
+  const toolbar = <div className="actions">
       <button className="button primary" onClick={() => void save(true)}>{tr("Done")}</button>
       <button className="button secondary" disabled={!controls.current || status === 'Saving…'} onClick={() => void save()}>{tr("Save")}</button>
       <small role="status">{tr(status)}</small>
       <span>{tr("Export")}</span>
       {(['excalidraw','png','svg'] as const).map(format => <button key={format} className="button secondary" disabled={!controls.current}
-        onClick={() => controls.current?.download(format).catch(e => setError(tr(errorMessage(e))))}>{format === 'excalidraw' ? '.excalidraw' : format.toUpperCase()}</button>)}
+        onClick={() => controls.current?.download(format,draftTags.current).catch(e => setError(tr(errorMessage(e))))}>{format === 'excalidraw' ? '.excalidraw' : format.toUpperCase()}</button>)}
     </div>
+  const details = <><h2>{heading}</h2>
+    {!embedded && <NoteTagBar tags={tags} counts={counts} locked={false} busy={false}
+      change={next=>{ draftTags.current=next; setTags(next); scheduleSave() }}
+      filter={tag=>{ filter.current=tag; void save(true) }}/>}
+  </>
+  return <Modal className="drawing" title={details} toolbar={toolbar} close={() => void save(true)}>
     {error && <div className="docs-warning" role="alert">{error}
-      {version.current !== persisted.current && <button className="button secondary" onClick={() => {
+      {(tagsChanged() || version.current !== persisted.current) && <button className="button secondary" onClick={() => {
         if (!running.current && window.confirm(tr("Discard unsaved drawing changes?"))) close(saved.current)
       }}>{tr("Discard & close")}</button>}
     </div>}

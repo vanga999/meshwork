@@ -1,4 +1,5 @@
 import './board-assets.ts'
+import { withBoardTags } from '../shared/boards.ts'
 import { savedLanguage } from './language.ts'
 import { createRoot } from 'react-dom/client'
 import { Excalidraw, MainMenu, exportToCanvas, exportToSvg, loadFromBlob, serializeAsJSON } from '@excalidraw/excalidraw'
@@ -9,7 +10,7 @@ type Format = 'png' | 'svg' | 'excalidraw'
 export type DrawingControls = {
   snapshot(): string
   preview(): Promise<string>
-  download(format: Format): Promise<void>
+  download(format: Format, tags:string[]): Promise<void>
 }
 declare global {
   interface Window {
@@ -40,13 +41,13 @@ window.mountDrawing = async (body,name,ready,change,save) => {
         : document.createElement('canvas')
       return canvas.toDataURL('image/png').split(',')[1]
     },
-    async download(format) {
+    async download(format,tags) {
       const a = document.createElement('a')
       a.download = name().replace(/\.excalidraw$/i,'')+'.'+format
       if (format === 'png') a.href = (await exportToCanvas({...scene(),maxWidthOrHeight:4096})).toDataURL()
       else {
         const svg = format === 'svg'
-        const blob = new Blob([svg ? (await exportToSvg(scene())).outerHTML : snapshot()],{type:svg ? 'image/svg+xml' : 'application/json'})
+        const blob = new Blob([svg ? (await exportToSvg(scene())).outerHTML : withBoardTags(snapshot(),tags)],{type:svg ? 'image/svg+xml' : 'application/json'})
         a.href = URL.createObjectURL(blob)
         setTimeout(() => URL.revokeObjectURL(a.href),30000)
       }

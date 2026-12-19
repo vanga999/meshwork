@@ -458,3 +458,43 @@ test('drawing rename stays in its folder and rejects collisions, stale changes a
   assert.equal((await loadBoard(root,{root,path:'notes/流程图.excalidraw'})).body,emptyBoard)
   assert.equal((await loadBoard(root,{root,path:'notes/Taken.excalidraw'})).body,emptyBoard+' ')
 })
+
+test('drawing tags stay with the scene through autosave, copy, rename and move', async t=>{
+  const root=await library(t)
+  const path='Sketch.excalidraw'
+  const tags=Array.from({length:100},(_,i)=>'训练计划'+i)
+  const board=await saveBoard(root,{root,path,revision:null,body:emptyBoard,tags:[...tags,tags[0]]})
+  assert.deepEqual(board.tags,tags)
+  const scene=JSON.parse(emptyBoard)
+  scene.elements=[{type:'rectangle',id:'box'}]
+  const saved=await saveBoard(root,{root,...board,body:JSON.stringify(scene)})
+  const copy=await saveBoard(root,{root,path:'Copy.excalidraw',revision:null,body:saved.body})
+  assert.deepEqual(copy.tags,tags)
+  await changeLibrary(root,{root,kind:'renameBoard',path,revision:saved.revision,name:'战术'})
+  const next=await changeLibrary(root,{root,kind:'move',path:'战术.excalidraw',revision:saved.revision,folder:'训练'})
+  assert.deepEqual(next.boards.map(b=>b.tags),[tags,tags])
+  const opened=await loadBoard(root,{root,path:'训练/战术.excalidraw'})
+  assert.deepEqual(opened.tags,tags)
+  const cleared=await saveBoard(root,{root,...opened,tags:[]})
+  assert.deepEqual(JSON.parse(cleared.body),scene)
+  assert.equal((await scanLibrary(root)).boards.find(b=>b.path===opened.path)?.tags,undefined)
+  await assert.rejects(saveBoard(root,{root,...cleared,tags:['bad/tag']}))
+})
+
+test('rename a shared tag across notes and standalone drawings, excluding embedded drawings',async t=>{
+  const root=await library(t)
+  const note=await writeNote(root,{root,path:'Note.md',revision:null,body:'Text',tags:['计划']})
+  const board=await saveBoard(root,{root,path:'Plan.excalidraw',revision:null,body:emptyBoard,tags:['计划','训练']})
+  const attachment=await saveBoard(root,{root,path:'assets/'+crypto.randomUUID()+'.excalidraw',revision:null,body:emptyBoard,tags:['计划']})
+  assert.equal(attachment.body,emptyBoard)
+  const change={root,kind:'renameTag',from:'计划',to:'安排',notes:[note],boards:[board]}
+  await assert.rejects(changeLibrary(root,{...change,boards:[]}),/changed/)
+  await assert.rejects(changeLibrary(root,{...change,to:'训练'}),/exists/)
+  const result=await changeLibrary(root,change)
+  assert.deepEqual(result.notes[0].tags,['安排'])
+  const updated=result.boards.find(b=>b.path===board.path)!
+  assert.deepEqual(updated.tags,['安排','训练'])
+  assert.equal(result.boards.find(b=>b.path===attachment.path)?.tags,undefined)
+  const last=await changeLibrary(root,{...change,notes:[],boards:[updated],from:'训练',to:'对抗'})
+  assert.deepEqual(last.boards.find(b=>b.path===board.path)?.tags,['安排','对抗'])
+})

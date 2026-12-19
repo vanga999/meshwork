@@ -1,7 +1,8 @@
+import type { BoardInfo } from '../shared/boards.ts'
 import { useText } from './language.ts'
 import { createPortal } from 'react-dom'
 import { useEffect, useState } from 'react'
-import { ChevronRight, FileText, Folder, ListChecks, Search, SquarePen } from 'lucide-react'
+import { ChevronRight, FileText, Folder, ListChecks, PencilRuler, Search, SquarePen } from 'lucide-react'
 import { sidebarFolders, noteLabel, tagName, type Note } from '../shared/library.ts'
 import type { Task } from '../shared/workflow.ts'
 import { Modal } from './forms.tsx'
@@ -9,7 +10,8 @@ import { Modal } from './forms.tsx'
 export type ToolSlots = { toolbar: HTMLElement | null; sidebar: HTMLElement | null; librarySettings: HTMLElement | null }
 type Entry = { note: Note; text: string }
 
-export function LibraryTools({ shortcuts, renameTag, autosaving, debugMode, folders, slots, entries, counts, tasks, locked, open, openTask, create }: {
+export function LibraryTools({ shortcuts, renameTag, autosaving, debugMode, folders, slots, entries, boards, openDrawing, counts, tasks, locked, open, openTask, create }: {
+  boards:BoardInfo[]; openDrawing(path:string):void
   shortcuts:React.ReactNode
   renameTag(from:string,to:string):Promise<void>
   autosaving:boolean; debugMode:boolean; folders:string[]; slots: ToolSlots; entries: Entry[]; counts:[string,number][]; tasks: Task[]; locked: boolean
@@ -38,14 +40,17 @@ export function LibraryTools({ shortcuts, renameTag, autosaving, debugMode, fold
     ...entries.filter(e => !query || e.text.includes(query)).slice(0,10).map(({note}) => ({
       label: noteLabel(note,debugMode), Icon: FileText, action: () => open(note), disabled: locked,
     })),
+    ...boards.filter(b=>!query || [b.path,...(b.tags??[])].join('\n').toLowerCase().includes(query)).slice(0,10).map(b=>({
+      label:b.path, Icon:PencilRuler, action:()=>openDrawing(b.path), disabled:locked,
+    })),
     ...tasks.filter(task => !query || (task.project.name+' '+task.trigger.objective).toLowerCase().includes(query)).slice(0,10).map(task => ({
       label: task.project.name+' / '+task.trigger.objective.split('\n')[0], Icon: ListChecks, action: () => openTask(task), disabled: false,
     })),
   ]
   return <>
     {slots.toolbar && createPortal(<>
-      <button className="find-anything" onClick={() => setSearch('')} aria-label={tr("Search notes and tasks")}>
-        <Search size={15}/><span>{tr("Search notes and tasks…")}</span><kbd>{window.meshwork.platform === 'darwin' ? '⌘K' : 'Ctrl K'}</kbd>
+      <button className="find-anything" onClick={() => setSearch('')} aria-label={tr("Search documents and tasks")}>
+        <Search size={15}/><span>{tr("Search documents and tasks…")}</span><kbd>{window.meshwork.platform === 'darwin' ? '⌘K' : 'Ctrl K'}</kbd>
       </button>
       <button className="icon-button" title={tr("New note")} aria-label={tr("Create document")} data-autosaving={autosaving || undefined} disabled={locked} onClick={create}><SquarePen size={16}/></button>
     </>, slots.toolbar)}
@@ -82,14 +87,14 @@ export function LibraryTools({ shortcuts, renameTag, autosaving, debugMode, fold
       </details>}
     </>, slots.sidebar)}
     {search !== undefined && <Modal title={tr("Search")} close={close} className="search-dialog">
-      <input autoFocus type="search" aria-label={tr("Search notes and tasks")} placeholder={tr("Search notes and tasks…")} value={search}
+      <input autoFocus type="search" aria-label={tr("Search documents and tasks")} placeholder={tr("Search documents and tasks…")} value={search}
         onChange={e => setSearch(e.target.value)} onKeyDown={e => {
           if (e.key === 'Enter' && !e.nativeEvent.isComposing && results.length && !results[0].disabled) { results[0].action(); close() }
         }}/>
       <div>{results.map(({label,Icon,action,disabled},i) => <button key={i} data-autosaving={autosaving || undefined} disabled={disabled} onClick={() => { action(); close() }}>
         <Icon size={16}/><span>{label}</span>
       </button>)}
-      {!results.length && <p className="muted">{tr("No matching notes or tasks.")}</p>}</div>
+      {!results.length && <p className="muted">{tr("No matching documents or tasks.")}</p>}</div>
     </Modal>}
   </>
 }

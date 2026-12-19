@@ -177,7 +177,8 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
   const index = useMemo(() => (library?.notes ?? []).map(n => ({
     note: n, text: (noteLabel(n,debugMode) + '\n' + (n.title??'') + '\n' + n.body + '\n' + (n.tags??[]).join(' ')).toLowerCase(), tags: n.tags??[], pending: actions(n.body).filter(i => !i.done),
   })), [library,debugMode])
-  const counts = useMemo(() => tagCounts(index), [index])
+  const standaloneBoards = useMemo(() => (library?.boards ?? []).filter(b=>!embeddedPath.test(b.path)),[library?.boards])
+  const counts = useMemo(() => tagCounts([...index,...standaloneBoards.map(b=>({tags:b.tags??[]}))]), [index,standaloneBoards])
   useEffect(() => {
     if (isTag(scope) && !counts.some(([tag])=>tag===scope)) setScope('')
   }, [counts,scope])
@@ -191,8 +192,8 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
 
   const listedBoards = useMemo(() => (library?.boards ?? []).filter(b =>
     !embeddedPath.test(b.path) || !!search.trim() || scope.endsWith('assets/')), [library,search,scope])
-  const boards = listedBoards.filter(b => !openOnly && !isTag(scope) && b.path.startsWith(scope)
-    && b.path.toLowerCase().includes(search.trim().toLowerCase()))
+  const boards = listedBoards.filter(b => !openOnly && (isTag(scope) ? b.tags?.includes(scope) : b.path.startsWith(scope))
+    && [b.path,...(b.tags??[])].join('\n').toLowerCase().includes(search.trim().toLowerCase()))
 
   const documents = [...boards.map(note=>({note,board:true as const})),...filtered]
   const {pinned,rest} = folderPins(documents.sort((a,b)=>b.note.modified-a.note.modified),pins,scope)
@@ -200,12 +201,12 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
   const results = rows.filter((row): row is typeof index[number] => 'pending' in row)
 
   function indexDrawing(board: Board) {
-    const {path,modified} = board
+    const {path,modified,tags} = board
     const parent = folder(path).slice(0,-1)
     setLibrary(prev => prev && ({
       ...prev,
       folders: parent && !prev.folders.includes(parent) ? [...prev.folders,parent] : prev.folders,
-      boards: [{path,modified},...prev.boards.filter(b => b.path !== path)],
+      boards: [{path,modified,tags},...prev.boards.filter(b => b.path !== path)],
     }))
   }
 
@@ -262,14 +263,15 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
       const content = file ? await file.text() : insert ? emptyBoard : boardSource?.body ?? emptyBoard
       checkBoard(content)
       const preview = insert ? document.createElement('canvas').toDataURL().split(',')[1] : undefined
-      const board = await window.meshwork.saveBoard({root:library.root,path,body:content,revision:null,preview})
+      const initialTags = !insert && !file && !boardSource && isTag(scope) ? [scope] : undefined
+      const board = await window.meshwork.saveBoard({root:library.root,path,body:content,revision:null,preview,tags:initialTags})
       setError('')
       indexDrawing(board)
       if (insert && note) {
         const link=boardLink(path.slice(folder(note.path).length))
         setBody(body.slice(0,insert.from)+link+body.slice(insert.to))
       } else {
-        const nextScope = file ? activeFolder : folder(path)
+        const nextScope = isTag(scope) && board.tags?.includes(scope) ? scope : file ? activeFolder : folder(path)
         if (scope !== nextScope) select(firstNote(nextScope))
         setScope(nextScope); setSearch(''); setOpenOnly(false)
       }
@@ -618,7 +620,8 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
     const notes=library.notes.filter(n=>n.tags?.includes(from)).map(({path,revision})=>({path,revision}))
     setBusy(true)
     try {
-      const next=await window.meshwork.changeLibrary({kind:'renameTag',root:library.root,from,to,notes})
+      const boards=standaloneBoards.filter(b=>b.tags?.includes(from)).map(({path,modified})=>({path,modified}))
+      const next=await window.meshwork.changeLibrary({kind:'renameTag',root:library.root,from,to,notes,boards})
       setLibrary(next)
       if (scope===from) setScope(to)
       select(next.notes.find(n=>n.path===note?.path))
@@ -685,7 +688,7 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
     </>,slots.librarySettings)}
     <LibraryTools shortcuts={library && <NoteShortcuts notes={library.notes} prefs={prefs}
       current={visible ? note?.path : undefined} locked={locked} open={openNote} debugMode={debugMode}/>}
-      renameTag={renameTag} autosaving={autosaving} debugMode={debugMode} folders={folders} slots={focused ? {...slots,sidebar:null} : slots} entries={index} counts={counts} tasks={tasks} locked={locked || !library} open={openNote} openTask={openTask}
+      renameTag={renameTag} autosaving={autosaving} debugMode={debugMode} folders={folders} slots={focused ? {...slots,sidebar:null} : slots} entries={index} boards={standaloneBoards} openDrawing={path=>{showDocuments(); void openDrawing(path)}} counts={counts} tasks={tasks} locked={locked || !library} open={openNote} openTask={openTask}
       create={() => { showDocuments(); setDestination(activeFolder); setName(''); setCreating('new') }}/>
     {targetsVisible && (library ? <Targets key={library.root} library={library} id={targetId} select={setTargetId}
       locked={locked} save={saveTarget} error={error} refresh={()=>void refresh()} openNote={openNote} openDrawing={path=>{showDocuments(); void openDrawing(path)}}/> :
@@ -750,6 +753,7 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
             <button disabled={locked} title={board.path} onClick={() => void openDrawing(board.path)}>
               <b>{pins.has(board.path) && <Pin size={13} className="note-pin" aria-label={tr("Pinned in folder")}/>}<PencilRuler size={14}/> {label}</b>
               <span>{folder(board.path)} {tr("Drawing ·")} {new Date(board.modified).toLocaleDateString(tr.language)}</span>
+              {!!board.tags?.length && <span className="row-tags">{board.tags.join(' · ')}</span>}
             </button>
             {actions?.button}
           </div>
@@ -839,7 +843,12 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
     </section>
     {sharing && note && <ShareNoteDialog bots={bots} title={noteTitle(note,debugMode)} body={body}
       close={()=>setSharing(false)} sent={id=>{setSharing(false); openChat(id)}}/>}
-    {drawing && library && <Drawing root={library.root} board={drawing} rename={renameDrawing} close={saved => { indexDrawing(saved); setDrawing(undefined) }}/>}
+    {drawing && library && <Drawing root={library.root} board={drawing} counts={counts} rename={renameDrawing} close={(saved,filter) => {
+      indexDrawing(saved)
+      if (filter) { setScope(scope===filter?'':filter); setSearch(''); setOpenOnly(false) }
+      else if (!embeddedPath.test(saved.path) && isTag(scope) && !saved.tags?.includes(scope)) setScope('')
+      setDrawing(undefined)
+    }}/>}
     {operation === 'move' && moving ? <DialogForm title={boardSource ? tr("Move drawing") : tr("Move note")} action={tr("Move")} close={() => { if (!busy) { setOperation(undefined); setBoardSource(undefined) } }}
       submitDisabled={destination === folder(moving.path)} submit={() => organize()}>
       <p>{boardSource ? boardSource.path : noteTitle(moving,debugMode)}</p>
