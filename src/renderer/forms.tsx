@@ -7,7 +7,7 @@ export function errorMessage(error: unknown) {
   return (error instanceof Error ? error.message : String(error)).replace(/^Error invoking remote method '[^']+': (?:Error: )?/, '')
 }
 
-export function Modal({ title, children, close, className }: { title: string; children: ReactNode; close(): void; className?: string }) {
+export function Modal({ title, children, close, className }: { title: ReactNode; children: ReactNode; close(): void; className?: string }) {
   const tr=useText()
   const ref = useRef<HTMLDialogElement>(null)
   useEffect(() => { ref.current?.showModal() }, [])
