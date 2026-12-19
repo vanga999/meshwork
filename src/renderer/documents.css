@@ -29,9 +29,9 @@
 .docs-pane { container-type:inline-size; padding:24px clamp(16px,3vw,44px) }
 .docs-head, .docs-items > div { display:flex; justify-content:space-between; align-items:center; gap:12px; overflow-wrap:anywhere }
 .docs-head > div:first-child { flex:1; min-width:0 }
-.docs-head .note-title { display:block; width:100%; padding:0; border:0; background:transparent; font-weight:700; line-height:1.25 }
-.docs-head .note-title:focus { box-shadow:0 1px var(--accent); border-radius:0 }
-.docs-head .note-title { font-size:29px; letter-spacing:-.03em }
+:is(.docs-head,.drawing) .note-title { display:block; width:100%; padding:0; border:0; background:transparent; font-weight:700; line-height:1.25 }
+:is(.docs-head,.drawing) .note-title:focus { box-shadow:0 1px var(--accent); border-radius:0 }
+:is(.docs-head,.drawing) .note-title { font-size:29px; letter-spacing:-.03em }
 .docs-items input { width:auto; accent-color:var(--accent) }
 .docs-items { max-height:30%; overflow:auto; flex-shrink:0 }
 .docs-items > div { padding:7px 0; border-bottom:1px solid var(--line) }
@@ -52,7 +52,7 @@
 .docs-results .current b { font-weight:600 }
 dialog.drawing[open] { display:flex; flex-direction:column; width:100vw; height:100vh; max-width:none; max-height:none; border-radius:0; border:0 }
 .drawing .modal-heading { padding:12px 18px 12px 92px }
-.drawing h2 { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:16px }
+.drawing h2 { flex:1; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; font-size:16px }
 .drawing .actions,.drawing .docs-warning { padding:8px 16px }
 .drawing .actions span { margin-left:auto }
 .drawing iframe { border:0; width:100%; flex:1; min-height:0 }

@@ -15,7 +15,7 @@ declare global {
   interface Window {
     EXCALIDRAW_ASSET_PATH?: string
     drawingPng(body: string): Promise<string>
-    mountDrawing(body: string, name: string, ready: (api: DrawingControls) => void, change: () => void, save: () => void): Promise<void>
+    mountDrawing(body: string, name: () => string, ready: (api: DrawingControls) => void, change: () => void, save: () => void): Promise<void>
   }
 }
 
@@ -42,7 +42,7 @@ window.mountDrawing = async (body,name,ready,change,save) => {
     },
     async download(format) {
       const a = document.createElement('a')
-      a.download = name.replace(/\.excalidraw$/i,'')+'.'+format
+      a.download = name().replace(/\.excalidraw$/i,'')+'.'+format
       if (format === 'png') a.href = (await exportToCanvas({...scene(),maxWidthOrHeight:4096})).toDataURL()
       else {
         const svg = format === 'svg'

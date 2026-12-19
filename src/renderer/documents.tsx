@@ -129,7 +129,7 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
   const [scope, setScope] = useState('')
   const [creating, setCreating] = useState<'new' | 'copy' | 'drawing'>()
   const [destination,setDestination] = useState('')
-  const [operation,setOperation] = useState<'create'|'rename'|'remove'|'move'|'renameBoard'>()
+  const [operation,setOperation] = useState<'create'|'rename'|'remove'|'move'>()
   const defaultDrawing = creating === 'drawing'
     ? nextBoardPath(destination + tr("Drawing") + ' ' + dayKey(), library?.boards ?? []).slice(destination.length,-'.excalidraw'.length)
     : ''
@@ -218,6 +218,17 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
     finally { setBusy(false) }
   }
 
+  async function renameDrawing(source:Board,name:string):Promise<Board> {
+    if (!library) throw new Error('Library changed.')
+    const path = folder(source.path)+name+'.excalidraw'
+    const next = await window.meshwork.changeLibrary({
+      kind:'renameBoard',root:library.root,path:source.path,revision:source.revision,name,
+    })
+    setLibrary(await moveShortcuts(next,source.path,path))
+    setSearch('')
+    return {...source,path,modified:next.boards.find(b=>b.path===path)?.modified ?? source.modified}
+  }
+
   async function removeDrawing(board: BoardInfo) {
     if (!library || locked) return
     setBusy(true)
@@ -295,7 +306,7 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
     popup.querySelector('button')?.focus({preventScroll:true})
   }
 
-  async function documentAction(action:'rename'|'pin'|'link'|'move'|'copy'|'pdf'|'trash') {
+  async function documentAction(action:'pin'|'link'|'move'|'copy'|'pdf'|'trash') {
     menu.current?.hidePopover()
     const n=menuItem
     if (!n || locked || !library) return
@@ -318,10 +329,7 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
         }
         setBoardSource(source)
         setDestination(folder(n.path))
-        if (action==='rename') {
-          setName(n.path.slice(folder(n.path).length).replace(/\.excalidraw$/i,''))
-          setOperation('renameBoard')
-        } else if (action==='move') setOperation('move')
+        if (action==='move') setOperation('move')
         else {
           setName(n.path.slice(folder(n.path).length).replace(/\.excalidraw$/i,'')+' copy')
           setCreating('drawing')
@@ -352,13 +360,7 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
     setBusy(true)
     try {
       let next:Library
-      if (operation === 'renameBoard') {
-        if (!boardSource) return
-        const {path,revision} = boardSource
-        next = await window.meshwork.changeLibrary({kind:'renameBoard',root,path,revision,name})
-        next = await moveShortcuts(next,path,folder(path)+name+'.excalidraw')
-        setBoardSource(undefined)
-      } else if (operation === 'move') {
+      if (operation === 'move') {
         const source = boardSource ?? note
         if (!source) return
         next = await window.meshwork.changeLibrary({kind:'move',root,path:source.path,revision:source.revision,folder:destination.slice(0,-1)})
@@ -757,7 +759,6 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
       <div ref={menu} className="task-row-menu docs-menu" id="note-actions" popover="auto">
         <button disabled={library?.shortcutsUnavailable} onClick={()=>void documentAction('pin')}>{menuPinned?<><PinOff size={16}/>{tr("Unpin from folder")}</>:<><Pin size={16}/>{tr("Pin in folder")}</>}</button>
         <button onClick={()=>void documentAction('link')}><Target size={16}/>{tr("Link to target")}</button>
-        {menuBoard && <button onClick={()=>void documentAction('rename')}><FolderPen size={16}/>{tr("Rename")}</button>}
         <button onClick={()=>void documentAction('move')}><FolderInput size={16}/>{menuBoard ? tr("Move drawing") : tr("Move note")}</button>
         <button onClick={()=>void documentAction('copy')}><Copy size={16}/>{tr("Save a copy")}</button>
         <button onClick={()=>void documentAction('pdf')}><FileDown size={16}/>{tr("Export PDF")}</button>
@@ -838,13 +839,8 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
     </section>
     {sharing && note && <ShareNoteDialog bots={bots} title={noteTitle(note,debugMode)} body={body}
       close={()=>setSharing(false)} sent={id=>{setSharing(false); openChat(id)}}/>}
-    {drawing && library && <Drawing root={library.root} board={drawing} close={saved => { indexDrawing(saved); setDrawing(undefined) }}/>}
-    {operation === 'renameBoard' ? boardSource && <DialogForm title={tr("Rename drawing")} action={tr("Rename")}
-      close={() => { if (!busy) { setOperation(undefined); setBoardSource(undefined) } }}
-      submitDisabled={!drawingName || folder(boardSource.path)+drawingName+'.excalidraw' === boardSource.path}
-      submit={() => organize(drawingName)}>
-      <label>{tr("Drawing name")}<input required autoFocus pattern="[^/]+" value={name} onFocus={e=>e.target.select()} onChange={e=>setName(e.target.value)}/></label>
-    </DialogForm> : operation === 'move' && moving ? <DialogForm title={boardSource ? tr("Move drawing") : tr("Move note")} action={tr("Move")} close={() => { if (!busy) { setOperation(undefined); setBoardSource(undefined) } }}
+    {drawing && library && <Drawing root={library.root} board={drawing} rename={renameDrawing} close={saved => { indexDrawing(saved); setDrawing(undefined) }}/>}
+    {operation === 'move' && moving ? <DialogForm title={boardSource ? tr("Move drawing") : tr("Move note")} action={tr("Move")} close={() => { if (!busy) { setOperation(undefined); setBoardSource(undefined) } }}
       submitDisabled={destination === folder(moving.path)} submit={() => organize()}>
       <p>{boardSource ? boardSource.path : noteTitle(moving,debugMode)}</p>
       {!boardSource && note && folder(note.path) !== noteFolder(note.path) && <small>{tr("Stored in")} {folder(note.path)} {tr("on disk. Choose Calendar to move the original file there.")}</small>}
