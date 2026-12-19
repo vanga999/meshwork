@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import { Plus, Tag, X } from 'lucide-react'
 import { useText } from './language.ts'
 import { tagName } from '../shared/library.ts'
@@ -8,6 +8,7 @@ export function NoteTagBar({tags,counts,locked,busy,change,filter}: {
   change(tags:string[]):void; filter(tag:string):void
 }) {
   const tr=useText()
+  const pickerId=useId()
   const picker=useRef<HTMLDivElement>(null)
   const [query,setQuery]=useState('')
   const candidate=tagName.safeParse(query).data
@@ -23,8 +24,8 @@ export function NoteTagBar({tags,counts,locked,busy,change,filter}: {
       <button disabled={busy} aria-label={tr('Remove {}',tag)} title={tr('Remove {}',tag)}
         onClick={()=>change(tags.filter(t=>t!==tag))}><X size={12}/></button>
     </div>)}
-    <button className="add-tag" disabled={busy} popoverTarget="tag-picker"><Tag size={13}/>{tr('Add tag')}</button>
-    <div id="tag-picker" className="tag-picker" popover="auto" ref={picker} onToggle={event=>{
+    <button className="add-tag" disabled={busy} popoverTarget={pickerId}><Tag size={13}/>{tr('Add tag')}</button>
+    <div id={pickerId} className="tag-picker" popover="auto" ref={picker} onToggle={event=>{
       if (event.newState==='open') event.currentTarget.querySelector('input')?.focus()
       else setQuery('')
     }}>

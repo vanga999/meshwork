@@ -2,7 +2,7 @@ import { shortcutFile, shortcuts, shortcutWrite } from '../shared/shortcuts.ts'
 import { z } from 'zod'
 import { imagePath, maxImageBytes, relocateImages } from '../shared/note-image.ts'
 import { readTargets, moveTargetLinks } from './targets.ts'
-import { boardTarget, boardWrite, checkBoard, embeddedPath, maxBoardBytes, type Board, type BoardInfo } from '../shared/boards.ts'
+import { boardTags, tagHeaderLimit, tagPrefix, withBoardTags, boardTarget, boardWrite, checkBoard, embeddedPath, maxBoardBytes, type Board, type BoardInfo } from '../shared/boards.ts'
 import { createHash, randomUUID } from 'node:crypto'
 import { constants } from 'node:fs'
 import { lstat, mkdir, open, readdir, realpath, rename, rmdir, unlink, writeFile } from 'node:fs/promises'
@@ -59,6 +59,22 @@ export async function saveShortcuts(root:string,raw:unknown) {
   } finally { if (revision) await unlink(temp).catch(()=>{}) }
 }
 
+async function indexBoardTags(path:string) {
+  const file = await open(path,constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+  try {
+    const buf = Buffer.allocUnsafe(tagHeaderLimit)
+    let offset=0
+    while (offset<buf.length) {
+      const {bytesRead}=await file.read(buf,offset,Math.min(1024,buf.length-offset),offset)
+      if (!bytesRead) break
+      offset+=bytesRead
+      if (offset>=tagPrefix.length && buf.toString('utf8',0,tagPrefix.length)!==tagPrefix) return
+      if (buf.subarray(offset-bytesRead,offset).includes(10)) break
+    }
+    return boardTags(buf.toString('utf8',0,offset))
+  } finally { await file.close() }
+}
+
 export async function scanLibrary(root: string): Promise<Library> {
   const folders:string[] = []
   const boards: BoardInfo[] = []
@@ -78,7 +94,10 @@ export async function scanLibrary(root: string): Promise<Library> {
         if (entry.isFile() && /\.excalidraw$/i.test(path)) {
           const stat = await lstat(join(root,path))
           if (stat.size > maxBoardBytes || boards.length >= 2000) skipped.push(path)
-          else boards.push({ path, modified: stat.mtimeMs })
+          else {
+            const tags = embeddedPath.test(path) ? undefined : await indexBoardTags(join(root,path))
+            boards.push({path,modified:stat.mtimeMs,...(tags?.length ? {tags} : {})})
+          }
         }
         if (entry.isFile() && (/\.md$/i.test(path) || isStandalone(path))) {
           const collection=isStandalone(path) ? standalone : notes
@@ -226,6 +245,7 @@ export async function loadBoard(root: string, raw: unknown) {
   documentParts(root,input,true)
   const board = await readDocument(root,input.path,maxBoardBytes)
   checkBoard(board.body)
+  if (!embeddedPath.test(board.path)) board.tags = boardTags(board.body)
   return board
 }
 
@@ -288,7 +308,15 @@ export async function saveBoard(root: string, raw: unknown): Promise<Board> {
   const input = boardWrite.parse(raw)
   if (Buffer.byteLength(input.body) > maxBoardBytes) throw new Error('Drawing exceeds 32 MiB.')
   checkBoard(input.body)
-  if (!input.preview) return writeDocument(root,input,true)
+  if (input.tags !== undefined && !embeddedPath.test(input.path)) {
+    input.body=withBoardTags(input.body,input.tags)
+    if (Buffer.byteLength(input.body) > maxBoardBytes) throw new Error('Drawing exceeds 32 MiB.')
+  }
+  if (!input.preview) {
+    const saved:Board=await writeDocument(root,input,true)
+    if (!embeddedPath.test(input.path)) saved.tags=boardTags(saved.body)
+    return saved
+  }
   documentParts(root,input,true)
   const bytes = Buffer.from(input.preview,'base64')
   if (!embeddedPath.test(input.path) || !bytes.subarray(0,8).equals(png)) throw new Error('Invalid drawing preview.')
@@ -344,14 +372,20 @@ async function available(parent:string,name:string,placeholderOnly = false) {
 async function renameTag(root:string,input:Extract<LibraryChange,{kind:'renameTag'}>) {
   if (root!==input.root) throw new Error('The document library changed. Refresh and try again.')
   const library=await scanLibrary(root)
-  if (library.skipped.some(path=>/\.md(?:\.icloud)?$/i.test(path))) {
-    throw new Error('Some notes are unavailable. Download or resolve them before renaming tags.')
+  if (library.skipped.some(path=>/\.(md|excalidraw)(?:\.icloud)?$/i.test(path))) {
+    throw new Error('Some documents are unavailable. Download or resolve them before renaming tags.')
   }
-  if (library.notes.some(n=>n.tags?.includes(input.to))) throw new Error('A tag with this name already exists.')
+  if ([...library.notes,...library.boards].some(n=>n.tags?.includes(input.to))) throw new Error('A tag with this name already exists.')
   const affected=library.notes.filter(n=>n.tags?.includes(input.from))
   const expected=new Map(input.notes.map(n=>[n.path,n.revision]))
   if (affected.length!==expected.size || affected.some(n=>expected.get(n.path)!==n.revision)) {
     throw new Error('Tagged notes changed on disk. Refresh before renaming.')
+  }
+
+  const boards=library.boards.filter(b=>b.tags?.includes(input.from))
+  const expectedBoards=new Map(input.boards.map(b=>[b.path,b.modified]))
+  if (boards.length!==expectedBoards.size || boards.some(b=>expectedBoards.get(b.path)!==b.modified)) {
+    throw new Error('Tagged drawings changed on disk. Refresh before renaming.')
   }
 
   // Preflight all files before writing. Roll back only revisions we still own.
@@ -360,14 +394,29 @@ async function renameTag(root:string,input:Extract<LibraryChange,{kind:'renameTa
     const tags=note.tags!.map(tag=>tag===input.from ? input.to : tag)
     return {note,update:prepareNote({...note,root,tags})}
   })
+  const writtenBoards:{path:string;revision:string;tags:string[]}[]=[]
   const written:Note[]=[]
   try {
     for (const {note,update} of changes) {
       const saved=await writeDocument(root,update,false)
       written.push({...note,revision:saved.revision})
     }
+    // Only hold one full drawing in memory, even for a library-wide rename.
+    for (const info of boards) {
+      const board=await loadBoard(root,{root,path:info.path})
+      if (board.modified!==info.modified || !board.tags?.includes(input.from)) throw new Error('Tagged drawings changed on disk. Refresh before renaming.')
+      const tags=board.tags.map(t=>t===input.from ? input.to : t)
+      const saved=await saveBoard(root,{root,...board,tags})
+      writtenBoards.push({path:board.path,revision:saved.revision,tags:board.tags})
+    }
   } catch (error) {
     let incomplete=false
+    for (const original of writtenBoards) {
+      try {
+        const board=await loadBoard(root,{root,path:original.path})
+        await saveBoard(root,{root,body:board.body,...original})
+      } catch { incomplete=true }
+    }
     for (const note of written) {
       try { await writeNote(root,{root,...note}) }
       catch { incomplete=true }
