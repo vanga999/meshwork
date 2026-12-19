@@ -180,6 +180,7 @@ export const libraryChange = z.discriminatedUnion('kind',[
   z.object({kind:z.literal('rename'),root:z.string(),path:z.string().max(1024),name:z.string().max(255)}),
   z.object({kind:z.literal('remove'),root:z.string(),path:z.string().max(1024)}),
   noteTarget.extend({kind:z.literal('promote')}),
+  noteTarget.extend({kind:z.literal('renameBoard'),name:z.string().trim().min(1).max(244).regex(/^[^/]+$/)}),
   noteTarget.extend({kind:z.literal('move'),folder:z.string().max(1024)}),
 ])
 export type LibraryChange = z.infer<typeof libraryChange>

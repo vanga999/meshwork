@@ -439,3 +439,22 @@ test('unavailable shortcuts cannot be replaced or block note scanning',async t=>
   await assert.rejects(saveShortcuts(root,{root,revision:null,data}))
   assert.equal(await readFile(join(root,'a.md'),'utf8'),'original')
 })
+
+test('drawing rename stays in its folder and rejects collisions, stale changes and attachment paths',async t=>{
+  const root=await library(t)
+  const path='notes/Old.excalidraw'
+  const original=await saveBoard(root,{root,path,body:emptyBoard,revision:null})
+  const rename={root,path,revision:original.revision,kind:'renameBoard',name:'流程图'}
+  await saveBoard(root,{root,path:'notes/Taken.excalidraw',body:emptyBoard+' ',revision:null})
+  for (const name of ['Taken','../escape','sub/other','  ','.hidden']) {
+    await assert.rejects(changeLibrary(root,{...rename,name}))
+  }
+  await assert.rejects(changeLibrary(root,{...rename,revision:'0'.repeat(64)}),/changed/)
+  const embedded='notes/assets/'+crypto.randomUUID()+'.excalidraw'
+  await saveBoard(root,{root,path:embedded,body:emptyBoard,revision:null})
+  await assert.rejects(changeLibrary(root,{...rename,path:embedded}),/embedded/)
+  const next=await changeLibrary(root,rename)
+  assert.equal(next.boards.some(b=>b.path===path),false)
+  assert.equal((await loadBoard(root,{root,path:'notes/流程图.excalidraw'})).body,emptyBoard)
+  assert.equal((await loadBoard(root,{root,path:'notes/Taken.excalidraw'})).body,emptyBoard+' ')
+})

@@ -248,6 +248,8 @@
   "Refresh": "刷新",
   "New note": "新建笔记",
   "Note": "笔记",
+  "Drawing name": "画板名称",
+  "Rename drawing": "重命名画板",
   "Move drawing": "移动画板",
   "Drawing changed on disk. Refresh before moving.": "画板已在磁盘上更改，请先刷新。",
   "New drawing": "新建画板",

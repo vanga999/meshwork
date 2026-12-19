@@ -383,8 +383,8 @@ export async function changeLibrary(root:string, raw:unknown):Promise<Library> {
   await directory(root)
   if (input.kind==='renameTag') return renameTag(root,input)
   let failed:string[] = []
-  if (input.kind === 'move' || input.kind === 'promote') {
-    const board = input.kind === 'move' && /\.excalidraw$/i.test(input.path)
+  if (input.kind === 'move' || input.kind === 'renameBoard' || input.kind === 'promote') {
+    const board = input.kind === 'renameBoard' || input.kind === 'move' && /\.excalidraw$/i.test(input.path)
     const filename = documentParts(root,input,board).at(-1)!
     if (board && embeddedPath.test(input.path.toLowerCase())) throw new Error('Cannot move an embedded drawing.')
     if (isStandalone(input.path)!==(input.kind==='promote')) throw new Error('Invalid task source.')
@@ -408,7 +408,9 @@ export async function changeLibrary(root:string, raw:unknown):Promise<Library> {
       await writeNote(root,{root,path:'Inbox/'+name,body:'',title:items[0].text.slice(0,1024),revision:null})
       return scanLibrary(root)
     }
-    const path=input.folder ? input.folder+'/'+filename : filename
+    const path = input.kind === 'renameBoard'
+      ? input.path.slice(0,-filename.length) + input.name + '.excalidraw'
+      : input.folder ? input.folder+'/'+filename : filename
     if (path === input.path) throw new Error('Choose a different folder.')
     // Exclusive creation works across iCloud file providers. Keep both if the source changes.
     if (board) {
