@@ -89,6 +89,28 @@ Click **Drawing** to choose or create a folder. Enter a name or leave it blank f
 
 Notes autosave locally. The **Saving…** indicator stays in place while you type. Press `⌘S` or `Ctrl+S` to save manually. Refresh to read external changes. Save a copy if a revision conflict is detected. Check Finder for download and sync status and avoid editing the same note simultaneously on multiple devices. Libraries load up to 2,000 UTF-8 Markdown files of at most 1 MiB each (about 32 MiB total). The app database stays local.
 
+## Books, RSS and Read later
+
+Open Reading in the sidebar and switch between Books, RSS, Read later and Web clips at the top of the page. Use the left and right arrow keys when a tab has focus.
+
+On Mac, choose the document library in Settings before importing. Select iCloud Drive / Meshwork to let iCloud Drive transfer the files. Check the destination shown in Books. Switching libraries leaves existing books in the previous library.
+
+Import PDFs or DRM-free text EPUBs up to 200 MiB each. Meshwork copies the original into Books and stores progress and annotations in a matching `<id>.book.json` file. Keep both files together. EPUB reading currently uses reflowed text without illustrations. Select text to highlight, comment or append to a Markdown note in Reading. Follow the source link to return to the page or article. Use the bookmark to save an item for later. Archived books can be restored from the Archived filter.
+
+PDFs fit the available space as you resize the window or toggle highlights. Use ← and → to turn pages. Zoom in to scroll through details, then choose Fit page to restore the full page.
+
+The Mac app reloads progress when you enter Books or return to the window. Download pending files in Finder before refreshing. Local saves do not confirm iCloud delivery. Concurrent offline edits can still conflict. The iPhone and iPad apps do not yet read this format.
+
+RSS, Atom and JSON feeds refresh on entry and every 15 minutes while RSS stays open. Import or export subscriptions with OPML. Article text stays in memory temporarily. Read later, favorites and linked notes keep lightweight references on this Mac along with any annotations. Reopening a link may require a network connection.
+
+Subscriptions, groups and read markers live in `meshwork.rss.json` in the library and can sync through iCloud Drive. Anyone with library access can see the URLs and read markers. Avoid private feed tokens in shared libraries.
+
+For offline reading, open an article with an original link and select Clip. Meshwork tries to extract the full text and save it in Web clips. You can paste the text manually if extraction fails.
+
+### Web clips
+
+Paste an article URL in the Web clips list or select Clip article. Review the title, byline and text before saving. For verification pages or sites that require sign-in, paste the article text manually. Text and source are saved in Markdown under \`Reading/Articles\` in the current library. Images and video are omitted. Keep the filename and source, time and byline header intact for the reader. The file can sync via iCloud Drive. Reading state and highlights stay on this Mac.
+
 ## Personal planner
 
 A dot under a date in **Today** marks a local plan, deadline, connected calendar event or open reminder. Selecting a visible date keeps the strip in place. The arrows move one full row at a time and keep the same column selected. Click **Today** to return to the current day.

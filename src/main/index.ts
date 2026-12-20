@@ -1,3 +1,6 @@
+import { listBooks,readBook,saveBook } from '../runtime/books.ts'
+import { updateRss } from '../runtime/rss.ts'
+import { fetchReading } from '../runtime/reading.ts'
 import { exportNotePdf } from './export-note.ts'
 import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
@@ -119,6 +122,11 @@ else {
       return store.getSetting(libraryKey) ?? root
     }
     let writes = Promise.resolve()
+    register(channels.listBooks, input=>queueLibraryChange(root=>listBooks(root,input)))
+    register(channels.readBook, input=>queueLibraryChange(root=>readBook(root,input)))
+    register(channels.saveBook, input=>queueLibraryChange(root=>saveBook(root,input)))
+    register(channels.updateRss,input=>queueLibraryChange(root=>updateRss(root,input)))
+    register(channels.fetchReading,fetchReading)
     register(channels.loadLibrary, async () => scanLibrary(await libraryRoot()))
     register(channels.chooseLibrary, async () => {
       const choice = await dialog.showOpenDialog(window!, {

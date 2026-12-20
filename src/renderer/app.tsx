@@ -4,7 +4,8 @@ import { AppleSelections, loadAppleSelection, saveAppleSelection } from './apple
 import type { PlannerPage, ItemSource } from '../shared/planner.ts'
 import { saveAppearance, savedAppearance, type Appearance } from './appearance.ts'
 import { Documents } from './documents.tsx'
-import { Target, Sun, Moon, CalendarDays, ListChecks, NotebookText, Bot as BotIcon, ChevronRight, Folder, Inbox, Layers3, MessageCircle, Network, PanelLeftClose, PanelLeftOpen, Play, Plus, Settings, Terminal, Users, X } from 'lucide-react'
+import { Reading } from './reading.tsx'
+import { BookOpen, Target, Sun, Moon, CalendarDays, ListChecks, NotebookText, Bot as BotIcon, ChevronRight, Folder, Inbox, Layers3, MessageCircle, Network, PanelLeftClose, PanelLeftOpen, Play, Plus, Settings, Terminal, Users, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { defaultPersonalProfile, type PersonalProfile } from '../shared/personal-profile.ts'
 import { agentDriverNames, agentIdSchema, canReviewTask, defaultAgentLabel, type AgentId, type Dashboard, type Task } from '../shared/workflow.ts'
@@ -15,13 +16,14 @@ import { TaskProjects } from './task-projects.tsx'
 import { TaskDetail, TaskInfoDialog } from './task.tsx'
 import { WorkflowEditor } from './workflow-editor.tsx'
 
-type Page = PlannerPage | 'targets' | 'documents' | 'tasks' | 'chat' | 'projects' | 'bots' | 'settings' | 'personal'
+type Page = 'reading' | PlannerPage | 'targets' | 'documents' | 'tasks' | 'chat' | 'projects' | 'bots' | 'settings' | 'personal'
 type Modal = { kind: 'bot' | 'project' | 'workflow'; id?: string } | { kind: 'task'; objective?: string; item?: ItemSource; projectId?: string } | { kind: 'task-info' | 'delete-task'; taskId: string } | { kind: 'agent-connection'; agent: AgentId } | { kind: 'agent-profile'; agent?: AgentId } | { kind: 'chat-group' }
 type Filter = 'all' | 'active' | 'done'
-const pageLabels: Record<Page, string> = { today: 'Today', inbox: 'Inbox', calendar: 'Calendar', targets: 'Targets', documents: 'Documents', tasks: 'Tasks', chat: 'Chat', projects: 'Projects', bots: 'Bots', settings: 'Agents', personal: 'Settings' }
+const pageLabels: Record<Page, string> = { reading:'Reading', today: 'Today', inbox: 'Inbox', calendar: 'Calendar', targets: 'Targets', documents: 'Documents', tasks: 'Tasks', chat: 'Chat', projects: 'Projects', bots: 'Bots', settings: 'Agents', personal: 'Settings' }
 const navItems = [
   { page: 'today', Icon: Sun }, { page: 'inbox', Icon: Inbox }, { page: 'calendar', Icon: CalendarDays },
-  { page: 'targets', Icon: Target }, { page: 'documents', Icon: NotebookText }, { page: 'tasks', Icon: ListChecks }, { page: 'chat', Icon: MessageCircle }, { page: 'projects', Icon: Folder }, { page: 'bots', Icon: BotIcon }, { page: 'settings', Icon: Terminal }] as const
+  { page: 'targets', Icon: Target }, { page: 'documents', Icon: NotebookText }, { page:'reading',Icon:BookOpen },
+  { page: 'tasks', Icon: ListChecks }, { page: 'chat', Icon: MessageCircle }, { page: 'projects', Icon: Folder }, { page: 'bots', Icon: BotIcon }, { page: 'settings', Icon: Terminal }] as const
 const sidebarStorageKey = 'meshwork.sidebar-collapsed'
 const filters = [{ value: 'all', label: 'All' }, { value: 'active', label: 'In progress' }, { value: 'done', label: 'Finished' }] as const
 const active = (task: Task) => canReviewTask(task) || ['queued', 'running', 'waiting'].includes(task.status)
@@ -187,6 +189,7 @@ function Workspace({language,previewLanguage}:{language:Language;previewLanguage
       </header>
       {error && <div className="error-banner" role="alert"><span>{error}</span><button className="icon-button" aria-label={tr("Dismiss error")} onClick={() => setError('')}><X size={17} /></button></div>}
 
+      {libraryRoot && <Reading key={libraryRoot} root={libraryRoot} visible={page==='reading'} show={()=>setPage('reading')}/>}
       <AppleSelections value={appleSelection}>
         <Documents setLibraryRoot={setLibraryRoot} taskCalendar={personalProfile?.taskCalendar} bots={data.bots} openChat={id=>{setSelectedChat(id); setPage('chat')}} debugMode={personalProfile?.debugMode ?? false} targetsVisible={page === 'targets'} showTargets={() => setPage('targets')} slots={{toolbar,sidebar,librarySettings}} openInbox={item => { setSource(item); setPage('inbox') }} visible={page === 'documents'} hasProjects={hasProjects}
           planner={page === 'today' || page === 'calendar' || page === 'inbox' ? page : undefined}

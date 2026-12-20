@@ -4,6 +4,7 @@ import { chatWebUrl } from '../shared/chat.ts'
 
 export function noteUrl(value:string) {
   const raw=value.startsWith('<') && value.endsWith('>') ? value.slice(1,-1) : value
+  if (/^meshwork:\/\/read\/[a-f0-9-]{36}\/\d{1,7}$/.test(raw)) return raw
   return chatWebUrl(raw.replace(/\\([()])/g,'$1'))
 }
 

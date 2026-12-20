@@ -67,6 +67,10 @@ export function useNoteLinks(editor:RefObject<EditorView|null>) {
   },[draft])
   function open(href:string) {
     dismiss()
+    if (href.startsWith('meshwork://read/')) {
+      window.dispatchEvent(new CustomEvent('reading-link',{detail:href}))
+      return
+    }
     void window.meshwork.openChatLink(href).catch(()=>window.alert(tr('Could not open link.')))
   }
   function insert(from:number,to:number,label='') {

@@ -639,6 +639,26 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
     showDocuments()
   }
 
+  useEffect(()=>{
+    function readingNote(event:Event) {
+      const {root,id,title,content,link}= (event as CustomEvent).detail
+      if (locked || !library || library.root!==root) {
+        window.alert(tr('Finish editing your document first.'))
+        return
+      }
+      const path='Reading/'+id+'.md'
+      const previous=library.notes.find(n=>n.path===path)
+      if (previous && !content) { openNote(previous); return }
+      setBusy(true)
+      void window.meshwork.saveNote({root,path,title:previous?.title??title,revision:previous?.revision??null,
+        tags:previous?.tags,body:[previous?.body,content??link].filter(Boolean).join('\n\n')})
+        .then(saved=>{update(saved,true);setOpenOnly(false);setSearch('');setScope('');showDocuments()})
+        .catch(e=>window.alert(errorMessage(e))).finally(()=>setBusy(false))
+    }
+    window.addEventListener('reading-note',readingNote)
+    return ()=>window.removeEventListener('reading-note',readingNote)
+  })
+
   function rowActions(item: Note | BoardInfo, label: string) {
     const drawing = !('revision' in item)
     return {
