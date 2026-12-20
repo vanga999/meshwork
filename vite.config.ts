@@ -7,6 +7,7 @@ export default defineConfig({
   plugins: [react(), {
     name: 'offline-drawing-fonts',
     writeBundle() {
+      for (const dir of ['cmaps','standard_fonts']) cpSync('node_modules/pdfjs-dist/'+dir,'dist/renderer/'+dir,{recursive:true})
       cpSync('node_modules/@excalidraw/excalidraw/dist/prod/fonts', 'dist/renderer/fonts', { recursive:true })
     },
   }],

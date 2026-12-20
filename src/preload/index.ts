@@ -3,6 +3,11 @@ import { channels } from '../shared/channels.ts'
 import type { DesktopApi } from '../shared/workflow.ts'
 
 const api: DesktopApi = {
+  listBooks: input => ipcRenderer.invoke(channels.listBooks,input),
+  readBook: input => ipcRenderer.invoke(channels.readBook,input),
+  saveBook: input => ipcRenderer.invoke(channels.saveBook,input),
+  updateRss: input => ipcRenderer.invoke(channels.updateRss,input),
+  fetchReading: url => ipcRenderer.invoke(channels.fetchReading,url),
   syncTasks: () => ipcRenderer.invoke(channels.syncTasks),
   notch: action => ipcRenderer.invoke(channels.notch,action),
   onNotchVisible(listener) {

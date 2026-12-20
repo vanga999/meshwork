@@ -11,13 +11,13 @@ import { actions, taskDocument, isStandalone, libraryChange, maxNoteBytes, noteN
 
 const hash = (body: string) => createHash('sha256').update(body).digest('hex')
 
-async function directory(path: string) {
+export async function directory(path: string) {
   if (!isAbsolute(path) || await realpath(path) !== path || !(await lstat(path)).isDirectory()) {
     throw new Error('Library folder changed. Choose the folder again.')
   }
 }
 
-async function readDocument(root: string, path: string, limit = maxNoteBytes): Promise<Note> {
+export async function readDocument(root: string, path: string, limit = maxNoteBytes): Promise<Note> {
   const target = join(root, path)
   await directory(dirname(target))
   const file = await open(target, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)

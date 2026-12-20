@@ -1,4 +1,9 @@
 export const channels = {
+  listBooks:'meshwork:list-books',
+  readBook:'meshwork:read-book',
+  saveBook:'meshwork:save-book',
+  updateRss: 'meshwork:update-rss',
+  fetchReading: 'meshwork:fetch-reading',
   notch: 'meshwork:notch',
   notchVisible: 'meshwork:notch-visible',
   syncTasks: 'meshwork:sync-tasks',

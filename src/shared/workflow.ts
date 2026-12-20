@@ -1,3 +1,4 @@
+import type { BookApi } from './books.ts'
 import { sourceSchema, type ItemSource } from './planner.ts'
 import { z } from 'zod'
 import type { AppleApi } from './apple.ts'
@@ -220,7 +221,9 @@ export interface WorkflowApi {
   subscribe(listener: () => void): () => void
 }
 
-export interface DesktopApi extends WorkflowApi, ChatApi, LibraryApi, AppleApi {
+export interface DesktopApi extends BookApi, WorkflowApi, ChatApi, LibraryApi, AppleApi {
+  updateRss(input:import('./rss.ts').RssRequest):Promise<import('./rss.ts').RssState>
+  fetchReading(url:string):Promise<{url:string;text:string}>
   syncTasks():Promise<{changed:boolean;refresh:boolean;errors:{title:string;message:string}[]}>
   notch(action:'ready'|'edit'|'browse'|'close'|'openMain'):Promise<void>
   onNotchVisible(listener:(visible:boolean)=>void):()=>void
