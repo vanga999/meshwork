@@ -2,9 +2,10 @@ import SwiftUI
 import PhotosUI
 import CryptoKit
 
-struct ShortcutActions: View {
+struct NoteActions: View {
     @EnvironmentObject var space: Workspace
-    let path: String
+    let note: Note
+    private var path: String { note.path }
 
     var body: some View {
         let favorite = space.inventory.shortcuts.favorites.contains(path)
@@ -15,6 +16,15 @@ struct ShortcutActions: View {
         Button(pinned ? "取消置顶" : "在文件夹中置顶", systemImage: pinned ? "pin.slash" : "pin") {
             space.changeShortcuts { $0.toggle(\.pins, path: path) }
         }.disabled(space.shortcutsBlocked)
+        Divider()
+        Menu("移动到", systemImage: "folder") {
+            ForEach([""] + space.inventory.folders.sorted(), id: \.self) { folder in
+                Button(folder.isEmpty ? "根目录" : folder) { space.relocate(note, to: folder) }
+                    .disabled(folder == note.folder)
+            }
+        }.disabled(space.dirty || space.shortcutsBlocked)
+        Button("删除笔记", systemImage: "trash", role: .destructive) { space.deleting = note }
+            .disabled(space.dirty || space.shortcutsBlocked)
     }
 }
 
@@ -66,7 +76,7 @@ struct ShortcutGroups: View {
                             .foregroundStyle(rail ? (active ? .white : MW.nav) : (active ? MW.accent : MW.ink))
                             .background(active ? (rail ? Color.white.opacity(0.1) : MW.blush) : .clear, in: Capsule())
                             .contentShape(Rectangle())
-                    }.buttonStyle(.plain).contextMenu { ShortcutActions(path: note.path) }
+                    }.buttonStyle(.plain).contextMenu { NoteActions(note: note) }
                 }
             }
         }
@@ -151,7 +161,7 @@ struct NoteRow: View {
             }.multilineTextAlignment(.leading).padding(.vertical, compact ? 9 : 14)
                 .padding(.horizontal, 9).background(current ? MW.blush : .clear, in: RoundedRectangle(cornerRadius: 12))
                 .padding(.horizontal, -9).contentShape(Rectangle())
-        }.buttonStyle(.plain).contextMenu { ShortcutActions(path: note.path) }
+        }.buttonStyle(.plain).contextMenu { NoteActions(note: note) }
     }
 }
 
@@ -296,10 +306,61 @@ struct Draft: Equatable, Codable {
         text = note.body
         tags = note.tags.joined(separator: ", ")
     }
+    static func labels(_ tags: String) -> [String] {
+        var seen = Set<String>()
+        return tags.components(separatedBy: CharacterSet(charactersIn: ",，"))
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty && seen.insert($0).inserted }
+    }
     func render(_ note: Note) throws -> String {
-        let values = tags.components(separatedBy: CharacterSet(charactersIn: ",，"))
-            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
+        let values = Self.labels(tags)
         return try note.rendered(text, title: title == note.title || note.meeting ? nil : title, labels: values == note.tags ? nil : values)
+    }
+}
+
+private struct TagEditor: View {
+    @Binding var tags: String
+    let available: [String]
+    @Binding var query: String
+
+    private var selected: [String] { Draft.labels(tags) }
+
+    private func add(_ value: String) {
+        tags = Draft.labels(tags + "," + value).joined(separator: ", ")
+        query = ""
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Image(systemName: "tag").foregroundStyle(MW.muted)
+                TextField("添加标签", text: $query)
+                    .submitLabel(.done).autocorrectionDisabled()
+                    .onSubmit { add(query) }
+                    .onChange(of: query) { _, value in
+                        if value.last == "," || value.last == "，" { add(value) }
+                    }
+                if !query.isEmpty {
+                    Button("添加") { add(query) }
+                }
+            }
+            let chosen = Set(selected)
+            let matches = available.filter { !chosen.contains($0) && (query.isEmpty || $0.localizedCaseInsensitiveContains(query)) }
+            if !selected.isEmpty || !matches.isEmpty {
+                ScrollView(.horizontal) {
+                    LazyHStack {
+                        ForEach(selected, id: \.self) { tag in
+                            Button {
+                                tags = selected.filter { $0 != tag }.joined(separator: ", ")
+                            } label: { Label(tag, systemImage: "xmark.circle.fill") }
+                                .tint(MW.accent)
+                        }
+                        ForEach(matches, id: \.self) { tag in
+                            Button(tag, systemImage: "plus") { add(tag) }.tint(MW.muted)
+                        }
+                    }.buttonStyle(.bordered).buttonBorderShape(.capsule)
+                }.scrollIndicators(.hidden).fixedSize(horizontal: false, vertical: true)
+            }
+        }.font(.subheadline)
     }
 }
 
@@ -312,6 +373,8 @@ struct Editor: View {
     @State private var base: Note
     @State private var draft: Draft
     @State private var edit: Bool
+    @State private var tagQuery = ""
+    @State private var source = false
     @State private var saving = false
     @State private var failure = ""
     @State private var photo: PhotosPickerItem?
@@ -360,25 +423,40 @@ struct Editor: View {
                 IconAction(name: "返回", icon: wide ? "xmark" : "chevron.left", filled: true) {
                     space.selected = nil
                 }.disabled(space.dirty || saving || adding).padding(.leading, -5)
-                Text(base.folder.isEmpty ? "文档" : base.folder)
-                    .font(.subheadline).foregroundStyle(MW.muted).lineLimit(1).truncationMode(.middle)
+                ViewThatFits(in: .horizontal) {
+                    Text(base.folder.isEmpty ? "文档" : base.folder).fixedSize()
+                    Image(systemName: "folder")
+                    Color.clear.frame(width: 0, height: 0)
+                }.font(.subheadline).foregroundStyle(MW.muted)
                 Spacer()
                 if base.meeting && (edit || !base.body.hasPrefix("# ")) { ShortcutIcon(path: base.path) }
                 let favorite = space.inventory.shortcuts.favorites.contains(base.path)
                 IconAction(name: favorite ? "取消收藏" : "收藏", icon: favorite ? "star.fill" : "star") {
                     space.changeShortcuts { $0.toggle(\.favorites, path: base.path) }
                 }.foregroundStyle(favorite ? Color.orange : MW.ink).disabled(space.shortcutsBlocked)
+                Menu {
+                    NoteActions(note: base)
+                } label: {
+                    Image(systemName: "ellipsis.circle").frame(width: 40, height: 44)
+                }.accessibilityLabel("笔记操作").disabled(saving || adding)
                 if wide {
                     IconAction(name: focus ? "显示列表" : "专注阅读", icon: focus ? "arrow.down.right.and.arrow.up.left" : "arrow.up.left.and.arrow.down.right") {
                         focus.toggle()
                     }
                 }
                 Button {
-                    if edit { Task { await persist(); if !space.dirty { edit = false } } }
+                    if edit {
+                        if !tagQuery.isEmpty {
+                            draft.tags = Draft.labels(draft.tags + "," + tagQuery).joined(separator: ", ")
+                            tagQuery = ""
+                            space.dirty = draft != Draft(base)
+                        }
+                        Task { await persist(); if !space.dirty { edit = false } }
+                    }
                     else { edit = true }
                 } label: {
-                    Text(edit ? "完成" : "编辑").font(.subheadline.weight(.semibold))
-                        .padding(.horizontal, 16).frame(height: 34)
+                    Text(edit ? "完成" : "编辑").font(.subheadline.weight(.semibold)).fixedSize()
+                        .padding(.horizontal, 12).frame(height: 34)
                         .background(edit ? MW.ink : MW.blush, in: Capsule())
                         .foregroundStyle(edit ? MW.paper : MW.accent).frame(minHeight: 44)
                 }.buttonStyle(.plain).disabled(saving || adding)
@@ -403,13 +481,14 @@ struct Editor: View {
                     }
                 }
                 taskOrigin
-                TextField("标签，用逗号分隔", text: $draft.tags).font(.subheadline)
+                TagEditor(tags: $draft.tags, available: Set(space.documents.flatMap(\.tags)).sorted(), query: $tagQuery)
                 Divider()
-                MarkdownField(text: $draft.text) {
+                MarkdownField(text: $draft.text, source: source) {
                     space.message = "时钟保存了待办关联，请在阅读模式中修改排期，或只编辑待办文字。"
-                }
+                }.id(source)
                 ScrollView(.horizontal) {
                     HStack(spacing: 2) {
+                        Button(source ? "样式编辑" : "Markdown 源码", systemImage: source ? "textformat" : "chevron.left.forwardslash.chevron.right") { source.toggle() }
                         Button("标题", systemImage: "textformat.size") { draft.text += "\n## " }
                         Button("待办", systemImage: "checklist") { draft.text += "\n- [ ] " }
                         PhotosPicker(selection: $photo, matching: .images) { Label("插图", systemImage: "photo") }
@@ -458,6 +537,17 @@ struct Editor: View {
             #if DEBUG && targetEnvironment(simulator)
             if ProcessInfo.processInfo.arguments.contains("-MeshworkSample") && ProcessInfo.processInfo.arguments.contains("-EditPreview") {
                 edit = true
+                let sample = draft.text + "\n**重点** · *强调* · ~~过期~~ · [链接](https://example.org) · `code`\n- 清单\n> 引用\n  ~~~swift\n**原文**\n  ~~~\n![图](../assets/test.png)"
+                for input in [sample, sample.replacingOccurrences(of: "\n", with: "\r\n")] {
+                    for source in [true, false] {
+                        let shown = MarkdownCodec.display(input, source: source)
+                        assert(MarkdownCodec.markdown(shown).utf8.elementsEqual(input.utf8))
+                        assert(shown.string.contains("**重点**") == source)
+                        let edited = NSMutableAttributedString(attributedString: shown)
+                        edited.replaceCharacters(in: (shown.string as NSString).range(of: "重点"), with: "结论")
+                        assert(MarkdownCodec.markdown(edited) == input.replacingOccurrences(of: "重点", with: "结论"))
+                    }
+                }
                 draft.text = MarkdownCodec.markdown(MarkdownCodec.display(draft.text)) + "\n已记录现场意见。"
             }
             #endif

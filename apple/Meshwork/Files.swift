@@ -280,6 +280,75 @@ actor Files {
         return Note(path, text)
     }
 
+    // A nil destination sends the note to the provider's trash. Never fall back to permanent deletion.
+    func relocate(_ note: Note, folder: String?) throws -> Note? {
+        guard note.path.lowercased().hasSuffix(".md") else { throw Problem.message("只能操作笔记。") }
+        let source = try location(note.path)
+        let marks = try readShortcuts()
+        var shortcuts = try marks.map(Shortcuts.decode) ?? Shortcuts()
+        let coordinator = NSFileCoordinator()
+        var error: NSError?
+        var result: Result<Note?,Error>?
+        func verify(_ current: URL) throws {
+            guard current.standardizedFileURL == source.standardizedFileURL,
+                  try read(current, bytes: limit) == Data(note.raw.utf8) else {
+                throw Problem.message("笔记已变化，请刷新后重试。")
+            }
+        }
+        if let folder {
+            let path = (folder.isEmpty ? "" : folder + "/") + note.filename
+            let target = try location(path)
+            let prefix = String(repeating: "../", count: note.path.split(separator: "/").count - 1)
+            let next = String(repeating: "../", count: path.split(separator: "/").count - 1)
+            let raw = note.raw.replacing(#/(!\[[^\]\r\n]*\]\()((?:\.\.\/)*)(assets\/image-[a-f0-9-]+\.png)\)/#) { m in
+                m.2 == prefix ? "\(m.1)\(next)\(m.3))" : String(m.0)
+            }
+            guard raw.utf8.count <= limit else { throw Problem.message("移动后笔记超过 1 MiB。") }
+            coordinator.coordinate(writingItemAt: source, options: .forMoving, writingItemAt: target, options: [], error: &error) { from, to in
+                result = Result {
+                    try verify(from)
+                    let pending = to.deletingLastPathComponent().appendingPathComponent("." + note.filename + ".icloud")
+                    guard !fm.fileExists(atPath: to.path), !fm.fileExists(atPath: pending.path) else {
+                        throw Problem.message("目标文件夹已有同名文件。")
+                    }
+                    if raw == note.raw {
+                        try fm.moveItem(at: from, to: to)
+                    } else {
+                        try Data(raw.utf8).write(to: to, options: .withoutOverwriting)
+                        do { try fm.removeItem(at: from) }
+                        catch { throw Problem.message("新文件已保存，原文件未移除，请检查两份笔记。") }
+                    }
+                    coordinator.item(at: from, didMoveTo: to)
+                    return Note(path, raw, modified: note.modified)
+                }
+            }
+        } else {
+            coordinator.coordinate(writingItemAt: source, options: .forDeleting, error: &error) { current in
+                result = Result {
+                    try verify(current)
+                    try fm.trashItem(at: current, resultingItemURL: nil)
+                    return nil
+                }
+            }
+        }
+        guard let result else { throw error ?? CocoaError(.fileWriteUnknown) as NSError }
+        let moved = try result.get()
+        let previous = shortcuts
+        for key in [\Shortcuts.favorites, \.pins] {
+            shortcuts[keyPath: key] = shortcuts[keyPath: key].compactMap { path in
+                if path == note.path { return moved?.path }
+                return path == moved?.path ? nil : path
+            }
+        }
+        let icon = shortcuts.icons.removeValue(forKey: note.path)
+        if let moved { shortcuts.icons[moved.path] = icon }
+        if shortcuts != previous {
+            do { _ = try saveShortcuts(shortcuts, original: marks) }
+            catch { throw Problem.message("笔记操作已完成，但快捷方式未更新。请刷新并检查收藏和置顶。") }
+        }
+        return moved
+    }
+
     func promote(_ note: Note) throws -> Note {
         guard note.standalone, note.tasks.count == 1, let task = note.tasks.first,
               let id = task.schedule?.id, note.filename == id + ".mwtask" else {

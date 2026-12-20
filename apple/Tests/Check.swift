@@ -58,6 +58,28 @@ import Foundation
         try await rejects("malformed shortcut overwrite") { _ = try await store.saveShortcuts(marks, original: changed) }
         try fm.removeItem(at: shortcutURL)
         _ = try await store.saveShortcuts(marks, original: nil)
+        marks.toggle(\.favorites, path: "工作.md")
+        marks.icons["工作.md"] = "⭐"
+        _ = try await store.saveShortcuts(marks, original: Data(contentsOf: shortcutURL))
+        let photo = "![图](assets/image-" + uid() + ".png)"
+        let originalNote = try await store.save("工作.md", text: photo + "\n" + fixture)
+        try fm.createDirectory(at: dir.appendingPathComponent("工程/计划"), withIntermediateDirectories: true)
+        try await rejects("stale move") { _ = try await store.relocate(Note("工作.md", ""), folder: "工程") }
+        try await rejects("stale delete") { _ = try await store.relocate(Note("工作.md", ""), folder: nil) }
+        try await rejects("same destination") { _ = try await store.relocate(originalNote, folder: "") }
+        try await rejects("invalid destination") { _ = try await store.relocate(originalNote, folder: "../") }
+        guard let moved = try await store.relocate(originalNote, folder: "工程/计划") else { throw Problem.message("move") }
+        let movedScan = try await store.scan()
+        try require(moved.path == "工程/计划/工作.md" && moved.tags == originalNote.tags &&
+                    moved.raw == originalNote.raw.replacingOccurrences(of: "(assets/", with: "(../../assets/") &&
+                    movedScan.notes.count == 1 && movedScan.shortcuts.pins.contains(moved.path) &&
+                    movedScan.shortcuts.favorites.contains(moved.path) && movedScan.shortcuts.icons[moved.path] == "⭐","move metadata")
+        guard let restored = try await store.relocate(moved, folder: "") else { throw Problem.message("move back") }
+        try require(restored.raw == originalNote.raw, "move round trip")
+        _ = try await store.relocate(restored, folder: nil)
+        let deleted = try await store.scan()
+        try require(deleted.notes.isEmpty && !deleted.shortcuts.favorites.contains(restored.path) &&
+                    !deleted.shortcuts.pins.contains(restored.path) && deleted.shortcuts.icons[restored.path] == nil, "trash")
         let profileURL = dir.appendingPathComponent(LibraryIdentity.filename)
         let fixtureData = try Data(contentsOf: URL(fileURLWithPath: "specs/fixtures/meshwork.profile.json"))
         try fixtureData.write(to: profileURL)
