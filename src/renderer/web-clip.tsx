@@ -1,9 +1,8 @@
 import { useEffect,useRef,useState } from 'react'
-import { Readability } from '@mozilla/readability'
 import { chatWebUrl } from '../shared/chat.ts'
 import type { Note } from '../shared/library.ts'
 import { useText } from './language.ts'
-import { plain,type Entry } from './reading-data.ts'
+import { extract,type Entry } from './reading-data.ts'
 
 export function articleUrl(input:string) {
   const href=chatWebUrl(input.trim())
@@ -11,22 +10,6 @@ export function articleUrl(input:string) {
   const url=new URL(href)
   url.hash=''
   return url.href
-}
-
-function extract(html:string,source:string) {
-  const doc=new DOMParser().parseFromString(html,'text/html')
-  const text=(selector:string)=>doc.querySelector(selector)?.textContent?.trim()
-  const meta=(name:string)=>doc.querySelector('meta[property="'+name+'"]')?.getAttribute('content')
-  const title=meta('og:title') || doc.title
-  const wechat=new URL(source).hostname==='mp.weixin.qq.com'
-  if (wechat) {
-    const content=doc.querySelector('#js_content')
-    if (!content) throw Error('No public WeChat article')
-    return {title:text('#activity-name')||title,author:text('#js_name')||text('#js_author_name')||'',body:plain(content.innerHTML)}
-  }
-  if (/^(just a moment|access denied|sign in|安全验证|环境异常|请完成验证)/i.test(title.trim())) throw Error('Verification page')
-  const result=new Readability(doc,{maxElemsToParse:40000}).parse()
-  return {title:result?.title||title,author:result?.byline||'',body:plain(result?.content??'')}
 }
 
 // Store the snapshot as a quotation, so checkboxes in an article never become planner tasks.

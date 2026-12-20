@@ -1,4 +1,3 @@
-import { lightweight } from './rss-state.ts'
 import { Readability } from '@mozilla/readability'
 import { unzipSync, strFromU8 } from 'fflate'
 
@@ -14,31 +13,6 @@ export type Entry={
 export type Source={url:string;title:string;group?:string;error?:string;updated?:number}
 export type Shelf={items:Entry[];sources:Source[]}
 
-
-const database=new Promise<IDBDatabase>((resolve,reject)=>{
-  const request=indexedDB.open('meshwork-reading',1)
-  request.onupgradeneeded=()=>request.result.createObjectStore('library')
-  request.onerror=()=>reject(request.error)
-  request.onsuccess=()=>resolve(request.result)
-})
-export async function loadReading<T>(root:string) {
-  const db=await database
-  return new Promise<T|undefined>((resolve,reject)=>{
-    const request=db.transaction('library').objectStore('library').get([root,''])
-    request.onsuccess=()=>resolve(request.result)
-    request.onerror=()=>reject(request.error)
-  })
-}
-export async function storeReading(root:string,shelf:Shelf) {
-  const db=await database
-  return new Promise<void>((resolve,reject)=>{
-    const tx=db.transaction('library','readwrite')
-    const store=tx.objectStore('library')
-    tx.oncomplete=()=>resolve()
-    tx.onabort=()=>reject(tx.error)
-    store.put(lightweight(shelf),[root,''])
-  })
-}
 
 function address(value:string|undefined,base:string) {
   if (!value?.trim()) return
@@ -66,20 +40,36 @@ export function extractArticle(text:string) {
   if (!body) throw Error('No article text found')
   return body.slice(0,500000)
 }
+export function extract(html:string,source:string) {
+  const doc=new DOMParser().parseFromString(html,'text/html')
+  const text=(selector:string)=>doc.querySelector(selector)?.textContent?.trim()
+  const meta=(name:string)=>doc.querySelector('meta[property="'+name+'"]')?.getAttribute('content')
+  const title=meta('og:title') || doc.title
+  const wechat=new URL(source).hostname==='mp.weixin.qq.com'
+  if (wechat) {
+    const content=doc.querySelector('#js_content')
+    if (!content) throw Error('No public WeChat article')
+    return {title:text('#activity-name')||title,author:text('#js_name')||text('#js_author_name')||'',body:plain(content.innerHTML)}
+  }
+  if (/^(just a moment|access denied|sign in|安全验证|环境异常|请完成验证)/i.test(title.trim())) throw Error('Verification page')
+  const result=new Readability(doc,{maxElemsToParse:40000}).parse()
+  return {title:result?.title||title,author:result?.byline||'',body:plain(result?.content??'')}
+}
+
 function child(node:Element|undefined,name:string) {
   return node?.getElementsByTagNameNS('*',name)[0]
 }
 function value(node:Element|undefined,name:string) {
   return child(node,name)?.textContent.trim() ?? ''
 }
-export function parseFeed(text:string,url:string) {
+export function parseFeed(text:string,url:string,makeId:()=>string=()=>crypto.randomUUID()) {
   const items:Entry[]=[]
   let title=''
   function add(id:string,link:string,name:string,author:string,date:string,body:string) {
     const href=address(link,url)
     const key=id || href || name+date
     if (!key || items.some(i=>i.key===key)) return
-    items.push({id:crypto.randomUUID(),format:'RSS',feed:url,key,url:href,title:(name || body || href || key).slice(0,500),
+    items.push({id:makeId(),format:'RSS',feed:url,key,url:href,title:(name || body || href || key).slice(0,500),
       author,date:Date.parse(date)||0,body:body.slice(0,100000),page:1,count:1,clips:[]})
   }
   if (text.trimStart().startsWith('{')) {

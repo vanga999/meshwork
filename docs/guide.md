@@ -91,7 +91,7 @@ Notes autosave locally. The **Saving…** indicator stays in place while you typ
 
 ## Books, RSS and Read later
 
-Open Reading in the sidebar and switch between Books, RSS, Read later and Web clips at the top of the page. Use the left and right arrow keys when a tab has focus.
+Open Reading in the sidebar and switch between Books, RSS, Web clips and Read later at the top of the page. Use the left and right arrow keys when a tab has focus.
 
 On Mac, choose the document library in Settings before importing. Select iCloud Drive / Meshwork to let iCloud Drive transfer the files. Check the destination shown in Books. Switching libraries leaves existing books in the previous library.
 
@@ -99,7 +99,9 @@ Import PDFs or DRM-free text EPUBs up to 200 MiB each. Meshwork copies the origi
 
 PDFs fit the available space as you resize the window or toggle highlights. Use ← and → to turn pages. Zoom in to scroll through details, then choose Fit page to restore the full page.
 
-The Mac app reloads progress when you enter Books or return to the window. Download pending files in Finder before refreshing. Local saves do not confirm iCloud delivery. Concurrent offline edits can still conflict. The iPhone and iPad apps do not yet read this format.
+The Mac app reloads progress when you enter Books or return to the window. Download pending files in Finder before refreshing. Local saves do not confirm iCloud delivery. Concurrent offline edits can still conflict. Choose the same library on iPhone and iPad to resume reading.
+
+Hover over a book card or open the reader and click Delete book. Once confirmed, the library copy and its progress file move to Trash in one folder. The deletion syncs across the library. The original import source and Markdown notes remain. To recover a book, move both files from the trashed folder back into Books. Archive a book to hide it without removing files.
 
 RSS, Atom and JSON feeds refresh on entry and every 15 minutes while RSS stays open. Import or export subscriptions with OPML. Article text stays in memory temporarily. Read later, favorites and linked notes keep lightweight references on this Mac along with any annotations. Reopening a link may require a network connection.
 

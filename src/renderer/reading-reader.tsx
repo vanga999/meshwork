@@ -28,7 +28,7 @@ function highlights(host:HTMLElement,clips:Clip[]) {
   CSS.highlights.set('reading',new Highlight(...ranges))
 }
 
-export function Reader({root,item,patch,back,remove,fail,clipped,clipFailed}:{clipped(article:Entry):void;clipFailed(url:string):void;root:string;item:Entry;patch(changes:Partial<Entry>):void;back():void;remove():void;fail(e:unknown):void}) {
+export function Reader({root,item,patch,back,archive,deleteBook,fail,clipped,clipFailed}:{clipped(article:Entry):void;clipFailed(url:string):void;root:string;item:Entry;patch(changes:Partial<Entry>):void;back():void;archive():void;deleteBook():void;fail(e:unknown):void}) {
   const tr=useText()
   const scroll=useRef<HTMLDivElement>(null)
   const host=useRef<HTMLDivElement>(null)
@@ -124,7 +124,8 @@ export function Reader({root,item,patch,back,remove,fail,clipped,clipFailed}:{cl
       <button title={tr('Favorite')} aria-pressed={!!item.star} onClick={()=>patch({star:!item.star})}><Star/></button>
       <button title={tr('Reading note')} onClick={()=>note()}><NotebookPen/></button>
       <button title={tr('Highlights')} aria-pressed={panel} onClick={()=>setPanel(!panel)}><Highlighter/>{item.clips.length}</button>
-      {book && <button title={tr(item.archived?'Restore':'Archive')} onClick={remove}><Archive/></button>}
+      {book && <button title={tr(item.archived?'Restore':'Archive')} onClick={archive}><Archive/></button>}
+      {book && <button title={tr('Delete book')} onClick={deleteBook}><Trash2/></button>}
     </div>
     <div className="reading-paper">
       <div ref={scroll} className="reading-scroll">

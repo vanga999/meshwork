@@ -1,4 +1,5 @@
 export const channels = {
+  trashBook:'meshwork:trash-book',
   listBooks:'meshwork:list-books',
   readBook:'meshwork:read-book',
   saveBook:'meshwork:save-book',

@@ -3,6 +3,7 @@ import { channels } from '../shared/channels.ts'
 import type { DesktopApi } from '../shared/workflow.ts'
 
 const api: DesktopApi = {
+  trashBook: input => ipcRenderer.invoke(channels.trashBook,input),
   listBooks: input => ipcRenderer.invoke(channels.listBooks,input),
   readBook: input => ipcRenderer.invoke(channels.readBook,input),
   saveBook: input => ipcRenderer.invoke(channels.saveBook,input),

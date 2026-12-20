@@ -7,22 +7,34 @@
 1. 选择 Meshwork scheme 和模拟器，按 ⌘R。真机调试需要在 Signing & Capabilities 选择自己的开发团队，并按需修改 Bundle Identifier。仓库没有签名证书。
 2. 在「今天」选择文件夹，指向 Mac 使用的 iCloud Drive/Meshwork。首次联调建议选择测试副本。目录授权保存在本机，失效后从设置重新选择。只选择文档库，应用会扫描所选目录及子目录。
 3. 在设置中分别连接日历、提醒事项，按需关闭不展示的来源。授权后默认展示所有可读来源。创建日程时在系统编辑器里确认目标日历，跨设备同步需要选择已同步的账户。
-4. 手机底部切换今天、日历和文档，右上角加号可建笔记、待办、日程或提醒。宽屏使用自适应分栏，加号在左侧导航底部。打开文档后，点展开按钮可专注阅读或编辑。手机阅读模式下从左边缘右滑返回。日历页新建待办默认安排在所选日期。今天页的全局加号默认生成未排期待办，页面内的「添加待办」按所选日期排期。左右滑动日期区可翻周或翻月，日历右上角可切换周视图与月视图。日期下的小圆点标示有待办或日程。
+4. 手机底部切换今天、日历、文档和阅读，右上角加号可建笔记、待办、日程或提醒。宽屏使用自适应分栏，加号在左侧导航底部。打开文档后，点展开按钮可专注阅读或编辑。手机阅读模式下从左边缘右滑返回。日历页新建待办默认安排在所选日期。今天页的全局加号默认生成未排期待办，页面内的「添加待办」按所选日期排期。左右滑动日期区可翻周或翻月，日历右上角可切换周视图与月视图。日期下的小圆点标示有待办或日程。
 5. 点击日程文字打开系统编辑器，点击文档图标会直接打开或创建会议笔记，把标题和时间写入文档库。待办旁的文档图标可以新建或打开关联笔记。独立待办保留，新笔记正文为空。点击标题下的任务标识可查看排期。时钟用于排期，圆圈用于完成或撤销完成。收件箱可以找回已完成项。
 6. 在笔记阅读模式点编辑。标题、待办、相册、手写、粘贴和相机工具将内容追加到文末。手写以 PNG 保存。任务行末的珊瑚色时钟代表隐藏的排期或关联数据。编辑时请保留在行末。日程笔记通过修改正文首行标题改名。
 7. 约 750 毫秒空闲后自动保存。界面显示已保存指文件写入成功，不能保证其他设备已收到更新。冲突会保留原文件和本地草稿，可以另存无关联副本。离线只编辑已下载的文件，重新进入前台或下拉可刷新。
+
+## 阅读
+
+在 iPhone 底部或 iPad 侧栏选择「阅读」，确保当前文档库和 Mac 指向同一个文件夹。书籍和订阅文件可能分批到达，未下载的项目请先在「文件」中下载，再下拉刷新。
+
+- **书架**支持导入 PDF（最大 200 MiB）与无 DRM 的文字 EPUB（移动端最大 64 MiB）。PDF 全页适配，EPUB 按桌面端规则重排，暂不显示插图。单指向左滑到下一页，向右滑回上一页。选中文字或放大 PDF 时暂停滑动翻页。也可用底部箭头、滑块或外接键盘左右键翻页。选中文字可高亮、批注，从「更多 → 摘录与批注」追加到 Markdown 笔记。点笔记里的原文链接可以回到书籍所在页。
+- **删除与归档**。在书架长按书籍，或在阅读器点「更多 → 删除书籍」。确认后书库副本和进度文件会成对移到文件提供方的「最近删除」，影响同一文档库的其他设备。导入前的原文件和阅读笔记会保留。若要恢复，在文件提供方恢复整个文件夹，把其中两个文件一起放回文档库的 Books 目录。只想隐藏书籍时选择「归档」，在书架右上角切换已归档视图即可恢复。
+- **订阅**支持 HTTPS RSS、Atom 和 JSON Feed 直链。进入时刷新，停留在订阅页时每 15 分钟更新，也可下拉刷新。分组、来源和已读标记随文档库同步。文章正文只在内存中保留。订阅链接可能包含私人信息，请注意共享文件夹的访问范围。
+- **稍后阅读**中的书籍书签随书籍同步，文章链接保存在本机。打开链接可能需要联网。长期保留请用「剪藏」。
+- **网页剪藏**支持粘贴公开 HTTPS 链接、预览和手动补录。文章以 Markdown 保存在 Reading/Articles，支持离线阅读。验证页和动态内容可能无法自动提取，图片及视频不下载。
 
 ## 验证
 
 从仓库根目录执行以下命令，Swift 文件测试使用临时目录，需能访问 macOS 文件协调服务。
 
 ```sh
-swiftc apple/Meshwork/{Format,Files}.swift apple/Tests/Check.swift -o /tmp/meshwork-file-check
+swiftc apple/Meshwork/{Format,Files,ReadingFiles}.swift apple/Tests/Check.swift -o /tmp/meshwork-file-check
 /tmp/meshwork-file-check
 node --test --experimental-strip-types tests/mobile.test.ts tests/apple.test.ts
 xcodebuild -project apple/Meshwork.xcodeproj -scheme Meshwork -configuration Debug -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build
 xcodebuild -project apple/Meshwork.xcodeproj -scheme Meshwork -configuration Release -destination 'generic/platform=iOS' CODE_SIGNING_ALLOWED=NO build
 ```
+
+修改桌面解析逻辑后在仓库根目录运行 `node scripts/apple-reading.mjs` 更新随应用打包的解析组件。用 `node scripts/apple-reading.mjs --check` 核对版本。正常 Xcode 构建无需 Node。模拟器启动参数 `-MeshworkSample -ReadingPreview` 使用临时库并验证 RSS、微信文章和 PDF 样例。可加 `-OpenPDF` 或 `-ShowClips`。加 `-LiveReadingFeed` 会访问真实 Google AI 订阅源。将测试 EPUB 放在模拟器应用数据目录的 tmp/sample.epub 后可用 `-OpenEPUB`。
 
 模拟器 Debug 可加启动参数 `-MeshworkSample`，使用临时目录且跳过文档库书签。附加 `-OpenNote` 打开示例会议记录，再附加 `-EditPreview` 演示编辑与自动保存。可组合使用 `-DocumentsPreview`、`-CalendarPreview`、`-WidePreview`（1194 × 834 布局）和 `-DarkPreview` 检查界面。去掉参数即可恢复正常启动。此模式仍使用模拟器的系统日历设置。
 

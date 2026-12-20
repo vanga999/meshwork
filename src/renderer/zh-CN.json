@@ -1,4 +1,6 @@
 {
+  "Delete book": "删除书籍",
+  "Book changed. Refresh the bookshelf and retry.": "书籍已发生变化，请刷新书架后重试。",
   "Fit page": "适合整页",
   "Previous page": "上一页",
   "Next page": "下一页",
