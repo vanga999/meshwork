@@ -72,7 +72,7 @@ struct Inventory {
     var identity: LibraryIdentity?
     var profileUnavailable = false
     var notes = [Note]()
-    var folders = [String]()
+    var selectableFolders = [String]()
     var unavailable = [String]()
 }
 
@@ -148,7 +148,7 @@ actor Files {
         catch { result.profileUnavailable = true }
         var remaining = 32 * limit
         let keys: Set<URLResourceKey> = [.isDirectoryKey,.isSymbolicLinkKey,.contentModificationDateKey,.ubiquitousItemDownloadingStatusKey]
-        func visit(_ folder: URL, prefix: String) throws {
+        func visit(_ folder: URL, prefix: String, selectable: Bool = true) throws {
             let urls = try fm.contentsOfDirectory(at: folder, includingPropertiesForKeys: Array(keys))
             for url in urls {
                 let name = url.lastPathComponent
@@ -165,8 +165,10 @@ actor Files {
                     let info = try url.resourceValues(forKeys: keys)
                     if info.isSymbolicLink == true || name == "node_modules" { continue }
                     if info.isDirectory == true {
-                        result.folders.append(path)
-                        try visit(url, prefix: path + "/")
+                        // Hide attachment trees from pickers, but still index any notes inside.
+                        let visible = selectable && !["assets", "assert"].contains(name.lowercased())
+                        if visible { result.selectableFolders.append(path) }
+                        try visit(url, prefix: path + "/", selectable: visible)
                         continue
                     }
                     guard name.lowercased().hasSuffix(".md") || name.hasSuffix(".mwtask") else { continue }

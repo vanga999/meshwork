@@ -158,6 +158,27 @@ struct Note: Identifiable {
         tasks = Todo.parse(text)
     }
 
+    // Markdown block boundaries are attributes, not spaces in the character view.
+    static func listSummary(_ body: String) -> String {
+        let source = String(body.prefix(4096))
+            .replacing(#/^# [^\r\n]*\R/#, with: "")
+            .replacing(#/(?m)^([ \t]*(?:[-*+]|[0-9]+[.)])[ \t]+)\[[ xX]\][ \t]+/#) { String($0.1) }
+            .replacing(#/ <!--mw:\{[^{}]*\}-->/#, with: "")
+            .replacing(#/<span style="[^"\r\n]+">([^\r\n]*?)<\/span>/#) { String($0.1) }
+        guard let parsed = try? AttributedString(markdown: source) else { return "" }
+        var result = ""
+        var block: Int?
+        for run in parsed.runs {
+            let id = run.presentationIntent?.components.first?.identity
+            if id != block {
+                result += " "
+                block = id
+            }
+            result += String(parsed[run.range].characters)
+        }
+        return String(result.split(whereSeparator: \.isWhitespace).joined(separator: " ").prefix(100))
+    }
+
     func rendered(_ text: String, title: String? = nil, labels: [String]? = nil) throws -> String {
         if title == nil && labels == nil { return text + raw.dropFirst(body.count) }
         var result = text

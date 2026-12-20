@@ -15,6 +15,85 @@ private final class MarkdownToken: NSTextAttachment {
     required init?(coder: NSCoder) { nil }
 }
 
+// Match the desktop rich-paste format in src/shared/note-style.ts.
+// Only interpret canonical declarations, never load HTML or external resources.
+struct NoteStyle {
+    let opening: String
+    var foreground: UIColor?
+    var background: UIColor?
+    var bold = false
+    var italic = false
+    var underline = false
+    var strike = false
+
+    private init?(_ css: Substring) {
+        opening = "<span style=\"\(css)\">"
+        for part in css.split(separator: ";", omittingEmptySubsequences: false) {
+            switch part {
+            case "font-weight:bold": bold = true
+            case "font-style:italic": italic = true
+            case "text-decoration:underline": underline = true
+            case "text-decoration:line-through": strike = true
+            case "text-decoration:underline line-through": underline = true; strike = true
+            default:
+                guard let m = part.wholeMatch(of: #/(color|background-color):\#([0-9a-f]{6})([0-9a-f]{2})?/#),
+                      let rgb = Int(m.2, radix: 16) else { return nil }
+                let alpha = m.3.flatMap { Int($0, radix: 16) } ?? 255
+                let color = MW.rgb(rgb).withAlphaComponent(CGFloat(alpha) / 255)
+                if m.1 == "color" { foreground = color } else { background = color }
+            }
+        }
+    }
+
+    static func runs(_ line: String, visit: (String, NoteStyle?) -> Void) {
+        guard line.contains("<span style=") else { visit(line, nil); return }
+        var start = line.startIndex
+        for match in line.matches(of: #/`[^`\r\n]+`|<span style="([^"\r\n]+)">([^\r\n]+?)<\/span>/#) {
+            guard let css = match.1, let content = match.2, let style = NoteStyle(css) else { continue }
+            if start < match.range.lowerBound { visit(String(line[start..<match.range.lowerBound]), nil) }
+            visit(String(content), style)
+            start = match.range.upperBound
+        }
+        if start < line.endIndex { visit(String(line[start...]), nil) }
+    }
+
+    static func reading(_ line: String) -> AttributedString {
+        guard line.contains("<span style=") else {
+            return (try? AttributedString(markdown: line)) ?? AttributedString(line)
+        }
+        var result = AttributedString()
+        runs(line) { value, style in
+            guard let style else {
+                let options = AttributedString.MarkdownParsingOptions(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+                result += (try? AttributedString(markdown: value, options: options)) ?? AttributedString(value)
+                return
+            }
+            var run = AttributedString(value)
+            if let color = style.foreground { run.foregroundColor = Color(uiColor: color) }
+            if let color = style.background { run.backgroundColor = Color(uiColor: color) }
+            var intent: InlinePresentationIntent = []
+            if style.bold { intent.insert(.stronglyEmphasized) }
+            if style.italic { intent.insert(.emphasized) }
+            if style.strike { intent.insert(.strikethrough) }
+            run.inlinePresentationIntent = intent
+            if style.underline { run.underlineStyle = .single }
+            result += run
+        }
+        return result
+    }
+
+    func editing(_ base: [NSAttributedString.Key:Any]) -> [NSAttributedString.Key:Any] {
+        var attrs = base
+        if let foreground { attrs[.foregroundColor] = foreground }
+        if let background { attrs[.backgroundColor] = background }
+        if bold, let font = base[.font] as? UIFont { attrs[.font] = UIFont.boldSystemFont(ofSize: font.pointSize) }
+        if italic { attrs[.obliqueness] = 0.2 }
+        if underline { attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue }
+        if strike { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+        return attrs
+    }
+}
+
 enum MarkdownCodec {
     static var attributes: [NSAttributedString.Key:Any] {
         let paragraph = NSMutableParagraphStyle()
@@ -78,36 +157,44 @@ enum MarkdownCodec {
                     token(String(m.2), symbol ?? (m.2 == "> " ? "text.quote" : "circle.fill"))
                     line.removeSubrange(m.range)
                 }
-                var cursor = line.startIndex
-                for m in line.matches(of: #/!?\[[^\]\r\n]+\]\([^)\r\n]+\)|\*\*[^*\r\n]+\*\*|__[^_\r\n]+__|~~[^~\r\n]+~~|`[^`\r\n]+`|\*[^*\r\n]+\*/#) {
-                    append(String(line[cursor..<m.range.lowerBound]), style)
-                    cursor = m.range.upperBound
-                    let value = String(m.0)
-                    if value.hasPrefix("!") { token(value, "photo"); continue }
-                    var attrs = style
-                    let font = style[.font] as! UIFont
-                    let mark = String(value.prefix(2))
-                    var open = String(value.prefix(1))
-                    var close = open
-                    switch open {
-                    case "[":
-                        close = String(value[value.firstIndex(of: "]")!...])
-                        attrs[.foregroundColor] = UIColor(MW.accent)
-                        attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue
-                    case "`": attrs[.font] = UIFont.monospacedSystemFont(ofSize: font.pointSize, weight: .regular)
-                    case "*" where mark != "**":
-                        attrs[.obliqueness] = 0.2
-                    default:
-                        open = mark
-                        close = mark
-                        if mark == "~~" { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
-                        else { attrs[.font] = UIFont.boldSystemFont(ofSize: font.pointSize) }
+                NoteStyle.runs(line) { line, rich in
+                    if let rich {
+                        var attrs = rich.editing(style)
+                        attrs[span] = [rich.opening, "</span>", uid()]
+                        append(line, attrs)
+                        return
                     }
-                    // Keep adjacent runs distinct even when their delimiters match.
-                    attrs[span] = [open, close, uid()]
-                    append(String(value.dropFirst(open.count).dropLast(close.count)), attrs)
+                    var cursor = line.startIndex
+                    for m in line.matches(of: #/!?\[[^\]\r\n]+\]\([^)\r\n]+\)|\*\*[^*\r\n]+\*\*|__[^_\r\n]+__|~~[^~\r\n]+~~|`[^`\r\n]+`|\*[^*\r\n]+\*/#) {
+                        append(String(line[cursor..<m.range.lowerBound]), style)
+                        cursor = m.range.upperBound
+                        let value = String(m.0)
+                        if value.hasPrefix("!") { token(value, "photo"); continue }
+                        var attrs = style
+                        let font = style[.font] as! UIFont
+                        let mark = String(value.prefix(2))
+                        var open = String(value.prefix(1))
+                        var close = open
+                        switch open {
+                        case "[":
+                            close = String(value[value.firstIndex(of: "]")!...])
+                            attrs[.foregroundColor] = UIColor(MW.accent)
+                            attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue
+                        case "`": attrs[.font] = UIFont.monospacedSystemFont(ofSize: font.pointSize, weight: .regular)
+                        case "*" where mark != "**":
+                            attrs[.obliqueness] = 0.2
+                        default:
+                            open = mark
+                            close = mark
+                            if mark == "~~" { attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue }
+                            else { attrs[.font] = UIFont.boldSystemFont(ofSize: font.pointSize) }
+                        }
+                        // Keep adjacent runs distinct even when their delimiters match.
+                        attrs[span] = [open, close, uid()]
+                        append(String(value.dropFirst(open.count).dropLast(close.count)), attrs)
+                    }
+                    append(String(line[cursor...]), style)
                 }
-                append(String(line[cursor...]), style)
             }
             if let clock {
                 token(clock, "clock.fill")

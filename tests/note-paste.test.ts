@@ -48,3 +48,11 @@ test('shared text keeps the title without rich paste markup, internal schedules 
   const body='# Title\n- [ ] <span style="color:#191919">工作</span> <!--mw:{"id":"test"}-->\n[![Drawing]('+path+'.png)]('+path+')'
   assert.equal(noteText(body),'# Title\n- [ ] 工作\n[Drawing]')
 })
+
+test('sidebar excerpts show readable link labels and list text before truncation',()=>{
+  const link='[蟒蛇绞和达斯绞](https://example.com/video_(1)?q='+'a'.repeat(200)+')'
+  assert.equal(noteSummary(link+' 后续'), '蟒蛇绞和达斯绞 后续')
+  assert.equal(noteSummary('## 抱单腿摔\n- **头内侧**抱单腿\n- 头外侧'), '抱单腿摔 头内侧抱单腿 头外侧')
+  assert.equal(noteSummary('- [ ] 启动消费 <!--mw:{"id":"test"}-->\n- [x] ~~完成~~'), '启动消费 完成')
+  assert.equal(noteSummary('> 1. `x_y` 与 *强调*\n> 2. 2 < 3'), 'x_y 与 强调 2 < 3')
+})

@@ -69,11 +69,11 @@ import UniformTypeIdentifiers
                 try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
                 let store = Files(root)
                 let item = Schedule(plan: stamp(.now), time: "14:00")
-                let body = "# 产线联调评审\n\n## 会议结论\n\n本周先验证设备断网后的恢复流程。\n\n## 跟进事项\n\n- [ ] 整理现场联调清单 <!--mw:" + (try json(item)) + "-->\n- [x] 确认参会人员\n"
+                let body = "# 产线联调评审\n\n## 会议结论\n\n本周先验证<span style=\"color:#de3c36;font-weight:bold\">设备断网</span>后的<span style=\"color:#45b076;font-weight:bold\">恢复流程</span>。Check the <span style=\"color:#2972f4;font-weight:bold\">recovery plan</span> again.\n\n## 跟进事项\n\n- [ ] 整理现场联调清单 <!--mw:" + (try json(item)) + "-->\n- [x] 确认参会人员\n"
                 let sample = try await store.save("Calendar/" + (try meetingFile("Demo","1")), text: body)
                 let todo = Schedule(plan: stamp(.now), time: "09:30")
                 _ = try await store.save("Inbox/" + todo.id + ".mwtask", text: "- [ ] 补充断网恢复用例 <!--mw:" + (try json(todo)) + "-->\n")
-                let summary = try Note("demo.md", "").rendered("核对设备状态，记录交接时间和待确认的问题。", title: "现场交接记录", labels: ["现场"])
+                let summary = try Note("demo.md", "").rendered("[设备交接记录](https://example.org/notes?id=123)\n## 交接要点\n- [ ] 核对**设备状态**\n- 记录时间", title: "现场交接记录", labels: ["联调", "现场", "设备", "验收"])
                 _ = try await store.save("Quick Notes/demo.md", text: summary)
                 var sampleMarks = Shortcuts()
                 sampleMarks.favorites = [sample.path]
@@ -218,6 +218,81 @@ struct WorkspaceScene: View {
     }
 }
 
+private struct SidebarTags: View {
+    @EnvironmentObject var space: Workspace
+    @AppStorage("sidebarTagsExpanded") private var expanded = true
+    @Binding var page: Page
+    @Binding var filters: DocumentFilters
+    let compact: Bool
+
+    private func select(_ tag: String) {
+        let clear = page == .documents && filters.tag == tag
+        page = .documents
+        filters = DocumentFilters(tag: clear ? "" : tag)
+    }
+
+    var body: some View {
+        let counts = space.documents.reduce(into: [String:Int]()) { counts, note in
+            for tag in Set(note.tags) { counts[tag, default: 0] += 1 }
+        }
+        let tags = counts.keys.sorted { $0.localizedCompare($1) == .orderedAscending }
+        let current = page == .documents ? filters.tag : ""
+        Group {
+            if !tags.isEmpty && compact {
+                Menu {
+                    Button("全部文档") { select("") }
+                    ForEach(tags, id: \.self) { tag in
+                        Button {
+                            select(tag)
+                        } label: {
+                            Label("\(tag)  (\(counts[tag, default: 0]))", systemImage: tag == current ? "checkmark" : "tag")
+                        }
+                    }
+                } label: {
+                    Image(systemName: current.isEmpty ? "tag" : "tag.fill")
+                        .foregroundStyle(current.isEmpty ? MW.nav : MW.coral)
+                        .frame(width: 44, height: 44)
+                }.accessibilityLabel("标签")
+            } else if !tags.isEmpty {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    Button { expanded.toggle() } label: {
+                        HStack(spacing: 6) {
+                            Text("标签").font(.subheadline.weight(.semibold))
+                            Image(systemName: expanded ? "chevron.down" : "chevron.right").font(.caption2)
+                            Spacer()
+                        }.padding(.horizontal, 12).frame(minHeight: 40).contentShape(Rectangle())
+                    }
+                    if expanded {
+                        ForEach(tags, id: \.self) { tag in
+                            let active = current == tag
+                            Button { select(tag) } label: {
+                                HStack(spacing: 9) {
+                                    Image(systemName: active ? "tag.fill" : "tag")
+                                        .frame(width: 20).foregroundStyle(active ? MW.coral : MW.nav)
+                                    Text(tag).lineLimit(1)
+                                    Spacer(minLength: 0)
+                                    Text(counts[tag, default: 0], format: .number).font(.caption.monospacedDigit())
+                                }.font(.subheadline).padding(.horizontal, 12).frame(minHeight: 42)
+                                    .foregroundStyle(active ? .white : MW.nav)
+                                    .background(active ? Color.white.opacity(0.105) : .clear, in: Capsule())
+                                    .contentShape(Rectangle())
+                            }.accessibilityAddTraits(active ? .isSelected : [])
+                        }
+                    }
+                }.buttonStyle(.plain)
+            }
+        }
+        #if DEBUG && targetEnvironment(simulator)
+        .onAppear {
+            let args = ProcessInfo.processInfo.arguments
+            if args.contains("-MeshworkSample"), args.contains("-TagPreview"), current.isEmpty, let first = tags.first {
+                select(first)
+            }
+        }
+        #endif
+    }
+}
+
 struct Home: View {
     @EnvironmentObject var space: Workspace
     @EnvironmentObject var agenda: Agenda
@@ -301,6 +376,9 @@ struct Home: View {
         }
         #endif
         .tint(MW.accent)
+        .onChange(of: !filters.tag.isEmpty && !space.documents.contains { $0.tags.contains(filters.tag) }) { _, missing in
+            if missing { filters.tag = "" }
+        }
         .onChange(of: space.selected?.path) { _, next in if next == nil { focus = false } }
         .fileImporter(isPresented: $space.picking, allowedContentTypes: [.folder]) { result in
             Task {
@@ -335,8 +413,17 @@ struct Home: View {
                     }.padding(.horizontal, 12).frame(height: 44)
                 }
             }
-            if expanded && space.files != nil {
-                ScrollView { ShortcutGroups(rail: true) }.scrollIndicators(.hidden)
+            if space.files != nil {
+                if expanded {
+                    ScrollView {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ShortcutGroups(rail: true)
+                            SidebarTags(page: $selection, filters: $filters, compact: false)
+                        }
+                    }.scrollIndicators(.hidden)
+                } else {
+                    SidebarTags(page: $selection, filters: $filters, compact: true)
+                }
             }
             Spacer(minLength: 8)
             create(compact: false)
