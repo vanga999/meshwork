@@ -31,7 +31,7 @@ function group([id]:NoteCommand) {
 const icons={drawing:PencilRuler,link:Link,table:Table,text:Type,h1:Heading1,h2:Heading2,h3:Heading3,h4:Heading4,ordered:ListOrdered,bullet:List,task:SquareCheck,quote:Quote,code:Braces,divider:Minus}
 type Menu = { options:NoteCommand[], index:number, from:number, to:number }
 type Props = {
-  drawing?:Omit<DrawingContext,'tr'>
+  drawing?:Omit<DrawingContext,'tr'|'previewImage'>
   label?:string
   closeOutline?():void
   editor:RefObject<EditorView|null>
@@ -61,6 +61,21 @@ function query(view:EditorView, drawings:boolean):Menu|undefined {
   return {options,index:0,from:row.from+match.start,to:head}
 }
 
+function ImagePreview({source,close}:{source:string;close():void}) {
+  const tr=useText()
+  const dialog=useRef<HTMLDialogElement>(null)
+  useLayoutEffect(()=>{
+    const element=dialog.current!
+    element.showModal()
+    return ()=>element.close()
+  },[])
+  return <dialog ref={dialog} className="note-image-preview" aria-label={tr('Image preview')}
+    onCancel={close} onClick={close}>
+    <img src={source} alt={tr('Image preview')}/>
+    <button type="button" className="icon-button" aria-label={tr('Close')}><X size={20}/></button>
+  </dialog>
+}
+
 export default function NoteEditor(props:Props) {
   const tr=useText()
   const links=useNoteLinks(props.editor)
@@ -68,12 +83,13 @@ export default function NoteEditor(props:Props) {
   const popup=useRef<HTMLDivElement>(null)
   const latest=useRef(props)
   const active=useRef<Menu|undefined>(undefined)
+  const [previewImage,setPreviewImage]=useState<string>()
   const [imageError,setImageError]=useState('')
   const [menu,setMenu]=useState<Menu>()
   const [mode]=useState(()=>new Compartment())
   const [format]=useState(()=>new Compartment())
   function formatting() {
-    const drawing=props.drawing && {...props.drawing,tr,open:(path:string)=>latest.current.drawing?.open(path)}
+    const drawing=props.drawing && {...props.drawing,tr,previewImage:setPreviewImage,open:(path:string)=>latest.current.drawing?.open(path)}
     return noteFormat({tr,drawing})
   }
   function show(next?:Menu) {
@@ -233,6 +249,7 @@ export default function NoteEditor(props:Props) {
 
   return <>
   {links.ui}
+  {previewImage && <ImagePreview source={previewImage} close={()=>setPreviewImage(undefined)}/>}
   <div className="note-editor" ref={host}>
     {imageError && <button type="button" className="docs-warning" onClick={()=>setImageError('')}>{imageError} ×</button>}
     {menu && createPortal(<div className="note-menu" ref={popup} role="listbox" aria-label={tr('Block commands')} onMouseDown={e=>e.preventDefault()}>
