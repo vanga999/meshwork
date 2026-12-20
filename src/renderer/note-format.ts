@@ -14,28 +14,38 @@ export type DrawingContext = {
   path:string
   boards:BoardInfo[]
   open(path:string):void
+  previewImage(source:string):void
 }
 
 class ImageWidget extends WidgetType {
-  root:string
+  context:DrawingContext
   path:string
-  fallback:string
   constructor(context:DrawingContext,path:string) {
     super()
-    this.root=context.root
+    this.context=context
     this.path=path
-    this.fallback=context.tr('Image unavailable')
   }
-  eq(other:ImageWidget) { return this.path===other.path && this.root===other.root }
+  eq(other:ImageWidget) { return this.path===other.path && this.context.root===other.context.root }
   toDOM(view:EditorView) {
+    const {root,tr,previewImage}=this.context
+    const button=document.createElement('button')
+    button.type='button'
+    button.className='note-image'
+    button.disabled=true
     const image=document.createElement('img')
-    image.className='note-image'
-    image.alt=this.fallback
-    image.onload=()=>{ if (image.isConnected) view.requestMeasure() }
-    void window.meshwork.readNoteImage({root:this.root,path:this.path}).then(data=>{
-      if (image.isConnected) image.src='data:image/png;base64,'+data
+    image.alt=tr('Image unavailable')
+    button.append(image)
+    image.onload=()=>{
+      if (!button.isConnected) return
+      button.disabled=false
+      button.title=image.alt=tr('Enlarge image')
+      button.onclick=()=>previewImage(image.src)
+      view.requestMeasure()
+    }
+    void window.meshwork.readNoteImage({root,path:this.path}).then(data=>{
+      if (button.isConnected) image.src='data:image/png;base64,'+data
     }).catch(()=>{})
-    return image
+    return button
   }
 }
 

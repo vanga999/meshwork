@@ -232,6 +232,8 @@
   "Could not save pinned notes on this device.": "无法在此设备上保存置顶笔记。",
   "Images must be 20 MiB or smaller.": "每张图片不能超过 20 MiB。",
   "Could not paste the image.": "无法粘贴图片。",
+  "Enlarge image": "放大图片",
+  "Image preview": "图片预览",
   "Image unavailable": "图片不可用",
   "Drawing exceeds 32 MiB.": "画板超过 32 MiB。",
   "A document operation is pending. Close and discard unsaved changes?": "文档操作尚未完成，关闭并放弃未保存的更改？",
