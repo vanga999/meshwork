@@ -10,7 +10,7 @@ import { createPortal, flushSync } from 'react-dom'
 import { FolderDialog, FolderPicker } from './folders.tsx'
 import { Drawing, exportDrawingPdf } from './drawing.tsx'
 import { boardLink, checkBoard, embeddedPath, emptyBoard, maxBoardBytes, nextBoardPath, type BoardInfo, type Board } from '../shared/boards.ts'
-import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ListChecks, ArrowUpRight, ListTree, FileDown, Maximize2, Minimize2, Forward, Pin, PinOff, Copy, Target, FolderInput, FolderPlus, FolderPen, ChevronDown, BookOpen, Ellipsis, PencilRuler, Upload, CalendarDays, FolderOpen, Plus, RefreshCw, Play, Trash2 } from 'lucide-react'
 import { taskDocumentId, taskDocument, documentTask, isStandalone, plannerSources, withSavedSource, libraryFolders, editableTitle, noteBody, noteEdit, noteTitle, noteFolder, noteLabel, actions, toggleAction, type Library, type Note } from '../shared/library.ts'
 import { dayKey, reschedule, type Action, type ItemSource, type PlannerPage } from '../shared/planner.ts'
@@ -19,7 +19,7 @@ import { LibraryTools, type ToolSlots } from './library-tools.tsx'
 import { Planner } from './planner.tsx'
 import { DialogForm, errorMessage } from './forms.tsx'
 import { folderPins, loadPins, renamePins, storePins } from './note-pins.ts'
-import { noteSummary, previewText } from './note-summary.ts'
+import { listText, noteSummary } from './note-summary.ts'
 import { NoteTagBar } from './note-tag-bar.tsx'
 import { tagCounts } from './note-tags.ts'
 import './documents.css'
@@ -31,6 +31,10 @@ const folder = (path: string) => path.slice(0, path.lastIndexOf('/') + 1)
 const title = (path: string) => path.slice(folder(path).length, -3)
 // Folder scopes always end in '/', which tag names cannot contain.
 const isTag = (scope:string) => !!scope && !scope.endsWith('/')
+
+const NoteExcerpt = memo(function NoteExcerpt({body}:{body:string}) {
+  return <span>{noteSummary(body)}</span>
+})
 
 export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugMode, targetsVisible, showTargets, slots, openInbox, visible, hasProjects, delegate, planner, tasks, openTask, showDocuments, source, clearSource }: {
   taskCalendar?:TaskCalendar; setLibraryRoot(root:string):void
@@ -656,7 +660,7 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
     return <div className="note-row" key={n.path} onContextMenu={actions.onContextMenu}>
       <button disabled={locked} className={n.path === note?.path ? 'current' : ''} onClick={() => select(n)}>
         <b>{pins.has(n.path) && <Pin size={13} className="note-pin" aria-label={tr("Pinned in folder")}/>}{prefs.icons[n.path] && prefs.icons[n.path]+' '}{noteTitle(n,debugMode)}</b><span>{noteFolder(n.path)} {new Date(n.modified).toLocaleDateString(tr.language)}</span>
-        <span>{openOnly ? pending.map(i => previewText(i.text)).join(" · ") : noteSummary(noteBody(n))}</span>
+        {openOnly ? <span>{pending.map(i => listText(i.text)).join(" · ")}</span> : <NoteExcerpt body={noteBody(n)}/>}
         {!!tags.length && <span className="row-tags">{tags.join(' · ')}</span>}
       </button>
       {actions.button}

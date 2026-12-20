@@ -16,6 +16,11 @@ import Foundation
     }
 
     static func check() async throws {
+        let link = "[蟒蛇绞和达斯绞](https://example.org/video_(1)?q=" + String(repeating:"a", count:200) + ")"
+        try require(Note.listSummary(link + " 后续") == "蟒蛇绞和达斯绞 后续", "link summary")
+        try require(Note.listSummary("## 抱单腿摔\n- **头内侧**抱单腿\n- 头外侧") == "抱单腿摔 头内侧抱单腿 头外侧", "list summary")
+        try require(Note.listSummary("- [ ] 启动消费 <!--mw:{\"id\":\"test\"}-->\n- [x] ~~完成~~") == "启动消费 完成", "task summary")
+        try require(Note.listSummary("# 标题\n> 1. `x_y` 与 *强调*\n> 2. 2 < 3") == "x_y 与 强调 2 < 3", "quote summary")
         let fixture = try String(contentsOfFile: "specs/fixtures/mobile.md", encoding: .utf8)
         for text in [fixture, fixture.replacingOccurrences(of: "\n", with: "\r\n")] {
             let n = Note("A.md",text)
@@ -116,5 +121,17 @@ import Foundation
         let editedDocument = try await store.save(promoted.path, text: promoted.rendered("- [ ] 跟进", title: "讨论纪要"), original: promoted.raw)
         let reopened = try await store.promote(next.notes.first(where: \.standalone)!)
         try require(reopened.raw == editedDocument.raw && reopened.tasks.count == 1 && reopened.title == "讨论纪要", "open linked document")
+
+        let before = try await store.scan()
+        let attachment = try await store.addImage(Data([1, 2, 3]))
+        let nested = try await store.save("training/assets/nested/info.md", text: "仍可读取")
+        for folder in ["assert/cache", "training/Assets/screens", "training/my-assets", "training/assertions"] {
+            try fm.createDirectory(at: dir.appendingPathComponent(folder), withIntermediateDirectories: true)
+        }
+        let after = try await store.scan()
+        let added = Set(after.selectableFolders).subtracting(before.selectableFolders)
+        try require(added == ["training", "training/my-assets", "training/assertions"], "hide only attachment trees")
+        try require(after.notes.contains { $0.path == nested.path }, "keep notes inside attachment trees")
+        try require(try await store.image(attachment) == Data([1, 2, 3]), "keep attachment access")
     }
 }

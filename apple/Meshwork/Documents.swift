@@ -18,7 +18,7 @@ struct NoteActions: View {
         }.disabled(space.shortcutsBlocked)
         Divider()
         Menu("移动到", systemImage: "folder") {
-            ForEach([""] + space.inventory.folders.sorted(), id: \.self) { folder in
+            ForEach([""] + space.inventory.selectableFolders.sorted(), id: \.self) { folder in
                 Button(folder.isEmpty ? "根目录" : folder) { space.relocate(note, to: folder) }
                     .disabled(folder == note.folder)
             }
@@ -124,10 +124,22 @@ struct NoteRow: View {
     @EnvironmentObject var space: Workspace
     var note: Note
     var compact = false
-    private var excerpt: String {
-        note.body.prefix(1200).split(whereSeparator: \.isNewline).lazy.map { String($0) }
-            .first { !$0.hasPrefix("#") && !$0.hasPrefix("<!--") && !$0.contains("<!--mw:") && !$0.hasPrefix("![") } ?? ""
+    private var metadata: some View {
+        HStack(spacing: 6) {
+            Text(stamp(note.modified, Calendar.current.isDateInToday(note.modified) ? "HH:mm" : "MM/dd"))
+                .fixedSize()
+            if !note.folder.isEmpty { Text("·"); Text(note.folder).lineLimit(1) }
+        }
     }
+
+    private var tagList: some View {
+        HStack(spacing: 6) {
+            ForEach(note.tags.indices.prefix(3), id: \.self) { index in
+                Text("#" + note.tags[index]).lineLimit(1)
+            }
+        }.foregroundStyle(MW.green)
+    }
+
     var body: some View {
         let current = space.selected?.path == note.path
         Button { space.open(note) } label: {
@@ -142,13 +154,16 @@ struct NoteRow: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(note.title.isEmpty ? "无标题" : note.title).font(.body.weight(.semibold))
                         .foregroundStyle(current ? MW.accent : MW.ink).lineLimit(2)
-                    if !compact && !excerpt.isEmpty {
+                    let excerpt = compact ? "" : Note.listSummary(note.body)
+                    if !excerpt.isEmpty {
                         Text(excerpt).lineLimit(2).font(.subheadline).foregroundStyle(MW.muted)
                     }
-                    HStack(spacing: 6) {
-                        Text(Calendar.current.isDateInToday(note.modified) ? stamp(note.modified,"HH:mm") : stamp(note.modified,"MM/dd"))
-                        if !note.folder.isEmpty { Text("·"); Text(note.folder).lineLimit(1) }
-                        if let tag = note.tags.first { Text("#" + tag).foregroundStyle(MW.green).lineLimit(1) }
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 6) { metadata; tagList }
+                        VStack(alignment: .leading, spacing: 4) {
+                            metadata
+                            if !note.tags.isEmpty { tagList }
+                        }
                     }.font(.caption).foregroundStyle(MW.muted)
                 }.frame(maxWidth: .infinity, alignment: .leading)
                 if space.inventory.shortcuts.pins.contains(note.path) {
@@ -209,7 +224,7 @@ struct Documents: View {
                             Picker("文件夹", selection: $filters.folder) {
                                 Text("全部文件夹").tag("*")
                                 Text("根目录").tag("")
-                                ForEach(space.inventory.folders.sorted(), id: \.self) { Text($0).tag($0) }
+                                ForEach(space.inventory.selectableFolders.sorted(), id: \.self) { Text($0).tag($0) }
                             }
                         } label: { filterLabel("folder", folder == "*" ? "文件夹" : folder.isEmpty ? "根目录" : folder, folder != "*") }
                         Menu {
@@ -272,7 +287,7 @@ struct NewNote: View {
                 Spacer()
                 Picker("目录", selection: $folder) {
                     Text("根目录").tag("")
-                    ForEach(Set(space.inventory.folders + ["Quick Notes"]).sorted(), id: \.self) { Text($0).tag($0) }
+                    ForEach(Set(space.inventory.selectableFolders + ["Quick Notes"]).sorted(), id: \.self) { Text($0).tag($0) }
                     Text("新建文件夹").tag(".new")
                 }.labelsHidden()
             }
@@ -311,6 +326,12 @@ struct Draft: Equatable, Codable {
         return tags.components(separatedBy: CharacterSet(charactersIn: ",，"))
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty && seen.insert($0).inserted }
     }
+    static func toggling(_ tag: String, in tags: String) -> String {
+        let current = labels(tags)
+        let next = current.contains(tag) ? current.filter { $0 != tag } : current + [tag]
+        return next.joined(separator: ", ")
+    }
+
     func render(_ note: Note) throws -> String {
         let values = Self.labels(tags)
         return try note.rendered(text, title: title == note.title || note.meeting ? nil : title, labels: values == note.tags ? nil : values)
@@ -322,7 +343,8 @@ private struct TagEditor: View {
     let available: [String]
     @Binding var query: String
 
-    private var selected: [String] { Draft.labels(tags) }
+    // Keep a tag available for undo even after autosave removes its last use.
+    @State private var sessionTags = Set<String>()
 
     private func add(_ value: String) {
         tags = Draft.labels(tags + "," + value).joined(separator: ", ")
@@ -343,21 +365,36 @@ private struct TagEditor: View {
                     Button("添加") { add(query) }
                 }
             }
-            let chosen = Set(selected)
-            let matches = available.filter { !chosen.contains($0) && (query.isEmpty || $0.localizedCaseInsensitiveContains(query)) }
-            if !selected.isEmpty || !matches.isEmpty {
+            let chosen = Set(Draft.labels(tags))
+            let options = sessionTags.union(available).union(chosen).sorted()
+            let matches = options.filter { query.isEmpty || $0.localizedCaseInsensitiveContains(query) }
+            if !matches.isEmpty {
                 ScrollView(.horizontal) {
-                    LazyHStack {
-                        ForEach(selected, id: \.self) { tag in
-                            Button {
-                                tags = selected.filter { $0 != tag }.joined(separator: ", ")
-                            } label: { Label(tag, systemImage: "xmark.circle.fill") }
-                                .tint(MW.accent)
-                        }
+                    LazyHStack(spacing: 8) {
                         ForEach(matches, id: \.self) { tag in
-                            Button(tag, systemImage: "plus") { add(tag) }.tint(MW.muted)
+                            let selected = chosen.contains(tag)
+                            Button {
+                                sessionTags.insert(tag)
+                                tags = Draft.toggling(tag, in: tags)
+                                query = ""
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: selected ? "checkmark" : "plus")
+                                        .font(.caption.bold()).frame(width: 15)
+                                    Text(tag).lineLimit(1)
+                                }
+                                .font(.subheadline.weight(.medium))
+                                .foregroundStyle(selected ? MW.paper : MW.ink)
+                                .padding(.horizontal, 12).frame(minHeight: 32)
+                                .background(selected ? MW.accent : MW.raised, in: Capsule())
+                                .frame(minHeight: 44).contentShape(Rectangle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(tag)
+                            .accessibilityAddTraits(selected ? .isSelected : [])
+                            .accessibilityHint(selected ? "轻点取消选择" : "轻点选择")
                         }
-                    }.buttonStyle(.bordered).buttonBorderShape(.capsule)
+                    }
                 }.scrollIndicators(.hidden).fixedSize(horizontal: false, vertical: true)
             }
         }.font(.subheadline)
@@ -537,6 +574,25 @@ struct Editor: View {
             #if DEBUG && targetEnvironment(simulator)
             if ProcessInfo.processInfo.arguments.contains("-MeshworkSample") && ProcessInfo.processInfo.arguments.contains("-EditPreview") {
                 edit = true
+                let rich = #"A <span style="color:#de3c36;font-weight:bold">PM</span>，<span style="background-color:#2972f480;font-style:italic;text-decoration:underline line-through">进度</span>。"#
+                assert(Note.listSummary(rich) == "A PM，进度。")
+                assert(String(NoteStyle.reading(rich).characters) == Note.listSummary(rich))
+                let inline = NSMutableAttributedString(attributedString: MarkdownCodec.display(rich))
+                assert(inline.string == Note.listSummary(rich))
+                assert(MarkdownCodec.markdown(inline) == rich)
+                inline.replaceCharacters(in: NSRange(location: 2, length: 2), with: "APM")
+                assert(MarkdownCodec.markdown(inline) == rich.replacingOccurrences(of: "PM", with: "APM"))
+                assert(MarkdownCodec.display(rich, source: true).string == rich)
+                let fixture = Note("tags.md", "标签测试")
+                var test = Draft(fixture)
+                test.tags = Draft.toggling("现场", in: test.tags)
+                guard let saved = try? test.render(fixture) else { assertionFailure("保存标签失败"); return }
+                let reopened = Note(fixture.path, saved)
+                assert(reopened.tags == ["现场"])
+                test.tags = Draft.toggling("现场", in: Draft(reopened).tags)
+                guard let removed = try? test.render(reopened) else { assertionFailure("取消标签失败"); return }
+                assert(Note(fixture.path, removed).tags.isEmpty)
+                if note.meeting { draft.tags = "现场" }
                 let sample = draft.text + "\n**重点** · *强调* · ~~过期~~ · [链接](https://example.org) · `code`\n- 清单\n> 引用\n  ~~~swift\n**原文**\n  ~~~\n![图](../assets/test.png)"
                 for input in [sample, sample.replacingOccurrences(of: "\n", with: "\r\n")] {
                     for source in [true, false] {
@@ -665,12 +721,12 @@ struct MarkdownReader: View {
                 } else if line.hasPrefix("# ") {
                     HStack(spacing: 4) {
                         if i == 0 && note.meeting { ShortcutIcon(path: note.path) }
-                        Text(String(line.dropFirst(2))).font(.title.bold())
+                        Text(NoteStyle.reading(String(line.dropFirst(2)))).font(.title.bold())
                     }
                 }
-                else if line.hasPrefix("## ") { Text(String(line.dropFirst(3))).font(.title3.bold()).padding(.top, 6) }
+                else if line.hasPrefix("## ") { Text(NoteStyle.reading(String(line.dropFirst(3)))).font(.title3.bold()).padding(.top, 6) }
                 else if line.isEmpty { Color.clear.frame(height: 2) }
-                else { Text((try? AttributedString(markdown: line)) ?? AttributedString(line)).lineSpacing(6).textSelection(.enabled) }
+                else { Text(NoteStyle.reading(line)).lineSpacing(6).textSelection(.enabled) }
             }
         }
     }
