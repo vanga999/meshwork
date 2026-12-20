@@ -88,7 +88,7 @@ actor Files {
     }
     deinit { if scoped { root.stopAccessingSecurityScopedResource() } }
 
-    private func location(_ path: String, create: Bool = false) throws -> URL {
+    func location(_ path: String, create: Bool = false) throws -> URL {
         var url = root
         let parts = path.components(separatedBy: "/")
         guard path.utf16.count <= 1024, !parts.contains(where: {
@@ -109,7 +109,7 @@ actor Files {
         return url
     }
 
-    private func coordinated<T>(_ url: URL, writing: Bool, _ block: @escaping (URL) throws -> T) throws -> T {
+    func coordinated<T>(_ url: URL, writing: Bool, _ block: @escaping (URL) throws -> T) throws -> T {
         var error: NSError?
         var result: Result<T,Error>?
         let coordinator = NSFileCoordinator()
@@ -123,7 +123,7 @@ actor Files {
         throw error ?? CocoaError(.fileReadUnknown) as NSError
     }
 
-    private func read(_ url: URL, bytes: Int) throws -> Data {
+    func read(_ url: URL, bytes: Int) throws -> Data {
         let info = try url.resourceValues(forKeys: [.fileSizeKey,.isRegularFileKey,.ubiquitousItemHasUnresolvedConflictsKey])
         guard info.isRegularFile == true, info.ubiquitousItemHasUnresolvedConflicts != true, (info.fileSize ?? 0) <= bytes else {
             throw Problem.message("文件过大、存在冲突或不可读")

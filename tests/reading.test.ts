@@ -1,10 +1,10 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { mkdtemp,realpath,symlink,writeFile,readFile,rm } from 'node:fs/promises'
+import { mkdtemp,realpath,symlink,writeFile,readFile,rename,rm } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import { saveBook,listBooks,readBook } from '../src/runtime/books.ts'
+import { saveBook,listBooks,readBook,trashBook } from '../src/runtime/books.ts'
 import { fetchReading,publicAddress,readingAddress } from '../src/runtime/reading.ts'
 import { noteUrl } from '../src/renderer/note-link.ts'
 import { updateRss } from '../src/runtime/rss.ts'
@@ -97,4 +97,28 @@ test('RSS migration saves subscriptions and read IDs, retaining only explicit re
   await assert.rejects(updateRss(root,{root:root+'/other'}),/Library changed/)
   await writeFile(join(root,'.meshwork.rss.json.icloud'),'')
   await assert.rejects(updateRss(root,{root}),/Download/)
+})
+
+test('book trash confirms, checks revisions, rolls back provider failures and keeps both files recoverable',async t=>{
+  const root=await realpath(await mkdtemp(join(tmpdir(),'meshwork-trash-')))
+  t.after(()=>rm(root,{recursive:true,force:true}))
+  const book={version:1,id:randomUUID(),revision:randomUUID(),format:'PDF',title:'A book',author:'',date:1,page:2,count:3,clips:[]}
+  const original=new TextEncoder().encode('%PDF-example').buffer
+  const input={root,id:book.id,revision:book.revision,language:'zh-CN'}
+  await saveBook(root,{root,book,previous:null,data:original})
+  const destination=join(root,'fake-trash')
+  const trash=(path:string)=>rename(path,destination)
+  assert.equal(await trashBook(root,input,async (title,zh)=>{assert.ok(zh);assert.equal(title,book.title);return false},trash),false)
+  await assert.rejects(trashBook(root,input,async()=>true,async()=>{throw Error('unavailable')}),/unavailable/)
+  assert.deepEqual(await readBook(root,{root,...book}),Buffer.from(original))
+  const newest={...book,revision:randomUUID(),page:3}
+  await assert.rejects(trashBook(root,input,async()=>{
+    await saveBook(root,{root,previous:book.revision,book:newest})
+    return true
+  },trash),/changed/)
+  assert.equal(await trashBook(root,{...input,revision:newest.revision},async()=>true,trash),true)
+  assert.equal((await listBooks(root,root)).books.length,0)
+  for (const name of [book.id+'.pdf',book.id+'.book.json']) await rename(join(destination,name),join(root,'Books',name))
+  assert.deepEqual((await listBooks(root,root)).books,[newest])
+  assert.deepEqual(await readBook(root,{root,...book}),Buffer.from(original))
 })

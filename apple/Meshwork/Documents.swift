@@ -706,6 +706,8 @@ struct Editor: View {
 }
 
 struct MarkdownReader: View {
+    @State private var linkedBook: LibraryBook?
+    @State private var linkedArticle: ReadingArticle?
     @EnvironmentObject var space: Workspace
     let note: Note
     var body: some View {
@@ -728,6 +730,30 @@ struct MarkdownReader: View {
                 else if line.isEmpty { Color.clear.frame(height: 2) }
                 else { Text(NoteStyle.reading(line)).lineSpacing(6).textSelection(.enabled) }
             }
+        }
+        .environment(\.openURL, OpenURLAction { url in
+            guard url.scheme == "meshwork", url.host == "read" else { return .systemAction }
+            guard url.pathComponents.count == 3, let page = Int(url.lastPathComponent), let files = space.files else { return .discarded }
+            let id = url.pathComponents[1]
+            Task {
+                do {
+                    if var book = try await files.bookList().books.first(where: { $0.id == id }),
+                       page >= 1 && page <= book.count {
+                        book.page = page
+                        book.position = 0
+                        linkedBook = book
+                    } else if let clip = space.documents.compactMap(ReadingArticle.webClip).first(where: { $0.noteID == id }) {
+                        linkedArticle = clip
+                    } else { space.message = "本机没有该来源，请检查同步状态或打开原文链接。" }
+                } catch { space.message = error.localizedDescription }
+            }
+            return .handled
+        })
+        .fullScreenCover(item: $linkedBook) { book in
+            if let files = space.files { NavigationStack { BookReader(files: files, book: book) }.errors() }
+        }
+        .fullScreenCover(item: $linkedArticle) { article in
+            NavigationStack { ArticleReader(article: article, bookmarked: false, toggle: nil) }
         }
     }
 }

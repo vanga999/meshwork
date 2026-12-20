@@ -140,6 +140,8 @@ async function run(web) {
   assert.equal(await js('document.querySelectorAll(".rss .reading-card").length'),1)
   assert.equal(await js('document.querySelectorAll(".rss .reading-card i").length'),0)
   await js('document.querySelector("#reading-feeds").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}))')
+  await wait('#reading-web[aria-selected=true]')
+  await js('document.querySelector("#reading-web").dispatchEvent(new KeyboardEvent("keydown",{key:"ArrowRight",bubbles:true}))')
   await wait('#reading-later[aria-selected=true]')
   await wait('.reading-card')
   await click('[data-page=today]')
@@ -231,6 +233,25 @@ async function run(web) {
   await wait('.web-clip textarea')
   assert.match(await js('document.querySelector(".web-clip textarea").value'),/Public article body/)
   console.log('Generic article extraction OK')
+  await click('.web-clip footer button[type=button]')
+  await click('#reading-books')
+  const {dialog,shell}=require('electron')
+  let confirmed=false
+  dialog.showMessageBox=async()=>({response:confirmed?1:0})
+  shell.trashItem=async path=>{
+    assert.equal(require('node:path').dirname(fs.realpathSync(path)),fs.realpathSync(dir))
+    fs.renameSync(path,join(profile,'test-trash'))
+  }
+  await click('.reading-grid .reading-delete')
+  await new Promise(resolve=>setTimeout(resolve,250))
+  assert.equal(await js('document.querySelectorAll(".reading-grid .reading-card").length'),2)
+  confirmed=true
+  await click('.reading-grid .reading-delete')
+  await new Promise(resolve=>setTimeout(resolve,350))
+  assert.equal(await js('document.querySelectorAll(".reading-grid .reading-card").length'),1)
+  assert.equal(fs.readdirSync(join(profile,'test-trash')).length,2)
+  assert.ok(fs.existsSync(join(root,'Reading',record.id+'.md')))
+  console.log('Delete confirmation, paired files and retained notes OK')
 }
 app.on('browser-window-created',(_,win)=>{
   const web=win.webContents

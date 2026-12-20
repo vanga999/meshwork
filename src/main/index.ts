@@ -1,4 +1,4 @@
-import { listBooks,readBook,saveBook } from '../runtime/books.ts'
+import { trashBook,listBooks,readBook,saveBook } from '../runtime/books.ts'
 import { updateRss } from '../runtime/rss.ts'
 import { fetchReading } from '../runtime/reading.ts'
 import { exportNotePdf } from './export-note.ts'
@@ -122,6 +122,15 @@ else {
       return store.getSetting(libraryKey) ?? root
     }
     let writes = Promise.resolve()
+    register(channels.trashBook, input=>queueLibraryChange(root=>trashBook(root,input,async (title,zh)=>{
+      const result=await dialog.showMessageBox(window!,{
+        type:'warning',buttons:zh?['取消','移到废纸篓']:['Cancel','Move to Trash'],defaultId:0,cancelId:0,
+        message:zh?'删除「'+title+'」？':'Delete “'+title+'”?',
+        detail:zh?'书库副本、进度和批注将一同移到废纸篓。删除会同步到使用同一文档库的设备。导入前的原文件和阅读笔记会保留。':
+          'The library copy, progress and annotations will move to Trash on this device. Deletion syncs across the shared library. The original file and reading notes will be kept.'
+      })
+      return result.response===1
+    },path=>shell.trashItem(path))))
     register(channels.listBooks, input=>queueLibraryChange(root=>listBooks(root,input)))
     register(channels.readBook, input=>queueLibraryChange(root=>readBook(root,input)))
     register(channels.saveBook, input=>queueLibraryChange(root=>saveBook(root,input)))

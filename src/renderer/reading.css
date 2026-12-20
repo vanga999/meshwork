@@ -154,3 +154,8 @@
 .web-clip footer { display:flex; align-items:center; gap:9px }
 .web-clip p,.web-clip small { color:var(--muted); white-space:normal; font-size:13px }
 .web-clip p[role=alert] { padding:0 }
+.reading-book-row { position:relative; min-width:0 }
+.reading-book-row .reading-delete { position:absolute; top:14px; right:14px; background:var(--surface); opacity:0; color:var(--danger); box-shadow:0 1px 5px #0002 }
+.reading-book-row:is(:hover,:focus-within) .reading-delete { opacity:1 }
+.reading-book-row .reading-delete:hover { background:var(--surface); color:var(--accent) }
+.reading-list .reading-book-row .reading-card { padding-right:55px }

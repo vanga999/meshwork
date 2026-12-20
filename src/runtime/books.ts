@@ -1,5 +1,5 @@
 import { constants } from 'node:fs'
-import { lstat,mkdir,open,readdir,rename,unlink,writeFile } from 'node:fs/promises'
+import { lstat,mkdir,rmdir,open,readdir,rename,unlink,writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
@@ -83,4 +83,43 @@ export async function saveBook(root:string,raw:unknown) {
       throw Error('Reading progress changed. Refresh the bookshelf and retry.')
     await rename(tmp,target)
   } finally { await unlink(tmp).catch(()=>{}) }
+}
+
+// Stage the pair in a fresh directory so the provider receives one Trash operation.
+export async function trashBook(root:string,raw:unknown,confirm:(title:string,zh:boolean)=>Promise<boolean>,trash:(path:string)=>Promise<void>) {
+  const input=z.object({root:z.string(),id:z.uuid(),revision:z.uuid(),language:z.enum(['en','zh-CN'])}).parse(raw)
+  const dir=await folder(root,input.root)
+  const book=await record(dir,input.id)
+  const changed='Book changed. Refresh the bookshelf and retry.'
+  if (book.revision!==input.revision) throw Error(changed)
+  const file=fileName(book)
+  const info=await lstat(join(dir,file))
+  if (!info.isFile()) throw Error(changed)
+  if (!await confirm(book.title,input.language==='zh-CN')) return false
+  await directory(dir)
+  const latest=await record(dir,input.id)
+  const check=await lstat(join(dir,file))
+  if (latest.revision!==input.revision || latest.format!==book.format || !check.isFile() ||
+      info.ino!==check.ino || info.mtimeMs!==check.mtimeMs || info.size!==check.size) throw Error(changed)
+  const stage=join(dir,'Meshwork Book '+randomUUID())
+  await mkdir(stage,{mode:0o700})
+  const moved:string[]=[]
+  try {
+    for (const name of [book.id+'.book.json',file]) {
+      await rename(join(dir,name),join(stage,name))
+      moved.push(name)
+    }
+    if ((await record(stage,book.id)).revision!==input.revision) throw Error(changed)
+    await trash(stage)
+    return true
+  } catch(e) {
+    for (const name of moved.reverse()) {
+      const target=join(dir,name)
+      if (await lstat(target).catch(err=>{if(err.code!=='ENOENT') throw err}))
+        throw Error('Restore the staged book manually from '+stage)
+      await rename(join(stage,name),target)
+    }
+    await rmdir(stage)
+    throw e
+  }
 }

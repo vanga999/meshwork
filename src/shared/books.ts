@@ -14,6 +14,7 @@ export const bookSchema=z.object({
 }).refine(b=>b.page<=b.count)
 export type BookRecord=z.infer<typeof bookSchema>
 export interface BookApi {
+  trashBook(input:{root:string;id:string;revision:string;language:'en'|'zh-CN'}):Promise<boolean>
   listBooks(root:string):Promise<{books:BookRecord[];skipped:string[]}>
   saveBook(input:{root:string;book:BookRecord;previous:string|null;data?:ArrayBuffer}):Promise<void>
   readBook(input:{root:string;id:string;format:BookRecord['format']}):Promise<Uint8Array>

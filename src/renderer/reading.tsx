@@ -1,9 +1,10 @@
+import { loadReading,storeReading } from './reading-cache.ts'
 import { useEffect,useRef,useState } from 'react'
 import { WebClip,webEntries,articleUrl } from './web-clip.tsx'
 import { Newspaper,Bookmark,BookOpen,CheckCheck,Grid2X2,List,Plus,RefreshCw,Rss,Trash2 } from 'lucide-react'
 import { errorMessage } from './forms.tsx'
 import { useText } from './language.ts'
-import { opmlSources,exportSources,extractArticle,loadReading,storeReading,subscribe,type Entry,type ReadingPage,type Shelf,type Source } from './reading-data.ts'
+import { opmlSources,exportSources,extractArticle,subscribe,type Entry,type ReadingPage,type Shelf,type Source } from './reading-data.ts'
 import { changes,keepReference,lightweight,mergeFeed,syncedShelf } from './rss-state.ts'
 import { markId } from '../shared/rss.ts'
 import { importBook } from './reading-book.tsx'
@@ -27,8 +28,8 @@ function filterEntry(i:Entry,filter:string) {
 const readingTabs=[
   {id:'books',label:'Books',Icon:BookOpen},
   {id:'feeds',label:'RSS',Icon:Rss},
-  {id:'later',label:'Read later',Icon:Bookmark},
   {id:'web',label:'Web clips',Icon:Newspaper},
+  {id:'later',label:'Read later',Icon:Bookmark},
 ] as const
 
 export function Reading({root,visible,show}:{root:string;visible:boolean;show():void}) {
@@ -137,6 +138,16 @@ export function Reading({root,visible,show}:{root:string;visible:boolean;show():
       })
     }
     if (!pendingMigration.current) void storeReading(root,next).catch(fail)
+  }
+  async function deleteBook(entry:Entry) {
+    if (!entry.revision) return
+    try {
+      const removed=await window.meshwork.trashBook({root,id:entry.id,revision:entry.revision,language:tr.language})
+      if (removed) {
+        select(undefined)
+        await syncBooks()
+      }
+    } catch(e) {fail(e);await syncBooks()}
   }
   function patch(id:string,changes:Partial<Entry>) {
     const data=current.current!
@@ -288,13 +299,13 @@ export function Reading({root,visible,show}:{root:string;visible:boolean;show():
     if (!data.items.some(i=>i.id===article.id)) save({...data,items:[article,...data.items]})
   }
   const reader=item && <Reader root={root} key={item.id} item={item} back={()=>select(undefined)} fail={fail} clipped={clipped} clipFailed={setClipping}
-    patch={changes=>patch(item.id,changes)} remove={()=>{
+    patch={changes=>patch(item.id,changes)} deleteBook={()=>deleteBook(item)} archive={()=>{
       patch(item.id,{archived:!item.archived})
       select(undefined)
     }}/>
   function card(i:Entry) {
     const article=i.format==='WEB'||i.format==='RSS'
-    return <button key={i.id} className="reading-card" aria-current={i.id===selected} onClick={()=>open(i)}>
+    const content=<button key={i.id} className="reading-card" aria-current={i.id===selected} onClick={()=>open(i)}>
       {!article && <div className="reading-cover">{i.cover?<img src={i.cover} alt=""/>:<><BookOpen/>{i.title}</>}</div>}
       <div>
         {article && <small>{sources.find(s=>s.url===i.feed)?.title??i.author} · {i.date?new Date(i.date).toLocaleDateString():''}</small>}
@@ -302,6 +313,10 @@ export function Reading({root,visible,show}:{root:string;visible:boolean;show():
         {article?<small>{i.body?.slice(0,120)}</small>:<small>{i.format} · {i.read?tr('Finished reading'):i.opened?Math.round(i.page/i.count*100)+'%':tr('Want to read')} {i.author}</small>}
       </div>
     </button>
+    if (article) return content
+    return <div key={i.id} className="reading-book-row">{content}
+      <button className="reading-delete" title={tr('Delete book')} aria-label={tr('Delete book')+' '+i.title} onClick={()=>deleteBook(i)}><Trash2/></button>
+    </div>
   }
   return <div className="reading">
     <div className="reading-tabs" role="tablist" aria-label={tr('Reading')}>

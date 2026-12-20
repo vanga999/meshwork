@@ -85,6 +85,7 @@ import UniformTypeIdentifiers
                     try await store.saveIdentity(identity, original: nil)
                     dialog = .settings
                 }
+                if ProcessInfo.processInfo.arguments.contains("-ReadingPreview") { try await readingDemo(store) }
                 files = store
                 inventory = try await store.scan()
                 if ProcessInfo.processInfo.arguments.contains("-OpenNote") { open(sample) }
@@ -160,13 +161,14 @@ import UniformTypeIdentifiers
 }
 
 enum Page: String, CaseIterable, Identifiable {
-    case today = "今天", calendar = "日历", documents = "文档"
+    case today = "今天", calendar = "日历", documents = "文档", reading = "阅读"
     var id: Self { self }
     var symbol: String {
         switch self {
         case .today: "sun.max"
         case .calendar: "calendar"
         case .documents: "doc.text"
+        case .reading: "book"
         }
     }
 }
@@ -326,18 +328,30 @@ struct Home: View {
                         if !full {
                             Group {
                                 switch selection {
+                                case .reading:
+                                    if let files = space.files {
+                                        ReadingHome(files: files).id(ObjectIdentifier(files))
+                                    } else {
+                                        ContentUnavailableView {
+                                            Label("阅读", systemImage: "book")
+                                        } description: {
+                                            Text("选择 Mac 使用的 iCloud Drive / Meshwork 文档库。")
+                                        } actions: {
+                                            Button("选择文档库") { space.picking = true }
+                                        }
+                                    }
                                 case .documents: Documents(filters: $filters, showShortcuts: !expanded)
                                 case .today, .calendar: Planner(today: selection == .today, selected: $selectedDate, month: $month)
                                 }
                             }
                             .refreshable { await space.refresh(); agenda.revision += 1 }
                             .paperPanel()
-                            .frame(width: wide ? min(420, geo.size.width * 0.42) : nil)
+                            .frame(width: wide && (selection != .reading || reading) ? min(420, geo.size.width * 0.42) : nil)
                         }
                         if let note = space.selected {
                             Editor(note: note, wide: wide, focus: $focus).id(note.path).paperPanel()
                                 .transition(.move(edge: .trailing))
-                        } else if wide {
+                        } else if wide && selection != .reading {
                             if selection == .documents {
                                 VStack(spacing: 16) {
                                     Image(systemName: "doc.text").font(.largeTitle).foregroundStyle(MW.accent)
@@ -372,6 +386,7 @@ struct Home: View {
         .onAppear {
             let args = ProcessInfo.processInfo.arguments
             if args.contains("-DocumentsPreview") { selection = .documents }
+            if args.contains("-ReadingPreview") { selection = .reading }
             if args.contains("-CalendarPreview") { selection = .calendar }
         }
         #endif
@@ -435,6 +450,10 @@ struct Home: View {
     func navItem(_ page: Page, caption: Bool, rail: Bool) -> some View {
         let active = page == selection
         return Button {
+            if page == .reading && space.selected != nil {
+                guard !space.dirty else { space.message = "请先保存当前文档。"; return }
+                space.selected = nil
+            }
             selection = page
         } label: {
             HStack(spacing: rail ? 12 : 6) {

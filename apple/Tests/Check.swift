@@ -44,6 +44,46 @@ import Foundation
         try fm.createDirectory(at: dir, withIntermediateDirectories:false)
         defer { try? fm.removeItem(at: dir) }
         let store = Files(dir)
+        let source = "https://example.org/feed"
+        let marker = ReadKey(feed: source, key: "article")
+        _ = try await store.feeds {
+            $0.sources.append(Subscription(url: source, title: "测试", group: "新闻"))
+            $0.read.insert(marker)
+        }
+        let index = try await store.feeds()
+        try require(index.read.contains(marker) && index.sources.first?.group == "新闻", "reading index round trip")
+        var book = LibraryBook(format: "PDF", title: "阅读测试", author: "作者", count: 3)
+        let bytes = Data("%PDF-test".utf8)
+        try await store.importBook(book, data: bytes)
+        try require(try await store.bookData(book) == bytes, "preserve original bytes")
+        let revision = book.revision
+        book.revision = uid()
+        book.page = 2
+        book.clips = [ReadingMark(page: 2, quote: "摘录", comment: "批注", offset: 5)]
+        try await store.updateBook(book, previous: revision)
+        try await rejects("stale reading position") { try await store.updateBook(book, previous: revision) }
+        let savedBooks = try await store.bookList()
+        try require(savedBooks.books.first?.page == 2 && savedBooks.books.first?.clips == book.clips, "progress and annotations")
+        var invalid = book
+        invalid.id = "../test"
+        try await rejects("invalid book path") { _ = try await store.bookData(invalid) }
+        if let output = ProcessInfo.processInfo.environment["MESHWORK_READING_FIXTURE"] {
+            let target = URL(fileURLWithPath: output)
+            for path in ["Books","meshwork.rss.json"] {
+                try fm.copyItem(at: dir.appendingPathComponent(path), to: target.appendingPathComponent(path))
+            }
+        }
+        try await rejects("trash provider failure") {
+            try await store.trashBook(book) { _ in throw Problem.message("failed") }
+        }
+        try require(try await store.bookData(book) == bytes, "rollback book trash")
+        let trash = dir.appendingPathComponent("test-trash")
+        try await store.trashBook(book) { try fm.moveItem(at: $0, to: trash) }
+        try require(try await store.bookList().books.isEmpty, "delete book")
+        for path in [book.metadata, book.path] {
+            try fm.moveItem(at: trash.appendingPathComponent((path as NSString).lastPathComponent), to: dir.appendingPathComponent(path))
+        }
+        try require(try await store.bookList().books.first?.clips == book.clips, "recover book annotations")
         let shortcutURL = dir.appendingPathComponent(Shortcuts.filename)
         let sample = try Data(contentsOf: URL(fileURLWithPath: "specs/fixtures/meshwork.shortcuts.json"))
         try sample.write(to: shortcutURL)
