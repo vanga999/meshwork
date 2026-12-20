@@ -18,6 +18,27 @@ import UniformTypeIdentifiers
     @Published var savingShortcuts = false
     var shortcutsBlocked: Bool { busy || savingShortcuts || inventory.shortcutsUnavailable }
 
+    @Published var deleting: Note?
+    @Published var relocating = false
+
+    func relocate(_ note: Note, to folder: String?) {
+        guard let store = files, !dirty, !shortcutsBlocked else { return }
+        relocating = true
+        busy = true
+        generation += 1
+        Task {
+            defer { relocating = false }
+            do {
+                let moved = try await store.relocate(note, folder: folder)
+                if selected?.path == note.path { selected = moved }
+                inventory.notes.removeAll { $0.path == note.path }
+                if let moved { inventory.notes.insert(moved, at: 0) }
+            } catch { message = error.localizedDescription }
+            busy = false
+            await refresh()
+        }
+    }
+
     func changeShortcuts(_ edit: (inout Shortcuts) -> Void) {
         guard let store = files, !shortcutsBlocked else { return }
         var next = inventory.shortcuts
@@ -263,6 +284,13 @@ struct Home: View {
             }
             .padding(.horizontal, wide ? 10 : 6).padding(.vertical, wide ? 10 : 3)
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.2), value: full)
+        }
+        .disabled(space.relocating)
+        .alert("删除笔记？", isPresented: Binding(get: { space.deleting != nil }, set: { if !$0 { space.deleting = nil } }), presenting: space.deleting) { note in
+            Button("删除", role: .destructive) { space.relocate(note, to: nil) }
+            Button("取消", role: .cancel) {}
+        } message: { note in
+            Text("「\(note.title)」及其中的 \(note.tasks.count) 条待办将从文档库移除。此操作会同步到使用同一云端文档库的设备。")
         }
         .background(MW.frame.ignoresSafeArea())
         #if DEBUG && targetEnvironment(simulator)
