@@ -50,6 +50,16 @@
 .reading-reader .reading-bar { gap:1px; padding:10px; flex-wrap:wrap }
 .reading-reader footer,.reading-draft { border-top:1px solid var(--line); border-bottom:none }
 .reading-reader footer { justify-content:center; gap:6px }
+.reading:has(.reading-reader[data-focused]) > .reading-tabs,
+.reading-reader[data-focused] > footer,
+.reading-reader[data-focused] > .reading-bar:first-child > :not(.reading-focus) { display:none }
+.reading-reader[data-focused] { position:relative }
+.reading-reader[data-focused] > .reading-bar:first-child { display:contents }
+.reading-reader[data-focused] .reading-focus {
+  position:absolute; top:12px; right:14px; z-index:3; padding:7px;
+  background:var(--surface); box-shadow:0 1px 5px #0002; opacity:.55
+}
+.reading-reader[data-focused] .reading-focus:is(:hover,:focus-visible) { opacity:1; color:var(--accent) }
 .reading-reader footer input { max-width:330px }
 .reading-paper aside { width:min(34%,310px); flex:none; padding:18px; border-left:1px solid var(--line) }
 .reading-paper aside section { border-bottom:1px solid var(--line); padding-block:10px }
