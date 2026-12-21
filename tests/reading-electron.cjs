@@ -17,6 +17,8 @@ const epub=zipSync({
   'OPS/two.xhtml':strToU8('<body><p>Second chapter</p></body>')
 })
 async function run(web) {
+  // PDF.js schedules rendering on animation frames even when the test window is occluded.
+  web.setBackgroundThrottling(false)
   const js=code=>web.executeJavaScript(code)
   const wait=async selector=>{
     for(let i=0;i<100;i++) {
