@@ -209,3 +209,9 @@
 .upcoming-item small { flex:none; font-size:12px; color:var(--muted); font-variant-numeric:tabular-nums }
 .upcoming-item small:last-child { margin-left:auto }
 .upcoming-item[data-kind=due] small:last-child { color:var(--accent) }
+
+button[data-calendar-day] { user-select:none; touch-action:none }
+.plan-grid button[data-in-range=true], .week-line button[data-in-range=true] {
+  background:color-mix(in srgb,var(--accent) 20%,var(--surface));
+  color:var(--ink);
+}

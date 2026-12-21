@@ -5,26 +5,28 @@ import type { AgendaEntry, AppleKind, AppleSource } from '../shared/apple.ts'
 import { AppleSelections } from './apple-settings.tsx'
 import { DialogForm, errorMessage } from './forms.tsx'
 
-export type CalendarDraft = {day:string; kind?:AppleKind; entry?:AgendaEntry}
+export type CalendarDraft = {day:string; endDay?:string; kind?:AppleKind; entry?:AgendaEntry}
 type Repeat = 'none'|'daily'|'weekly'|'monthly'|'yearly'
 
 export function CalendarEditor({syncing,draft,close,saved,task}:{
   syncing:boolean; draft:CalendarDraft; close():void; saved(day:string):void
-  task(title:string,day:string,time?:string):Promise<void>
+  task(title:string,day:string,time?:string,due?:string):Promise<void>
 }) {
   const tr=useText()
   const selection = useContext(AppleSelections)
   const {entry} = draft
   const [kind,setKind] = useState<AppleKind|'task'>(draft.kind ??
-    (selection.events.length ? 'events' : selection.reminders.length ? 'reminders' : 'task'))
+    (selection.events.length ? 'events' : draft.endDay ? 'task' : selection.reminders.length ? 'reminders' : 'task'))
   const [requestId] = useState(() => crypto.randomUUID())
   const [sources,setSources] = useState<AppleSource[]>()
   const [sourceError,setSourceError] = useState('')
   const [calendar,setCalendar] = useState(entry?.calendar ?? '')
   const [title,setTitle] = useState(entry?.title ?? '')
   const [day,setDay] = useState(entry?.startDay ?? draft.day)
-  const [endDay,setEndDay] = useState(entry?.endDay ?? draft.day)
-  const [allDay,setAllDay] = useState(entry ? !entry.start : kind === 'task')
+  const [endDay,setEndDay] = useState(entry?.endDay ?? draft.endDay ?? draft.day)
+  const [allDay,setAllDay] = useState(entry ? !entry.start : !!draft.endDay || kind === 'task')
+  const [due,setDue] = useState(draft.endDay ?? '')
+  const [reminderDay,setReminderDay] = useState(draft.endDay ?? draft.day)
   const [start,setStart] = useState(entry?.start ?? '09:00')
   const [end,setEnd] = useState(entry?.end ?? '10:00')
   const [repeat,setRepeat] = useState<Repeat>('none')
@@ -33,6 +35,8 @@ export function CalendarEditor({syncing,draft,close,saved,task}:{
   const [busy,setBusy] = useState(false)
   const local = kind === 'task'
   const event = kind === 'events'
+  const separateReminder = kind === 'reminders' && !!draft.endDay
+  const itemDay = separateReminder ? reminderDay : day
   const destination = event ? tr("Apple Calendar") : tr("Apple Reminders")
 
   useEffect(() => {
@@ -51,7 +55,7 @@ export function CalendarEditor({syncing,draft,close,saved,task}:{
     if (busy) return
     setBusy(true)
     try {
-      if (local) await task(title.trim(),day,allDay ? undefined : start)
+      if (local) await task(title.trim(),day,allDay ? undefined : start,due || undefined)
       else {
         if (!selection[kind].includes(calendar)) throw new Error(tr("Choose a connected source."))
         if (entry && !entry.target) throw new Error(tr("This item cannot be modified."))
@@ -59,14 +63,14 @@ export function CalendarEditor({syncing,draft,close,saved,task}:{
           await window.meshwork.writeApple({operation:'delete',kind,calendar,target:entry.target})
         } else {
           if (event && (endDay < day || (!allDay && endDay === day && end <= start))) throw new Error(tr("End must be after start."))
-          const fields = {kind,calendar,title:title.trim(),day,start:allDay ? undefined : start,
+          const fields = {kind,calendar,title:title.trim(),day:itemDay,start:allDay ? undefined : start,
             endDay:event ? endDay : undefined,end:event && !allDay ? end : undefined,
             repeat:entry?.repeating ? undefined : repeat,alert:alert === '' ? undefined : Number(alert)}
           await window.meshwork.writeApple(entry?.target ? {...fields,operation:'update',target:entry.target} :
             {...fields,operation:'create',requestId})
         }
       }
-      saved(remove ? draft.day : day)
+      saved(remove ? draft.day : itemDay)
     } finally { setBusy(false) }
   }
 
@@ -93,13 +97,16 @@ export function CalendarEditor({syncing,draft,close,saved,task}:{
       </select></label> : <p>{sourceError || (sources ? tr("No writable source selected. Check Personal settings.") : tr("Loading sources…"))}</p>}
     <label className="checkbox-label"><input type="checkbox" checked={allDay} onChange={e => setAllDay(e.target.checked)}/>{tr("All day")}</label>
     <div className="calendar-fields">
-      <label>{event ? tr("Starts") : local ? tr("Planned date") : tr("Due")}<input type="date" required value={day} onChange={e => {
+      <label>{event ? tr("Starts") : local ? tr("Planned date") : tr("Due")}<input type="date" required value={itemDay} onChange={e => {
         const next = e.target.value
+        if (separateReminder) return setReminderDay(next)
+        if (due && due < next) setDue(next)
         if (endDay === day || endDay < next) setEndDay(next)
         setDay(next)
       }}/></label>
       {!allDay && <label>{tr("Time")}<input type="time" required value={start} onChange={e => setStart(e.target.value)}/></label>}
     </div>
+    {local && draft.endDay && <label>{tr("Due date")}<input type="date" min={day} value={due} onChange={e => setDue(e.target.value)}/></label>}
     {event && <div className="calendar-fields">
       <label>{allDay ? tr("Last day") : tr("Ends")}<input type="date" required min={day} value={endDay} onChange={e => setEndDay(e.target.value)}/></label>
       {!allDay && <label>{tr("End time")}<input type="time" required value={end} onChange={e => setEnd(e.target.value)}/></label>}

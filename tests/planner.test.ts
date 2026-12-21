@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import { recentNotes, actions, toggleAction, noteTitle, noteLabel, sidebarFolders } from '../src/shared/library.ts'
-import { pageDayStrip, shiftDay, dayStripStart, deleteItemBody, inboxFilters, matchesInbox, capture, dayKey, inboxPath, monthGrid, onDate, outstanding, reschedule, reviewedBody } from '../src/shared/planner.ts'
+import { calendarRange, pageDayStrip, shiftDay, dayStripStart, deleteItemBody, inboxFilters, matchesInbox, capture, dayKey, inboxPath, monthGrid, onDate, outstanding, reschedule, reviewedBody } from '../src/shared/planner.ts'
 import { taskInputSchema } from '../src/shared/workflow.ts'
 
 test('captured items round-trip without leaking planning metadata into task text', () => {
@@ -155,4 +155,11 @@ test('Recent notes ranks the latest five edits and skips only untouched legacy t
   notes[0].modified=12
   assert.deepEqual(recentNotes(notes).map(n=>n.modified),[12,6,5,4,3])
   assert.deepEqual(notes.map(n=>n.modified),[12,4,3,5,2,6])
+})
+
+test('calendar drag includes both endpoints in either direction and leaves clicks alone', () => {
+  const range = {day:'2026-12-26',endDay:'2027-01-03'}
+  assert.deepEqual(calendarRange(range.day,range.endDay),range)
+  assert.deepEqual(calendarRange(range.endDay,range.day),range)
+  assert.equal(calendarRange(range.day,range.day),undefined)
 })

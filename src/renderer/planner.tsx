@@ -5,6 +5,7 @@ import { ArrowUpRight, CheckCheck, Clock3, CircleDashed, Ellipsis, Inbox, Calend
 import { taskDocumentId, recentNotes, plannerSources, isStandalone, noteTitle, noteLabel, actions, toggleAction, type Library, type Note } from '../shared/library.ts'
 import { appleKinds, AppleSelections } from './apple-settings.tsx'
 import { monthItems, upcomingDays, type MonthItem } from '../shared/month.ts'
+import { useCalendarRange } from './calendar-range.ts'
 import { CalendarEditor, type CalendarDraft } from './calendar-editor.tsx'
 import { AppleAgenda, useAgenda } from './apple-agenda.tsx'
 import { deleteItemBody, inboxFilters, matchesInbox, type InboxFilter, movePlan, dayStripStart, pageDayStrip, shiftDay, weekGrid, taskCapture, dayKey, type ItemSource, monthGrid, onDate, outstanding, reschedule, reviewedBody, type Action, type PlannerPage } from '../shared/planner.ts'
@@ -56,10 +57,11 @@ function Upcoming({today,day,items,select,loading,warning}:{
   </section>
 }
 
-function Month({ day, today, dates, items, select, open }: {
-  day:string; today:string; dates:string[]; items:Map<string,MonthItem[]>; select(day:string):void; open(draft:CalendarDraft):void
+function Month({ day, today, dates, items, select, open, locked }: {
+  day:string; today:string; dates:string[]; items:Map<string,MonthItem[]>; locked:boolean; select(day:string):void; open(draft:CalendarDraft):void
 }) {
   const tr=useText()
+  const range = useCalendarRange(open,locked)
   const first = new Date(day.slice(0,7)+'-01T12:00:00')
   function step(delta: number) {
     const next = new Date(first)
@@ -78,7 +80,7 @@ function Month({ day, today, dates, items, select, open }: {
         const entries = items.get(key) ?? []
         const shown = key === day ? entries : entries.slice(0,3)
         const label = (entry:MonthItem) => [entry.time,entry.title,entry.kind === 'due' ? tr("Due") : entry.source].filter(Boolean).join(' · ')
-        return <button key={key} aria-pressed={key === day} aria-label={key}
+        return <button key={key} {...range(key)} aria-pressed={key === day} aria-label={key}
           aria-current={key === today ? 'date' : undefined} aria-description={entries.map(label).join(', ') || undefined}
           className={key.slice(0,7) !== day.slice(0,7) ? 'outside' : ''} onClick={() => select(key)}
           onDoubleClick={e => {
@@ -100,10 +102,11 @@ function Month({ day, today, dates, items, select, open }: {
   </section>
 }
 
-function Week({day,rows,select,move,locked}: {
-  day:string; rows:Row[]; select(day:string):void; move(row:Row,day:string,time:string):void; locked:boolean
+function Week({day,rows,select,move,locked,open}: {
+  day:string; rows:Row[]; open(draft:CalendarDraft):void; select(day:string):void; move(row:Row,day:string,time:string):void; locked:boolean
 }) {
   const tr=useText()
+  const range = useCalendarRange(open,locked)
   const days = weekGrid(day)
   const [drag,setDrag] = useState<Row>()
   const slots = new Map<string,Row[]>()
@@ -123,7 +126,7 @@ function Week({day,rows,select,move,locked}: {
     </div>
     <p className="muted">{tr("Drag a plan to an hour or use Schedule in the agenda. Deadlines stay fixed.")}</p>
     <div className="plan-week">
-      <div className="week-line"><span/>{days.map(d => <button key={d} aria-pressed={day === d} onClick={() => select(d)}>
+      <div className="week-line"><span/>{days.map(d => <button key={d} {...range(d)} aria-pressed={day === d} onClick={() => select(d)}>
         {new Date(d+'T12:00:00').toLocaleDateString(tr.language,{weekday:'short',day:'numeric'})}</button>)}</div>
       {['any',...Array.from({length:24},(_,i) => String(i).padStart(2,'0'))].map(hour =>
         <div className="week-line" key={hour}>
@@ -265,8 +268,8 @@ export function Planner({ recentLimit, icons, syncing, calendarVersion, requestS
     setFailure('')
     try { await action() } catch (e) { setFailure(errorMessage(e)) }
   }
-  async function add(text: string, plan?: string, time?:string) {
-    const {path,body}=taskCapture(text,{id:crypto.randomUUID(),plan,time})
+  async function add(text: string, plan?: string, time?:string, due?:string) {
+    const {path,body}=taskCapture(text,{id:crypto.randomUUID(),plan,time,due})
     await write(path,null,body)
   }
   function captureForm(sidebar=false) {
@@ -420,10 +423,10 @@ export function Planner({ recentLimit, icons, syncing, calendarVersion, requestS
     {(failure || error) && <p role="alert" className="docs-warning">{failure || error}</p>}
     {!!library?.skipped.length && <p className="muted">{library.skipped.length} {tr("files skipped. See Documents for details.")}</p>}
     {page === 'calendar' && <>
-      {week ? <Week day={day} rows={rows} select={setSelected} locked={locked} move={({note,item},next,time) => void run(async () => {
+      {week ? <Week open={setCalendarDraft} day={day} rows={rows} select={setSelected} locked={locked} move={({note,item},next,time) => void run(async () => {
         await write(note.path,note.revision,movePlan(note.body,item,next,time))
         setSelected(next)
-      })}/> : <Month day={day} today={today} dates={dates} items={items} select={setSelected} open={draft => { if (!locked) setCalendarDraft(draft) }}/>}
+      })}/> : <Month locked={locked} day={day} today={today} dates={dates} items={items} select={setSelected} open={draft => { if (!locked) setCalendarDraft(draft) }}/>}
     </>}
     <div className="plan-list">
         {daily && day===today && library?.targets?.filter(t=>needsReview(t,today)).sort((a,b)=>a.next.localeCompare(b.next)).map(t=>
