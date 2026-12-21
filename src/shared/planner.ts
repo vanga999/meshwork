@@ -82,6 +82,11 @@ export function dayKey(date = new Date()) {
   return [String(date.getFullYear()).padStart(4,'0'), String(date.getMonth()+1).padStart(2,'0'), String(date.getDate()).padStart(2,'0')].join('-')
 }
 
+export function calendarRange(anchor:string, end:string) {
+  if (anchor === end) return undefined
+  return anchor < end ? {day:anchor,endDay:end} : {day:end,endDay:anchor}
+}
+
 export function monthGrid(day: string) {
   const first = new Date(day.slice(0,7)+'-01T12:00:00')
   const offset = (first.getDay()+6)%7
