@@ -1,5 +1,5 @@
 import { useCallback,useEffect,useRef,useState } from 'react'
-import { Newspaper,ArrowLeft,Bookmark,ChevronLeft,ChevronRight,ExternalLink,Highlighter,NotebookPen,Star,Archive,Trash2 } from 'lucide-react'
+import { Maximize2,Minimize2,Newspaper,ArrowLeft,Bookmark,ChevronLeft,ChevronRight,ExternalLink,Highlighter,NotebookPen,Star,Archive,Trash2 } from 'lucide-react'
 import { clipFeedArticle } from './web-clip.tsx'
 import { Book } from './reading-book.tsx'
 import { useText } from './language.ts'
@@ -34,6 +34,8 @@ export function Reader({root,item,patch,back,archive,deleteBook,fail,clipped,cli
   const host=useRef<HTMLDivElement>(null)
   const [zoom,setZoom]=useState(1)
   const [draft,setDraft]=useState<Clip>()
+  const [focused,setFocused]=useState(false)
+  const focusLabel=tr(focused?'Exit focus mode':'Enter focus mode')
   const [panel,setPanel]=useState(false)
   const [saved,setSaved]=useState(false)
   const [busy,setBusy]=useState(false)
@@ -98,11 +100,17 @@ export function Reader({root,item,patch,back,archive,deleteBook,fail,clipped,cli
   }
   const go=(page:number)=>patch({position:0,page:Math.max(1,Math.min(page,item.count)),opened:Date.now()})
   useEffect(()=>{
-    if (!isPdf || draft?.comment) return
+    if (!isPdf && !focused) return
     function turn(event:KeyboardEvent) {
       if (event.defaultPrevented || event.isComposing || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return
+      if (document.querySelector('dialog[open]')) return
+      if (focused && event.key==='Escape') {
+        event.preventDefault()
+        setFocused(false)
+        return
+      }
       const step=event.key==='ArrowLeft'?-1:event.key==='ArrowRight'?1:0
-      if (!step || document.querySelector('dialog[open]')) return
+      if (!step || draft?.comment) return
       if (event.target instanceof Element && event.target.closest('input,textarea,select,[contenteditable=true],[role=tablist],[role=textbox]')) return
       event.preventDefault()
       const next=item.page+step
@@ -110,8 +118,8 @@ export function Reader({root,item,patch,back,archive,deleteBook,fail,clipped,cli
     }
     window.addEventListener('keydown',turn)
     return ()=>window.removeEventListener('keydown',turn)
-  },[isPdf,item.page,item.count,draft?.comment,patch])
-  return <section className="reading-reader">
+  },[focused,isPdf,item.page,item.count,draft?.comment,patch])
+  return <section className="reading-reader" data-focused={focused || undefined}>
     <div className="reading-bar">
       <button title={tr('Back')} onClick={back}><ArrowLeft/></button>
       <strong>{item.title}</strong>
@@ -120,6 +128,8 @@ export function Reader({root,item,patch,back,archive,deleteBook,fail,clipped,cli
         <button title={tr('Original article')} onClick={()=>void window.meshwork.openChatLink(item.url!).catch(fail)}><ExternalLink/></button>
       </>}
       {item.feed && item.url && <button disabled={busy||saved} onClick={clip} title={tr('Save to Web clips')}><Newspaper/>{tr(saved?'Saved':'Clip')}</button>}
+      {book && <button className="reading-focus" aria-label={focusLabel} title={focusLabel+(focused?' (Esc)':'')}
+        onClick={()=>setFocused(!focused)}>{focused?<Minimize2/>:<Maximize2/>}</button>}
       <button title={tr('Read later')} aria-pressed={!!item.later} onClick={()=>patch({later:!item.later})}><Bookmark/></button>
       <button title={tr('Favorite')} aria-pressed={!!item.star} onClick={()=>patch({star:!item.star})}><Star/></button>
       <button title={tr('Reading note')} onClick={()=>note()}><NotebookPen/></button>
@@ -135,7 +145,7 @@ export function Reader({root,item,patch,back,archive,deleteBook,fail,clipped,cli
             <div className="reading-prose" style={{fontSize:17*zoom}}>{item.body||tr('Open the original article to read more.')}</div>}
         </div>
       </div>
-      {panel && <aside>
+      {panel && !focused && <aside>
         <h3>{tr('Highlights')}</h3>
         {!item.clips.length && <p>{tr('Select text to highlight or annotate.')}</p>}
         {item.clips.map((clip,index)=><section key={index}>
