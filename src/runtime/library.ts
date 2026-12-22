@@ -454,7 +454,7 @@ export async function changeLibrary(root:string, raw:unknown):Promise<Library> {
         throw new Error('Download this document from iCloud before editing.')
       }
       await current()
-      await writeNote(root,{root,path:'Inbox/'+name,body:'',title:items[0].text.slice(0,1024),revision:null})
+      await writeNote(root,{root,path:'Inbox/'+name,body:'',title:items[0].text.slice(0,1024),tags:items[0].schedule?.tags,revision:null})
       return scanLibrary(root)
     }
     const path = input.kind === 'renameBoard'

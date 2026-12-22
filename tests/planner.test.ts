@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import { recentNotes, actions, toggleAction, noteTitle, noteLabel, sidebarFolders } from '../src/shared/library.ts'
-import { calendarRange, pageDayStrip, shiftDay, dayStripStart, deleteItemBody, inboxFilters, matchesInbox, capture, dayKey, inboxPath, monthGrid, onDate, outstanding, reschedule, reviewedBody } from '../src/shared/planner.ts'
+import { movePlan, calendarRange, pageDayStrip, shiftDay, dayStripStart, deleteItemBody, inboxFilters, matchesInbox, capture, dayKey, inboxPath, monthGrid, onDate, outstanding, reschedule, reviewedBody } from '../src/shared/planner.ts'
 import { taskInputSchema } from '../src/shared/workflow.ts'
 
 test('captured items round-trip without leaking planning metadata into task text', () => {
@@ -162,4 +162,22 @@ test('calendar drag includes both endpoints in either direction and leaves click
   assert.deepEqual(calendarRange(range.day,range.endDay),range)
   assert.deepEqual(calendarRange(range.endDay,range.day),range)
   assert.equal(calendarRange(range.day,range.day),undefined)
+})
+
+test('task tags stay on their own action through scheduling, completion and removal', () => {
+  const id = randomUUID()
+  const body = '- [ ] 现场检查\n- [ ] Next\n'
+  const tagged = reschedule(body,actions(body)[0],{id,tags:['EAP','现场--验证','EAP']})
+  const [item,other] = actions(tagged)
+  assert.equal(item.text,'现场检查')
+  assert.equal(matchesInbox(item,'Unscheduled'),true)
+  assert.equal(other.schedule,undefined)
+  assert.ok(!tagged.includes('现场--验证'))
+  assert.deepEqual(item.schedule?.tags,['EAP','现场--验证'])
+  const planned = reschedule(tagged,item,{...item.schedule!,plan:'2026-12-22'})
+  const moved = movePlan(planned,actions(planned)[0],'2026-12-23','09:00')
+  const done = toggleAction(moved,actions(moved)[0])
+  assert.deepEqual(actions(done)[0].schedule?.tags,item.schedule?.tags)
+  const untagged = reschedule(done,actions(done)[0],{id,plan:'2026-12-23',time:'09:00'})
+  assert.equal(actions(untagged)[0].schedule?.tags,undefined)
 })

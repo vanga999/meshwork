@@ -368,7 +368,7 @@ actor Files {
         else { throw Problem.message("请等待 iCloud 下载完成。") }
         var title = task.title
         while title.utf16.count > 1024 { title.removeLast() }
-        return try save("Inbox/" + name, text: note.rendered("", title: title))
+        return try save("Inbox/" + name, text: note.rendered("", title: title, labels: task.schedule?.tags ?? []))
     }
 
     func addImage(_ data: Data) throws -> String {

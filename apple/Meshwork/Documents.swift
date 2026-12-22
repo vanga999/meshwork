@@ -338,7 +338,7 @@ struct Draft: Equatable, Codable {
     }
 }
 
-private struct TagEditor: View {
+struct TagEditor: View {
     @Binding var tags: String
     let available: [String]
     @Binding var query: String

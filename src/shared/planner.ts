@@ -1,3 +1,4 @@
+import { tagList } from './tags.ts'
 import { z } from 'zod'
 
 export type PlannerPage = 'today' | 'inbox' | 'calendar'
@@ -8,6 +9,7 @@ export type ItemSource = z.infer<typeof sourceSchema>
 
 const schedule = z.object({
   id: z.uuid(),
+  tags: tagList.optional(),
   plan: z.iso.date().optional(),
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).optional(),
   due: z.iso.date().optional(),
@@ -35,7 +37,7 @@ export function parseItem(value: string) {
 }
 
 function marker(data: Schedule) {
-  return ' <!--mw:' + JSON.stringify(schedule.parse(data)) + '-->'
+  return ' <!--mw:' + JSON.stringify(schedule.parse(data)).replaceAll('--','\\u002d\\u002d') + '-->'
 }
 
 export function inboxPath(day: string, id: string, text: string) {

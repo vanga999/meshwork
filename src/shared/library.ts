@@ -1,3 +1,4 @@
+import { tagList as noteTags, tagName } from './tags.ts'
 import type { ShortcutSnapshot, shortcutWrite } from './shortcuts.ts'
 import type { Target, TargetWrite } from './targets.ts'
 import type { Board, BoardInfo, BoardTarget, BoardWrite } from './boards.ts'
@@ -10,8 +11,7 @@ export const noteTarget = z.object({
   path: z.string().min(1).max(1024),
   revision: z.string().length(64),
 })
-export const tagName = z.string().trim().min(1).max(64).regex(/^[\p{L}\p{N}_-][\p{L}\p{M}\p{N}_ -]*$/u)
-export const noteTags = z.array(tagName).transform(tags=>[...new Set(tags)])
+export { tagName, noteTags }
 export const noteName = z.string().max(1024).regex(/^[^\r\n\0]*$/)
 export const noteWrite = noteTarget.extend({
   revision: noteTarget.shape.revision.nullable(),

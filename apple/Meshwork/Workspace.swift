@@ -71,8 +71,8 @@ import UniformTypeIdentifiers
                 let item = Schedule(plan: stamp(.now), time: "14:00")
                 let body = "# 产线联调评审\n\n## 会议结论\n\n本周先验证<span style=\"color:#de3c36;font-weight:bold\">设备断网</span>后的<span style=\"color:#45b076;font-weight:bold\">恢复流程</span>。Check the <span style=\"color:#2972f4;font-weight:bold\">recovery plan</span> again.\n\n## 跟进事项\n\n- [ ] 整理现场联调清单 <!--mw:" + (try json(item)) + "-->\n- [x] 确认参会人员\n"
                 let sample = try await store.save("Calendar/" + (try meetingFile("Demo","1")), text: body)
-                let todo = Schedule(plan: stamp(.now), time: "09:30")
-                _ = try await store.save("Inbox/" + todo.id + ".mwtask", text: "- [ ] 补充断网恢复用例 <!--mw:" + (try json(todo)) + "-->\n")
+                let todo = Schedule(plan: stamp(.now), time: "09:30", tags: ["EAP", "异常恢复"])
+                _ = try await store.save("Inbox/" + todo.id + ".mwtask", text: "- [ ] 补充断网恢复用例 <!--mw:" + (try todo.markerJSON()) + "-->\n")
                 let summary = try Note("demo.md", "").rendered("[设备交接记录](https://example.org/notes?id=123)\n## 交接要点\n- [ ] 核对**设备状态**\n- 记录时间", title: "现场交接记录", labels: ["联调", "现场", "设备", "验收"])
                 _ = try await store.save("Quick Notes/demo.md", text: summary)
                 var sampleMarks = Shortcuts()

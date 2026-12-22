@@ -11,6 +11,8 @@ import { AppleAgenda, useAgenda } from './apple-agenda.tsx'
 import { deleteItemBody, inboxFilters, matchesInbox, type InboxFilter, movePlan, dayStripStart, pageDayStrip, shiftDay, weekGrid, taskCapture, dayKey, type ItemSource, monthGrid, onDate, outstanding, reschedule, reviewedBody, type Action, type PlannerPage } from '../shared/planner.ts'
 import { canReviewTask, type Task } from '../shared/workflow.ts'
 import { DialogForm, errorMessage } from './forms.tsx'
+import { NoteTagBar } from './note-tag-bar.tsx'
+import { tagCounts } from './note-tags.ts'
 import './planner.css'
 
 type Row = { note: Note; item: Action }
@@ -152,21 +154,23 @@ function Week({day,rows,select,move,locked,open}: {
 const scheduleHours = Array.from({length: 24}, (_, hour) => String(hour).padStart(2, '0'))
 const quarterHours = ['00', '15', '30', '45']
 
-function ScheduleDialog({ row: {note,item}, day, close, write }: { row: Row; day: string; close(): void; write: Props['write'] }) {
+function ScheduleDialog({ row: {note,item}, counts, close, write }: { row: Row; counts:[string,number][]; close(): void; write: Props['write'] }) {
   const tr=useText()
   const [title,setTitle]=useState(item.text)
-  const [plan, setPlan] = useState(item.schedule?.plan ?? (item.schedule?.due ? '' : day))
+  const [tags,setTags]=useState(item.schedule?.tags ?? [])
+  const [plan, setPlan] = useState(item.schedule?.plan ?? '')
   const [due, setDue] = useState(item.schedule?.due ?? '')
   const [time, setTime] = useState(item.schedule?.time ?? '')
   const [hour, minute] = time.split(':')
   // Keep an existing off-quarter time visible until the user picks another minute.
   const minutes = minute && !quarterHours.includes(minute) ? [...quarterHours, minute].sort() : quarterHours
   return <DialogForm title={tr("Schedule item")} submitDisabled={!title.trim()} action={tr("Save schedule")} close={close} submit={async () => {
-    const data = {id:item.schedule?.id ?? crypto.randomUUID(), plan:plan || undefined, due:due || undefined, time:plan && time || undefined}
+    const data = {id:item.schedule?.id ?? crypto.randomUUID(), tags:tags.length ? tags : undefined, plan:plan || undefined, due:due || undefined, time:plan && time || undefined}
     await write(note.path,note.revision,reschedule(note.body,item,data,title))
     close()
   }}>
     <label>{tr("Title")}<input required maxLength={2000} value={title} onChange={e=>setTitle(e.target.value)}/></label>
+    <NoteTagBar tags={tags} counts={counts} locked={false} busy={false} change={setTags}/>
     <label>{tr("Plan for")}<input type="date" value={plan} onChange={e => setPlan(e.target.value)}/></label>
     <fieldset className="schedule-time" disabled={!plan}>
       <legend>{tr("Start time")}</legend>
@@ -246,7 +250,10 @@ export function Planner({ recentLimit, icons, syncing, calendarVersion, requestS
   const recent = useMemo(()=>recentNotes(library?.notes ?? [],recentLimit),[library?.notes,recentLimit])
   const filtered = rows.filter(({item,note}) => {
     if (source) return library?.root === source.root && item.schedule?.id === source.id && (note.path === source.path || actionPaths.get(source.id) === note.path)
-    if (inbox) return matchesInbox(item,filter) && (item.text+' '+noteLabel(note,debugMode)).toLowerCase().includes(query.trim().toLowerCase())
+    if (inbox) {
+      const tags = item.schedule?.tags?.map(tag=>'#'+tag).join(' ') ?? ''
+      return matchesInbox(item,filter) && [item.text,noteLabel(note,debugMode),tags].join(' ').toLowerCase().includes(query.trim().toLowerCase())
+    }
     return onDate(item,day) || (daily && day === today && outstanding(item,today))
   }).sort((a,b) => (a.item.schedule?.time ?? '99').localeCompare(b.item.schedule?.time ?? '99'))
   const pending = filtered.filter(r => !r.item.done)
@@ -334,6 +341,7 @@ export function Planner({ recentLimit, icons, syncing, calendarVersion, requestS
       <div className="plan-text">
         <b title={item.text}>{item.text}</b>
         <div className="actions">
+          {item.schedule?.tags?.map(label=><small className="task-tag" key={label}>#{label}</small>)}
           {plan && <small><Clock3 size={12}/>{new Date(plan+'T12:00:00').toLocaleDateString(tr.language,{month:'short',day:'numeric'})} {time && <em>{time}</em>}</small>}
           {due && <small className={due < today && !item.done ? 'late' : ''}>{tr("Due")} {due}</small>}
           {!isStandalone(note.path) &&
@@ -497,7 +505,7 @@ export function Planner({ recentLimit, icons, syncing, calendarVersion, requestS
       {debugMode && <p>{tr("This removes the item line from the note and all planner views. Linked tasks are kept.")}</p>}
       {debugMode && <small>{deleting.row.note.path}</small>}
     </DialogForm>}
-    {editing && <ScheduleDialog row={editing} day={day} write={write} close={() => setEditing(undefined)}/>}
+    {editing && <ScheduleDialog row={editing} counts={tagCounts(rows.map(({item})=>({tags:item.schedule?.tags ?? []})))} write={write} close={() => setEditing(undefined)}/>}
     {review && <DialogForm title={tr("Save reviewed result")} action={tr("Append and complete")} close={() => setReview(undefined)} submit={async () => {
       const {note,item} = review.row
       await write(note.path,note.revision,reviewedBody(note.body,item,review.summary))
