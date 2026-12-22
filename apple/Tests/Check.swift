@@ -149,18 +149,29 @@ import Foundation
         try await rejects("size limit") { _ = try await store.save("big.md",text:String(repeating:"a",count:1048577)) }
         try fm.createSymbolicLink(at: dir.appendingPathComponent("link"),withDestinationURL:dir)
         try await rejects("symlink") { _ = try await store.save("link/bad.md",text:"") }
-        let s = Schedule()
-        _ = try await store.save("Inbox/" + s.id + ".mwtask",text:"- [ ] 验证 <!--mw:" + (try json(s)) + "-->\n")
+        let s = Schedule(tags: ["现场","EAP--01"])
+        _ = try await store.save("Inbox/" + s.id + ".mwtask",text:"- [ ] 验证 <!--mw:" + (try s.markerJSON()) + "-->\n")
         let scan = try await store.scan()
         try require(scan.notes.count == 2 && scan.notes.first(where: { $0.path == path })?.body == "mac","scan after conflict")
         try require(scan.notes.first(where: \.standalone)?.tasks.first?.schedule == s,"standalone")
-        let promoted = try await store.promote(scan.notes.first(where: \.standalone)!)
+        let taskSource = scan.notes.first(where: \.standalone)!
+        let task = taskSource.tasks[0]
+        try require(taskSource.tags.isEmpty && task.matches("#eap") && task.matches("现场") && task.matches("验证") && !task.matches("MES"), "task tag scope and search")
+        var movedTask = s
+        movedTask.plan = "2026-12-22"
+        let updatedTask = try task.changed(taskSource.body, schedule: movedTask)
+        try require(Todo.parse(updatedTask).first?.schedule == movedTask && !updatedTask.contains("EAP--01"), "reschedule with escaped tags")
+        movedTask.tags = nil
+        let cleared = try task.changed(updatedTask, schedule: movedTask)
+        try require(Todo.parse(cleared).first?.schedule == movedTask, "remove task tags")
+        try await rejects("invalid task tag") { _ = try Schedule(tags: ["#invalid"]).markerJSON() }
+        let promoted = try await store.promote(taskSource)
         let next = try await store.scan()
-        try require(promoted.title == "验证" && promoted.body.isEmpty && promoted.taskDocumentID == s.id &&
+        try require(promoted.tags == s.tags && promoted.title == "验证" && promoted.body.isEmpty && promoted.taskDocumentID == s.id &&
                     next.notes.first(where: \.standalone)?.tasks.first?.schedule == s && next.notes.count == 3, "link standalone")
-        let editedDocument = try await store.save(promoted.path, text: promoted.rendered("- [ ] 跟进", title: "讨论纪要"), original: promoted.raw)
+        let editedDocument = try await store.save(promoted.path, text: promoted.rendered("- [ ] 跟进", title: "讨论纪要", labels: ["笔记"]), original: promoted.raw)
         let reopened = try await store.promote(next.notes.first(where: \.standalone)!)
-        try require(reopened.raw == editedDocument.raw && reopened.tasks.count == 1 && reopened.title == "讨论纪要", "open linked document")
+        try require(reopened.tags == ["笔记"] && reopened.raw == editedDocument.raw && reopened.tasks.count == 1 && reopened.title == "讨论纪要", "open linked document")
 
         let before = try await store.scan()
         let attachment = try await store.addImage(Data([1, 2, 3]))

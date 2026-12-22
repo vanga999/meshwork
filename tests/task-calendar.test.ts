@@ -156,18 +156,21 @@ test('standalone capture survives reload and links to one document without dupli
   const {config,run,writes}=await setup(t)
   const {root}=config
   await unlink(join(root,path))
-  const data={id,plan:day,time:'12:45'}
+  const data={id,plan:day,time:'12:45',tags:['现场','EAP']}
   const task=taskCapture('联调',data)
   const saved=await writeNote(root,{root,...task,revision:null})
   const loaded=await scanLibrary(root)
   assert.deepEqual(loaded.notes,[])
   assert.equal(plannerSources(loaded)[0].path,saved.path)
+  assert.equal(plannerSources(loaded)[0].tags,undefined)
+  assert.deepEqual(actions(plannerSources(loaded)[0].body)[0].schedule?.tags,data.tags)
   await run()
   assert.deepEqual(writes,['create'])
   const promoted=await changeLibrary(root,{kind:'promote',root,path:saved.path,revision:saved.revision})
   const doc=taskDocument(promoted,id)!
   assert.equal(doc.path,'Inbox/task-'+id+'.md')
   assert.equal(doc.title,'联调')
+  assert.deepEqual(doc.tags,data.tags)
   assert.equal(doc.body,'')
   assert.equal(documentTask(promoted,doc.path)?.task.schedule?.time,'12:45')
   assert.deepEqual(plannerSources(promoted).flatMap(n=>actions(n.body)),actions(task.body))

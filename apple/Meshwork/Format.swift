@@ -36,17 +36,31 @@ func meetingFile(_ calendar: String, _ occurrence: String) throws -> String {
         .map { String(format: "%02x", $0) }.joined() + ".md"
 }
 
+private func validTag(_ tag: String) -> Bool {
+    tag.utf16.count <= 64 && tag.wholeMatch(of: #/[\p{L}\p{N}_-][\p{L}\p{M}\p{N}_ -]*/#) != nil
+}
+
 struct Schedule: Codable, Equatable {
     var id = uid()
     var plan: String?
     var due: String?
     var time: String?
+    var tags: [String]?
+
+    func markerJSON() throws -> String {
+        guard tags?.allSatisfy(validTag) != false else {
+            throw Problem.message("标签限 64 字，可用文字、数字、空格、下划线和连字符。")
+        }
+        return (try json(self)).replacingOccurrences(of: "--", with: "\\u002d\\u002d")
+    }
 
     static func parse(_ raw: String) -> Schedule? {
         let data = Data(raw.utf8)
-        guard let fields = try? JSONDecoder().decode([String:String].self, from: data),
-              Set(fields.keys).isSubset(of: ["id","plan","time","due"]),
+        guard let fields = try? JSONSerialization.jsonObject(with: data) as? [String:Any],
+              Set(fields.keys).isSubset(of: ["id","plan","time","due","tags"]),
+              !fields.values.contains(where: { $0 is NSNull }),
               let s = try? JSONDecoder().decode(Self.self, from: data), UUID(uuidString: s.id) != nil,
+              s.tags?.allSatisfy(validTag) != false,
               [s.plan,s.due].compactMap({ $0 }).allSatisfy({ dateValue($0) != nil }),
               s.time == nil || (s.plan != nil && dateValue(s.time ?? "", "HH:mm") != nil)
         else { return nil }
@@ -60,6 +74,12 @@ struct Todo: Identifiable {
     let done: Bool
     let title: String
     let schedule: Schedule?
+    var tagLine: String { (schedule?.tags ?? []).map { "#" + $0 }.joined(separator: "  ") }
+
+    func matches(_ query: String) -> Bool {
+        let term = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return term.isEmpty || title.localizedCaseInsensitiveContains(term) || tagLine.localizedCaseInsensitiveContains(term)
+    }
     var id: Int { line }
 
     static func parse(_ body: String) -> [Todo] {
@@ -98,7 +118,7 @@ struct Todo: Identifiable {
                 text = String(text[..<r.lowerBound]) + String(text.reversed().prefix { $0.isWhitespace }.reversed())
             }
             let suffix = String(text.reversed().prefix { $0.isWhitespace }.reversed())
-            lines[line] = String(text.dropLast(suffix.count)) + " <!--mw:" + (try json(new)) + "-->" + suffix
+            lines[line] = String(text.dropLast(suffix.count)) + " <!--mw:" + (try new.markerJSON()) + "-->" + suffix
         } else {
             lines[line] = prefix + (done ? " " : "x") + lines[line].dropFirst(prefix.count + 1)
         }
@@ -190,7 +210,7 @@ struct Note: Identifiable {
         }
         let values = labels ?? tags
         if !values.isEmpty {
-            guard values.allSatisfy({ $0.utf16.count <= 64 && $0.wholeMatch(of: #/[\p{L}\p{N}_-][\p{L}\p{M}\p{N}_ -]*/#) != nil }) else {
+            guard values.allSatisfy(validTag) else {
                 throw Problem.message("标签限 64 字，可用文字、数字、空格、下划线和连字符。")
             }
             result += eol + "<!--meshwork-tags: " + (try json(values)).replacingOccurrences(of: "--", with: "\\u002d\\u002d") + "-->" + eol

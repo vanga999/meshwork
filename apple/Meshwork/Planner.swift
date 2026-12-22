@@ -99,8 +99,10 @@ struct Inbox: View {
     @Environment(\.dismiss) var dismiss
     var embedded = false
     @State private var filter = 0
+    @State private var query = ""
     private var filtered: [RowTask] {
         space.rows.filter { row in
+            guard row.item.matches(query) else { return false }
             let s = row.item.schedule
             return row.item.done ? filter == 2 : (filter == 1 ? s?.plan != nil || s?.due != nil : filter == 0 && s?.plan == nil && s?.due == nil)
         }
@@ -113,6 +115,14 @@ struct Inbox: View {
                 Spacer()
                 if !embedded { IconAction(name: "关闭", icon: "xmark", filled: true) { dismiss() } }
             }
+            HStack {
+                Image(systemName: "magnifyingglass").foregroundStyle(MW.muted)
+                TextField("搜索待办或标签", text: $query).submitLabel(.search).autocorrectionDisabled()
+                if !query.isEmpty {
+                    Button { query = "" } label: { Image(systemName: "xmark.circle.fill") }
+                        .foregroundStyle(MW.muted).accessibilityLabel("清除搜索")
+                }
+            }.padding(.horizontal, 14).frame(minHeight: 44).background(MW.raised, in: Capsule())
             HStack(spacing: 3) {
                 ForEach(0..<3, id: \.self) { i in
                     Button { filter = i } label: {
@@ -127,7 +137,7 @@ struct Inbox: View {
                 LazyVStack(spacing: 3) {
                     if rows.isEmpty {
                         Image(systemName: "tray").font(.title).foregroundStyle(MW.muted).padding(.top, 45)
-                        Text(["没有未排期待办","没有已排期待办","还没有完成的待办"][filter])
+                        Text(query.isEmpty ? ["没有未排期待办","没有已排期待办","还没有完成的待办"][filter] : "没有匹配的待办")
                             .font(.subheadline).foregroundStyle(MW.muted).padding(.top, 6)
                     }
                     ForEach(rows) { TaskRow(row: $0, inInbox: !embedded) }
@@ -168,6 +178,10 @@ struct TaskRow: View {
                 VStack(alignment: .leading, spacing: 5) {
                     Text(row.item.title).font(.body.weight(.medium)).foregroundStyle(row.item.done ? MW.muted : MW.ink)
                         .strikethrough(row.item.done).multilineTextAlignment(.leading)
+                    if !row.item.tagLine.isEmpty {
+                        Text(row.item.tagLine).font(.caption.weight(.medium)).foregroundStyle(MW.accent)
+                            .multilineTextAlignment(.leading)
+                    }
                     let s = row.item.schedule
                     let detail = [s?.plan == shownDay ? nil : s?.plan, s?.time, s?.due.map { "截止 " + $0 }]
                         .compactMap { $0 }.joined(separator: "  ")
@@ -203,6 +217,12 @@ struct TaskRow: View {
             }
             IconAction(name: "排期", icon: "clock") { editing = true }.padding(.trailing, -10)
         }.foregroundStyle(MW.muted).disabled(space.dirty && row.note.path == space.selected?.path)
+            #if DEBUG && targetEnvironment(simulator)
+            .onAppear {
+                let args = ProcessInfo.processInfo.arguments
+                if row.note.standalone && args.contains("-MeshworkSample") && args.contains("-TaskTagsPreview") { editing = true }
+            }
+            #endif
             .sheet(isPresented: $editing) { NavigationStack { TaskForm(row: row) }.errors() }
     }
 }
@@ -212,6 +232,9 @@ struct TaskForm: View {
     @Environment(\.dismiss) var dismiss
     var row: RowTask?
     @State private var title = ""
+    @State private var tags = ""
+    @State private var tagQuery = ""
+    @State private var availableTags = [String]()
     @State private var plan = Date()
     @State private var due = Date()
     @State private var time = Date()
@@ -227,6 +250,7 @@ struct TaskForm: View {
                    commit: { Task { await save() } }) {
             if let row { Text(row.item.title).font(.headline) }
             else { TextField("待办内容", text: $title).font(.title3.weight(.medium)).focused($entering) }
+            TagEditor(tags: $tags, available: availableTags, query: $tagQuery)
             SectionLine()
             Toggle(isOn: $planned) { Label("计划日", systemImage: "calendar") }
             if planned {
@@ -239,6 +263,8 @@ struct TaskForm: View {
         }.onAppear {
             entering = row == nil
             let s = row?.item.schedule
+            tags = (s?.tags ?? []).joined(separator: ", ")
+            availableTags = Set(space.rows.flatMap { $0.item.schedule?.tags ?? [] }).sorted()
             planned = row == nil ? space.planNew : s?.plan != nil
             timed = s?.time != nil
             deadline = s?.due != nil
@@ -252,6 +278,8 @@ struct TaskForm: View {
         defer { saving = false }
         do {
             var s = row?.item.schedule ?? Schedule()
+            let labels = Draft.labels(tags + "," + tagQuery)
+            s.tags = labels.isEmpty ? nil : labels
             s.plan = planned ? stamp(plan) : nil
             s.due = deadline ? stamp(due) : nil
             s.time = planned && timed ? stamp(time,"HH:mm") : nil
@@ -259,7 +287,7 @@ struct TaskForm: View {
             else {
                 let text = title.trimmingCharacters(in: .whitespacesAndNewlines)
                 guard !text.contains(where: \.isNewline) else { throw Problem.message("请使用单行标题") }
-                _ = try await space.save("Inbox/" + s.id + ".mwtask", "- [ ] " + text + " <!--mw:" + (try json(s)) + "-->\n")
+                _ = try await space.save("Inbox/" + s.id + ".mwtask", "- [ ] " + text + " <!--mw:" + (try s.markerJSON()) + "-->\n")
             }
             dismiss()
         } catch { space.message = error.localizedDescription }

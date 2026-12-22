@@ -215,3 +215,10 @@ button[data-calendar-day] { user-select:none; touch-action:none }
   background:color-mix(in srgb,var(--accent) 20%,var(--surface));
   color:var(--ink);
 }
+
+.plan-text .task-tag, .note-tag > span {
+  color:var(--accent); font-size:12px; overflow-wrap:anywhere; min-width:0;
+}
+.note-tag > span { padding:5px 0 5px 9px }
+.note-tag > span + button { padding-left:2px }
+.plan-text .actions { flex-wrap:wrap }
