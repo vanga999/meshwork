@@ -98,17 +98,19 @@ struct ShortcutIcon: View {
         }.disabled(space.shortcutsBlocked).accessibilityLabel("文档图标")
             .popover(isPresented: $choosing) {
                 VStack {
-                    LazyVGrid(columns: Array(repeating: GridItem(.fixed(44), spacing: 0), count: 6), spacing: 0) {
-                        ForEach(Shortcuts.symbols, id: \.self) { symbol in
-                            Button {
-                                choosing = false
-                                space.changeShortcuts { $0.icons[path] = symbol }
-                            } label: {
-                                Text(symbol).font(.title2).frame(width: 44, height: 44)
-                                    .background(symbol == icon ? MW.blush : .clear, in: RoundedRectangle(cornerRadius: 10))
+                    ScrollView {
+                        LazyVGrid(columns: Array(repeating: GridItem(.fixed(44), spacing: 0), count: 6), spacing: 0) {
+                            ForEach(Shortcuts.symbols, id: \.self) { symbol in
+                                Button {
+                                    choosing = false
+                                    space.changeShortcuts { $0.icons[path] = symbol }
+                                } label: {
+                                    Text(symbol).font(.title2).frame(width: 44, height: 44)
+                                        .background(symbol == icon ? MW.blush : .clear, in: RoundedRectangle(cornerRadius: 10))
+                                }
                             }
                         }
-                    }
+                    }.frame(height: 286)
                     if icon != nil {
                         Button("移除图标") {
                             choosing = false

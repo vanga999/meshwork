@@ -66,7 +66,7 @@ export function NoteDecoration({path,prefs,save,disabled,children}:Settings & {
   const icon=prefs.icons[path]
   const pick=icon ? tr('Change note icon') : tr('Add note icon')
   function choose(button:HTMLButtonElement,value?:typeof icons[number]) {
-    button.parentElement?.hidePopover()
+    button.closest<HTMLElement>('#note-icons')?.hidePopover()
     const next={...prefs.icons}
     if (value) next[path]=value
     else delete next[path]
@@ -76,8 +76,10 @@ export function NoteDecoration({path,prefs,save,disabled,children}:Settings & {
     <button className="icon-button note-emoji" disabled={disabled} title={pick} aria-label={pick}
       popoverTarget="note-icons">{icon ?? <SmilePlus size={21}/>}</button>
     <div id="note-icons" popover="auto">
-      {icons.map(value=><button className="icon-button" key={value} aria-pressed={icon===value}
-        onClick={e=>choose(e.currentTarget,value)}>{value}</button>)}
+      <div className="note-icon-grid">
+        {icons.map(value=><button className="icon-button" key={value} aria-pressed={icon===value}
+          onClick={e=>choose(e.currentTarget,value)}>{value}</button>)}
+      </div>
       {icon && <button className="icon-button clear-icon" onClick={e=>choose(e.currentTarget)}>{tr('Remove icon')}</button>}
     </div>
     {children}
