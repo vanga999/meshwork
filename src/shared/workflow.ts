@@ -210,6 +210,7 @@ export interface WorkflowApi {
   saveBot(input: BotInput, id?: string): Promise<Bot>
   saveWorkflow(input: WorkflowInput, id?: string): Promise<Workflow>
   saveProject(input: ProjectInput, id?: string): Promise<Project | null>
+  deleteProject(id: string, version: number): Promise<void>
   startTask(input: TaskInput): Promise<Task>
   sendFollowUp(id: string, text: string): Promise<void>
   completeTask(id: string): Promise<void>

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { once, EventEmitter } from 'node:events'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
@@ -49,6 +49,31 @@ function setup(executor: StepExecutor) {
     rmSync(directory, { recursive: true, force: true })
   } }
 }
+
+test('deleting a project preserves files, workflows, other projects and independent task snapshots', async () => {
+  const fixture = setup({ execute: async () => ({ summary: 'Done', details: '', files: [] }) })
+  try {
+    const { project, workflow, store, engine, start, waitFor } = fixture
+    const file = join(project.workspace, 'keep.txt')
+    writeFileSync(file, 'keep')
+    const other = { ...project, id: 'other' }
+    store.saveProject(other)
+    const task = start('Check files')
+    await waitFor(task.id, run => run.status === 'waiting')
+    assert.equal(store.deleteProject(project.id, project.version + 1), false)
+    assert.deepEqual(store.getProject(project.id), project)
+    assert.equal(store.deleteProject(project.id, project.version), true)
+    assert.equal(store.deleteProject(project.id, project.version), false)
+    assert.equal(store.getProject(project.id), undefined)
+    assert.deepEqual(store.listProjects(), [other])
+    assert.deepEqual(store.getWorkflow(workflow.id), workflow)
+    assert.equal(readFileSync(file, 'utf8'), 'keep')
+    engine.completeHumanStep(task.id, true, 'Approved')
+    await waitFor(task.id, run => run.status === 'awaiting-review')
+    engine.completeTask(task.id)
+    assert.equal(store.getTask(task.id)?.status, 'completed')
+  } finally { await fixture.cleanup() }
+})
 
 test('snapshots the project, workflow and bot versions and passes results through a human handoff', async () => {
   const results: string[][] = []

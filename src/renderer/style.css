@@ -254,6 +254,7 @@ code, pre { font: 12px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; }
 .bot-card, .settings-card { display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; background: var(--surface); border: 1px solid var(--line); border-radius: 9px; padding: 16px; min-width: 0; }
 .bot-card-heading { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .bot-card-heading h2 { flex: 1; overflow-wrap: anywhere; }
+.bot-card .delete-project { margin-left:auto; color:var(--danger) }
 .bot-description { white-space: pre-wrap; overflow-wrap: anywhere; }
 .folder, .runtime-path { display: flex; align-items: center; gap: 7px; color: var(--muted); }
 .folder svg, .runtime-path svg { flex: none; }
