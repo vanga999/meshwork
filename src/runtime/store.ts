@@ -13,6 +13,7 @@ export interface WorkflowStore {
   listProjects(): Project[]
   getProject(id: string): Project | undefined
   saveProject(project: Project): void
+  deleteProject(id: string, version: number): boolean
   listTasks(): Task[]
   getTask(id: string): Task | undefined
   saveTask(task: Task): void
@@ -53,6 +54,9 @@ export class SqliteStore implements WorkflowStore {
   listProjects() { return this.list<Project>('projects') }
   getProject(id: string) { return this.get<Project>('projects', id) }
   saveProject(project: Project) { this.save('projects', project) }
+  deleteProject(id: string, version: number) {
+    return this.db.prepare("DELETE FROM projects WHERE id = ? AND json_extract(data, '$.version') = ?").run(id, version).changes === 1
+  }
   listTasks() { return this.list<Task>('tasks') }
   getTask(id: string) { return this.get<Task>('tasks', id) }
   saveTask(task: Task) { this.save('tasks', task) }

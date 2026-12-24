@@ -45,6 +45,14 @@ export function DialogForm({ title, action, close, submit, children, destructive
   </Modal>
 }
 
+export function DeleteProjectDialog({ project, close, remove }: { project: Project; close(): void; remove(): Promise<void> }) {
+  const tr=useText()
+  return <DialogForm title={tr("Delete project?")} action={<><Trash2 size={15} /> {tr("Delete project")}</>} close={close} submit={remove} destructive>
+    <p className="delete-description"><strong>{project.name}</strong><br/><code>{project.workspace}</code></p>
+    <p>{tr("Only the project configuration will be deleted. Local files, workflows and task history will be kept. Active tasks will continue.")}</p>
+  </DialogForm>
+}
+
 export function DeleteTaskDialog({ title, running, close, remove }: { title: string; running: boolean; close(): void; remove(): Promise<void> }) {
   const tr=useText()
   return <DialogForm title={tr("Delete task?")} action={<><Trash2 size={15} /> {tr("Delete task")}</>} close={close} submit={remove} destructive>

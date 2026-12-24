@@ -40,6 +40,7 @@ export const channels = {
   saveBot: 'meshwork:save-bot',
   saveWorkflow: 'meshwork:save-workflow',
   saveProject: 'meshwork:save-project',
+  deleteProject: 'meshwork:delete-project',
   startTask: 'meshwork:start-task',
   sendFollowUp: 'meshwork:send-follow-up',
   completeTask: 'meshwork:complete-task',

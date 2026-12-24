@@ -334,6 +334,12 @@ else {
       changed()
       return project
     })
+    register(channels.deleteProject, (id, version) => {
+      if (!store.deleteProject(uuid.parse(id), z.int().positive().parse(version))) {
+        throw new Error('The project changed or was removed. Reopen the project list and try again.')
+      }
+      changed()
+    })
     register(channels.startTask, (raw) => {
       const input = taskInputSchema.parse(raw)
       const project = store.getProject(input.projectId)

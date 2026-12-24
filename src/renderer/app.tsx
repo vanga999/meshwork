@@ -5,19 +5,19 @@ import type { PlannerPage, ItemSource } from '../shared/planner.ts'
 import { saveAppearance, savedAppearance, type Appearance } from './appearance.ts'
 import { Documents } from './documents.tsx'
 import { Reading } from './reading.tsx'
-import { BookOpen, Target, Sun, Moon, CalendarDays, ListChecks, NotebookText, Bot as BotIcon, ChevronRight, Folder, Inbox, Layers3, MessageCircle, Network, PanelLeftClose, PanelLeftOpen, Play, Plus, Settings, Terminal, Users, X } from 'lucide-react'
+import { BookOpen, Target, Sun, Moon, CalendarDays, ListChecks, NotebookText, Bot as BotIcon, ChevronRight, Folder, Inbox, Layers3, MessageCircle, Network, PanelLeftClose, PanelLeftOpen, Play, Plus, Settings, Terminal, Trash2, Users, X } from 'lucide-react'
 import { useEffect, useLayoutEffect, useState } from 'react'
 import { defaultPersonalProfile, type PersonalProfile } from '../shared/personal-profile.ts'
-import { agentDriverNames, agentIdSchema, canReviewTask, defaultAgentLabel, type AgentId, type Dashboard, type Task } from '../shared/workflow.ts'
+import { agentDriverNames, agentIdSchema, canReviewTask, defaultAgentLabel, type AgentId, type Dashboard, type Project, type Task } from '../shared/workflow.ts'
 import { ChatGroupDialog, ChatWorkspace } from './chat.tsx'
-import { AgentConnectionEditor, AgentProfileEditor, BotEditor, DeleteTaskDialog, errorMessage, ProjectEditor, TaskEditor } from './forms.tsx'
+import { AgentConnectionEditor, AgentProfileEditor, BotEditor, DeleteProjectDialog, DeleteTaskDialog, errorMessage, ProjectEditor, TaskEditor } from './forms.tsx'
 import { PersonalSettings, ProfileAvatar } from './personal-settings.tsx'
 import { TaskProjects } from './task-projects.tsx'
 import { TaskDetail, TaskInfoDialog } from './task.tsx'
 import { WorkflowEditor } from './workflow-editor.tsx'
 
 type Page = 'reading' | PlannerPage | 'targets' | 'documents' | 'tasks' | 'chat' | 'projects' | 'bots' | 'settings' | 'personal'
-type Modal = { kind: 'bot' | 'project' | 'workflow'; id?: string } | { kind: 'task'; objective?: string; item?: ItemSource; projectId?: string } | { kind: 'task-info' | 'delete-task'; taskId: string } | { kind: 'agent-connection'; agent: AgentId } | { kind: 'agent-profile'; agent?: AgentId } | { kind: 'chat-group' }
+type Modal = { kind: 'delete-project'; project: Project } | { kind: 'bot' | 'project' | 'workflow'; id?: string } | { kind: 'task'; objective?: string; item?: ItemSource; projectId?: string } | { kind: 'task-info' | 'delete-task'; taskId: string } | { kind: 'agent-connection'; agent: AgentId } | { kind: 'agent-profile'; agent?: AgentId } | { kind: 'chat-group' }
 type Filter = 'all' | 'active' | 'done'
 const pageLabels: Record<Page, string> = { reading:'Reading', today: 'Today', inbox: 'Inbox', calendar: 'Calendar', targets: 'Targets', documents: 'Documents', tasks: 'Tasks', chat: 'Chat', projects: 'Projects', bots: 'Bots', settings: 'Agents', personal: 'Settings' }
 const navItems = [
@@ -225,7 +225,12 @@ function Workspace({language,previewLanguage}:{language:Language;previewLanguage
           <div className="bot-card-heading"><span className="bot-icon"><Folder size={19} /></span><h2>{project.name}</h2><span className="muted">v{project.version}</span></div>
           <p className="folder"><Folder size={15} /><code title={project.workspace}>{project.workspace}</code></p>
           <p className="folder"><Network size={15} /> {project.workflowId ? (workflowsById.get(project.workflowId)?.name ?? tr('Unavailable workflow')) : tr(defaultAgentLabel)}</p>
-          <div className="actions"><button className="button secondary" onClick={() => setModal({ kind: 'project', id: project.id })}>{tr("Edit project")}</button><button className="button primary" onClick={() => openTask(project.id)}><Play size={15} /> {tr("Run task")}</button></div>
+          <div className="actions">
+            <button className="button secondary" onClick={() => setModal({ kind: 'project', id: project.id })}>{tr("Edit project")}</button>
+            <button className="button primary" onClick={() => openTask(project.id)}><Play size={15} /> {tr("Run task")}</button>
+            <button className="icon-button delete-project" title={tr("Delete project")} aria-label={tr("Delete project {}",project.name)}
+              onClick={() => setModal({ kind: 'delete-project', project })}><Trash2 size={16} /></button>
+          </div>
         </article>)}</div>
       </section>}
 
@@ -307,6 +312,10 @@ function Workspace({language,previewLanguage}:{language:Language;previewLanguage
     }} />}
     {modal?.kind === 'workflow' && <WorkflowEditor workflow={data.workflows.find((workflow) => workflow.id === modal.id)} bots={data.bots} close={() => setModal(undefined)} save={async (input) => {
       await window.meshwork.saveWorkflow(input, modal.id)
+      setModal(undefined)
+    }} />}
+    {modal?.kind === 'delete-project' && <DeleteProjectDialog project={modal.project} close={() => setModal(undefined)} remove={async () => {
+      await window.meshwork.deleteProject(modal.project.id, modal.project.version)
       setModal(undefined)
     }} />}
     {modal?.kind === 'project' && <ProjectEditor project={data.projects.find((project) => project.id === modal.id)} workflows={data.workflows} close={() => setModal(undefined)} save={async (input) => {
