@@ -100,8 +100,12 @@ code, pre { font: 12px/1.55 ui-monospace, SFMono-Regular, Consolas, monospace; }
 .search-dialog > input { width:calc(100% - 36px); margin:14px 18px 0 }
 .search-dialog > div { padding:12px; max-height:55vh; overflow:auto }
 .search-dialog > div button { display:flex; gap:10px; align-items:center; width:100%; padding:9px; color:var(--ink); background:none; border:0; border-radius:10px }
-.search-dialog > div button:hover,.search-dialog > div button:first-child { background:var(--raised) }
+.search-dialog > div button:hover,.search-dialog .search-results > button:first-child { background:var(--raised) }
 .search-dialog svg { flex:none }
+.search-dialog .search-empty { padding:22px 18px; text-align:center }
+.search-history-heading { display:flex; align-items:center; justify-content:space-between; padding-left:9px; font-size:13px; color:var(--muted) }
+.search-dialog .search-history-heading button { width:auto; font-size:inherit; color:var(--accent) }
+.search-history svg { color:var(--muted) }
 .main > :is(.content-page,.chat-layout,.task-layout) { flex:1; min-height:0 }
 .main > :is(.task-layout,.chat-layout) { gap:var(--gutter) }
 .main > .content-page,.main > :is(.task-layout,.chat-layout) > * { border:none; background:var(--surface); border-radius:var(--panel-radius) }
