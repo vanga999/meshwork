@@ -352,20 +352,26 @@ export async function defaultLibrary(local:string, home?:string) {
 }
 
 async function ensureFolder(path:string,exclusive = false) {
-  await available(dirname(path),basename(path),true)
+  await checkFolderName(dirname(path),basename(path))
   await mkdir(path).catch(error => {
     if (error.code !== 'EEXIST') throw error
     if (exclusive) throw new Error('A folder or file with this name already exists.')
   })
 }
 
-async function available(parent:string,name:string,placeholderOnly = false) {
+async function checkFolderName(parent:string,name:string,source?:string) {
   const placeholder = '.'+name+'.icloud'
-  for (const entry of placeholderOnly ? [placeholder] : [name,placeholder]) {
-    const found = await lstat(join(parent,entry)).catch(error => {
+  for (const entry of source ? [placeholder,name] : [placeholder]) {
+    const found = await lstat(join(parent,entry),{bigint:true}).catch(error => {
       if (error.code !== 'ENOENT') throw error
     })
-    if (found) throw new Error('That name is already in use. Choose another name.')
+    if (!found) continue
+    // A case-insensitive volume can resolve the new spelling to the source itself.
+    if (source && entry === name && basename(source) !== name && found.isDirectory()) {
+      const original = await lstat(source,{bigint:true})
+      if (found.dev === original.dev && found.ino === original.ino) continue
+    }
+    throw new Error('That name is already in use. Choose another name.')
   }
 }
 
@@ -493,7 +499,7 @@ export async function changeLibrary(root:string, raw:unknown):Promise<Library> {
       } else {
         if (input.name.includes('/')) throw new Error('Use a single folder name.')
         libraryParts(root,{root,path:input.name})
-        await available(dirname(target),input.name)
+        await checkFolderName(dirname(target),input.name,target)
         await rename(target,join(dirname(target),input.name))
         failed = await moveTargetLinks(root,input.path,input.path.slice(0,input.path.lastIndexOf('/')+1)+input.name,true)
       }
