@@ -710,7 +710,7 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
       </>}
       {preferenceError && <p role="alert" className="form-error">{tr('Could not save note preferences on this device.')}</p>}
     </>,slots.librarySettings)}
-    <LibraryTools shortcuts={library && <NoteShortcuts notes={library.notes} prefs={prefs}
+    <LibraryTools root={library?.root ?? ''} shortcuts={library && <NoteShortcuts notes={library.notes} prefs={prefs}
       current={visible ? note?.path : undefined} locked={locked} open={openNote} debugMode={debugMode}/>}
       renameTag={renameTag} autosaving={autosaving} debugMode={debugMode} folders={folders} slots={focused ? {...slots,sidebar:null} : slots} entries={index} boards={standaloneBoards} openDrawing={path=>{showDocuments(); void openDrawing(path)}} counts={counts} tasks={tasks} locked={locked || !library} open={openNote} openTask={openTask}
       create={() => { showDocuments(); setDestination(activeFolder); setName(''); setCreating('new') }}/>
