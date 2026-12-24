@@ -243,6 +243,21 @@ test('create, rename, move and delete empty library folders without losing note 
   assert.equal(await readFile(join(root,'资料/笔记.md'),'utf8'),'内容')
 })
 
+test('folder renames preserve case changes without bypassing iCloud conflicts',async t => {
+  const root = await library(t)
+  const note = await writeNote(root,{root,path:'work/tesla/n.md',revision:null,body:'first'})
+  const rename = {kind:'rename',root,path:'work/tesla',name:'Tesla'}
+  const pending = join(root,'work/.Tesla.icloud')
+  await writeFile(pending,'pending')
+  await assert.rejects(changeLibrary(root,rename),/in use/)
+  await rm(pending)
+  await assert.rejects(changeLibrary(root,{...rename,name:'tesla'}),/in use/)
+  const renamed = await changeLibrary(root,rename)
+  assert.deepEqual(renamed.folders,['work','work/Tesla'])
+  assert.equal(renamed.notes[0].path,'work/Tesla/n.md')
+  assert.equal(renamed.notes[0].revision,note.revision)
+})
+
 test('folder operations reject stale roots, links, traversal and iCloud collisions',async t => {
   const root = await library(t)
   const other = await library(t)
