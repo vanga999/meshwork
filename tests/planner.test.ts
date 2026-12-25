@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { test } from 'node:test'
 import { recentNotes, actions, toggleAction, noteTitle, noteLabel, sidebarFolders } from '../src/shared/library.ts'
-import { movePlan, calendarRange, pageDayStrip, shiftDay, dayStripStart, deleteItemBody, inboxFilters, matchesInbox, capture, dayKey, inboxPath, monthGrid, onDate, outstanding, reschedule, reviewedBody } from '../src/shared/planner.ts'
+import { movePlan, calendarRange, pageDayStrip, shiftDay, dayStripStart, deleteItemBody, inboxFilters, matchesInbox, openInboxCounts, capture, dayKey, inboxPath, monthGrid, onDate, outstanding, reschedule, reviewedBody } from '../src/shared/planner.ts'
 import { taskInputSchema } from '../src/shared/workflow.ts'
 
 test('captured items round-trip without leaking planning metadata into task text', () => {
@@ -80,6 +80,14 @@ test('Inbox defaults to scheduled actions and treats a deadline alone as schedul
   assert.deepEqual(inboxFilters.map(filter=>items.filter(item=>matchesInbox(item,filter)).map(item=>item.text)), [
     ['Today','Deadline'], ['Inbox','Note'], ['Today','Deadline','Inbox','Note']
   ])
+})
+
+test('Inbox badges count only open search results, including deadline-only items', () => {
+  const due = '2026-12-14'
+  const rows = actions([capture('Review',{id:randomUUID(),due}), '- [ ] Review notes', '- [x] Review done', '- [ ] Other'].join('\n')).map(item=>({item}))
+  assert.deepEqual(openInboxCounts(rows), {Scheduled:1, Unscheduled:2, All:3})
+  assert.deepEqual(openInboxCounts(rows.filter(({item})=>item.text.includes('Review'))), {Scheduled:1, Unscheduled:1, All:2})
+  assert.deepEqual(openInboxCounts(rows.filter(({item})=>item.done)), {Scheduled:0, Unscheduled:0, All:0})
 })
 
 test('deleting a capture uses Trash only when the generated note has no other content', () => {
