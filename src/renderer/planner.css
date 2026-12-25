@@ -92,7 +92,16 @@
 .plan-task span { overflow:hidden; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2 }
 .planner .segment { width:202px; margin:0 }
 .planner .inbox-filters { width:auto; max-width:100% }
-.inbox-filters button { flex:auto; padding-inline:12px }
+.planner .inbox-filters button { display:flex; align-items:center; justify-content:center; gap:6px; flex:auto; padding:4px 9px }
+.inbox-count { min-width:18px; padding:0 5px; border-radius:10px; font-size:11px; font-weight:600; line-height:18px; font-variant-numeric:tabular-nums; color:var(--ink); background:var(--line) }
+.selected .inbox-count[data-empty=false] { color:var(--on-accent); background:var(--accent) }
+.inbox-count[data-empty=true] { color:var(--muted); background:transparent; font-weight:400 }
+.plan-link.inbox-next { color:var(--accent); font-size:inherit }
+.plan-link.inbox-next:hover { text-decoration:underline }
+@container (max-width:380px) {
+  .planner .inbox-filters { flex-wrap:wrap; border-radius:14px }
+  .planner .inbox-filters button { padding-inline:5px; gap:3px }
+}
 .planner input[type=search] { min-width:175px; flex:1 }
 .plan-list > .actions:has(input[type=search]) { margin-bottom:16px }
 .plan-month h2 { margin-right:auto; color:var(--ink) }

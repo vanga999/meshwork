@@ -25,6 +25,16 @@ export function matchesInbox(item:Action, filter:InboxFilter) {
   return filter === 'All' || scheduled === (filter === 'Scheduled')
 }
 
+export function openInboxCounts(rows: readonly {item: Action}[]) {
+  const counts = { Scheduled: 0, Unscheduled: 0, All: 0 }
+  for (const {item} of rows) {
+    if (item.done) continue
+    counts[matchesInbox(item,'Scheduled') ? 'Scheduled' : 'Unscheduled']++
+    counts.All++
+  }
+  return counts
+}
+
 export function parseItem(value: string) {
   const match = / <!--mw:(\{[^{}]*\})-->\s*$/.exec(value)
   if (match) {
