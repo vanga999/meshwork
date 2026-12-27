@@ -11,7 +11,7 @@ import { AppleAgenda, useAgenda } from './apple-agenda.tsx'
 import { deleteItemBody, inboxFilters, matchesInbox, openInboxCounts, type InboxFilter, movePlan, dayStripStart, pageDayStrip, shiftDay, weekGrid, taskCapture, dayKey, type ItemSource, monthGrid, onDate, outstanding, reschedule, reviewedBody, type Action, type PlannerPage } from '../shared/planner.ts'
 import { canReviewTask, type Task } from '../shared/workflow.ts'
 import { DialogForm, errorMessage } from './forms.tsx'
-import { NoteTagBar } from './note-tag-bar.tsx'
+import { ScheduleDialog } from './schedule-dialog.tsx'
 import { tagCounts } from './note-tags.ts'
 import './planner.css'
 
@@ -149,44 +149,6 @@ function Week({day,rows,select,move,locked,open}: {
         </div>)}
     </div>
   </section>
-}
-
-const scheduleHours = Array.from({length: 24}, (_, hour) => String(hour).padStart(2, '0'))
-const quarterHours = ['00', '15', '30', '45']
-
-function ScheduleDialog({ row: {note,item}, counts, close, write }: { row: Row; counts:[string,number][]; close(): void; write: Props['write'] }) {
-  const tr=useText()
-  const [title,setTitle]=useState(item.text)
-  const [tags,setTags]=useState(item.schedule?.tags ?? [])
-  const [plan, setPlan] = useState(item.schedule?.plan ?? '')
-  const [due, setDue] = useState(item.schedule?.due ?? '')
-  const [time, setTime] = useState(item.schedule?.time ?? '')
-  const [hour, minute] = time.split(':')
-  // Keep an existing off-quarter time visible until the user picks another minute.
-  const minutes = minute && !quarterHours.includes(minute) ? [...quarterHours, minute].sort() : quarterHours
-  return <DialogForm title={tr("Schedule item")} submitDisabled={!title.trim()} action={tr("Save schedule")} close={close} submit={async () => {
-    const data = {id:item.schedule?.id ?? crypto.randomUUID(), tags:tags.length ? tags : undefined, plan:plan || undefined, due:due || undefined, time:plan && time || undefined}
-    await write(note.path,note.revision,reschedule(note.body,item,data,title))
-    close()
-  }}>
-    <label>{tr("Title")}<input required maxLength={2000} value={title} onChange={e=>setTitle(e.target.value)}/></label>
-    <NoteTagBar tags={tags} counts={counts} locked={false} busy={false} change={setTags}/>
-    <label>{tr("Plan for")}<input type="date" value={plan} onChange={e => setPlan(e.target.value)}/></label>
-    <fieldset className="schedule-time" disabled={!plan}>
-      <legend>{tr("Start time")}</legend>
-      <select aria-label={tr("Hour")} value={hour} onChange={e => setTime(e.target.value ? `${e.target.value}:${minute ?? '00'}` : '')}>
-        <option value="">{tr("No time")}</option>
-        {scheduleHours.map(h => <option key={h}>{h}</option>)}
-      </select>
-      <span aria-hidden="true">:</span>
-      <div className="segment" role="group" aria-label={tr("Minute")}>
-        {minutes.map(m => <button key={m} type="button" disabled={!hour} aria-pressed={minute === m}
-          className={minute === m ? 'selected' : ''} onClick={() => setTime(`${hour}:${m}`)}>{m}</button>)}
-      </div>
-    </fieldset>
-    <label>{tr("Due date")}<input type="date" value={due} onChange={e => setDue(e.target.value)}/></label>
-    <button type="button" className="button secondary" onClick={() => { setPlan(''); setDue(''); setTime('') }}>{tr("Clear dates · return to Inbox")}</button>
-  </DialogForm>
 }
 
 export function Planner({ recentLimit, icons, syncing, calendarVersion, requestSync, syncError, debugMode, trashNote, openTarget, openInbox, quick, setQuick, page, source, clearSource, draft, setDraft, library, tasks, openTask, openNote, delegate, write, promote, error, refresh, locked }: Props) {
@@ -528,7 +490,11 @@ export function Planner({ recentLimit, icons, syncing, calendarVersion, requestS
       {debugMode && <p>{tr("This removes the item line from the note and all planner views. Linked tasks are kept.")}</p>}
       {debugMode && <small>{deleting.row.note.path}</small>}
     </DialogForm>}
-    {editing && <ScheduleDialog row={editing} counts={tagCounts(rows.map(({item})=>({tags:item.schedule?.tags ?? []})))} write={write} close={() => setEditing(undefined)}/>}
+    {editing && <ScheduleDialog item={editing.item} counts={tagCounts(rows.map(({item})=>({tags:item.schedule?.tags ?? []})))} close={() => setEditing(undefined)}
+      save={async (data,title)=>{
+        const {note,item}=editing
+        await write(note.path,note.revision,reschedule(note.body,item,data,title))
+      }}/>}
     {review && <DialogForm title={tr("Save reviewed result")} action={tr("Append and complete")} close={() => setReview(undefined)} submit={async () => {
       const {note,item} = review.row
       await write(note.path,note.revision,reviewedBody(note.body,item,review.summary))

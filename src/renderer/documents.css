@@ -107,6 +107,21 @@ dialog.drawing[open] { display:flex; flex-direction:column; width:100vw; height:
 .note-editor .note-fence { line-height:12px; font-size:11px; color:var(--muted) }
 .note-rule { background:linear-gradient(var(--line),var(--line)) center/100% 1px no-repeat }
 .note-editor input[type=checkbox] { width:16px; height:16px; margin:0 4px 0 0; vertical-align:-2px; cursor:pointer; accent-color:var(--accent) }
+.note-editor .note-schedule {
+  display:inline-flex; align-items:center; gap:5px; vertical-align:middle; height:22px; max-width:min(100%,34em);
+  margin-inline-start:6px; padding:0 6px; border:0; border-radius:6px; background:transparent;
+  color:var(--muted); font-size:12px; line-height:1; white-space:nowrap; overflow:hidden;
+}
+.note-editor .note-schedule::before {
+  content:""; flex:none; width:12px; height:11px; border:1.4px solid currentColor; border-radius:3px;
+  background:linear-gradient(currentColor,currentColor) 0 2px/100% 1.5px no-repeat;
+}
+.note-editor .note-schedule.scheduled,.note-editor .note-schedule:hover {
+  background:color-mix(in srgb,var(--accent) 10%,transparent); color:var(--accent);
+}
+@media (hover:hover) {
+  .note-editor .cm-line:not(:hover) .note-schedule:not(.scheduled,:focus-visible) { opacity:0 }
+}
 .docs .note-editor :is(.note-number,.note-link):not(.empty-icon) { color:var(--accent) }
 .note-link { text-decoration:underline }
 .note-editor .cm-line.note-list-line {
