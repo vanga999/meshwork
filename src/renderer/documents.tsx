@@ -851,7 +851,8 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
           }} filter={tag=>{setScope(scope===tag?'':tag); setSearch(''); setOpenOnly(false)}}/>}
         <div className="note-workspace">
           <Suspense fallback={tr('Loading editor…')}>
-            <NoteEditor closeOutline={outline ? ()=>setOutline(false) : undefined} key={JSON.stringify([library!.root,note.path,tr.language])} editor={editor} body={body} busy={busy}
+            <NoteEditor taskTags={()=>tagCounts(plannerSources(library).flatMap(n=>actions(n.body).map(i=>({tags:i.schedule?.tags ?? []}))))}
+              closeOutline={outline ? ()=>setOutline(false) : undefined} key={JSON.stringify([library!.root,note.path,tr.language])} editor={editor} body={body} busy={busy}
               drawing={{root:library!.root,path:note.path,boards:library!.boards,open:openDrawing}} imageBusy={setBusy} insertDrawing={insertDrawing} change={setBody} save={save}/>
           </Suspense>
         </div>

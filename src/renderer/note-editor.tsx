@@ -14,6 +14,10 @@ import { formatBlock, slashQuery, type NoteCommand } from './note-commands.ts'
 import { noteFormat, type DrawingContext } from './note-format.ts'
 import { pasteNote, saveImages } from './note-paste.ts'
 
+import { ScheduleDialog } from './schedule-dialog.tsx'
+import { actions } from '../shared/library.ts'
+import { reschedule, type Action } from '../shared/planner.ts'
+
 const external=Annotation.define<boolean>()
 
 // Keep undo history and cursor positions outside a title, drawing or task update.
@@ -32,6 +36,7 @@ const icons={drawing:PencilRuler,link:Link,table:Table,text:Type,h1:Heading1,h2:
 type Menu = { options:NoteCommand[], index:number, from:number, to:number }
 type Props = {
   drawing?:Omit<DrawingContext,'tr'|'previewImage'>
+  taskTags?():[string,number][]
   label?:string
   closeOutline?():void
   editor:RefObject<EditorView|null>
@@ -88,9 +93,17 @@ export default function NoteEditor(props:Props) {
   const [menu,setMenu]=useState<Menu>()
   const [mode]=useState(()=>new Compartment())
   const [format]=useState(()=>new Compartment())
+  const [editing,setEditing]=useState<{doc:EditorState['doc'];item:Action;counts:[string,number][]}>()
+  function schedule(view:EditorView,position:number) {
+    const {doc,readOnly}=view.state
+    if (readOnly || !latest.current.taskTags) return
+    const index=doc.lineAt(position).number-1
+    const item=actions(doc.toString()).find(item=>item.index===index)
+    if (item) setEditing({doc,item,counts:latest.current.taskTags()})
+  }
   function formatting() {
     const drawing=props.drawing && {...props.drawing,tr,previewImage:setPreviewImage,open:(path:string)=>latest.current.drawing?.open(path)}
-    return noteFormat({tr,drawing})
+    return noteFormat({tr,drawing,schedule:props.taskTags ? schedule : undefined})
   }
   function show(next?:Menu) {
     active.current=next
@@ -249,6 +262,16 @@ export default function NoteEditor(props:Props) {
 
   return <>
   {links.ui}
+  {editing && <ScheduleDialog item={editing.item} counts={editing.counts} close={()=>setEditing(undefined)}
+    save={async (data,title)=>{
+      const view=props.editor.current
+      if (!view || view.state.readOnly || view.state.doc!==editing.doc) {
+        throw new Error(tr('The document changed. Reopen the task and try again.'))
+      }
+      const before=editing.doc.toString()
+      const after=reschedule(before,editing.item,data,title)
+      if (after!==before) view.dispatch({changes:changedRange(before,after),userEvent:'input.schedule'})
+    }}/>}
   {previewImage && <ImagePreview source={previewImage} close={()=>setPreviewImage(undefined)}/>}
   <div className="note-editor" ref={host}>
     {imageError && <button type="button" className="docs-warning" onClick={()=>setImageError('')}>{imageError} ×</button>}

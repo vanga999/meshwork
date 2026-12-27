@@ -1,5 +1,6 @@
 import { imageAsset } from '../shared/note-image.ts'
 import { colorCode, fenceLanguage, languageId, languageName, languages } from './note-code.ts'
+import { actions } from '../shared/library.ts'
 import { parseItem } from '../shared/planner.ts'
 import { syntaxTree } from '@codemirror/language'
 import { linkAt } from './note-link.ts'
@@ -146,7 +147,35 @@ class LanguagePicker extends WidgetType {
 
 // Cache only visible blocks, so caret moves do not rerun language detection.
 type Colors=Map<string,ReturnType<typeof colorCode>>
-type FormatContext = {tr:DrawingContext['tr']; drawing?:DrawingContext}
+type OpenSchedule=(view:EditorView,position:number)=>void
+type FormatContext = {tr:DrawingContext['tr']; drawing?:DrawingContext; schedule?:OpenSchedule}
+
+class ScheduleButton extends WidgetType {
+  label:string
+  summary:string
+  open:OpenSchedule
+  constructor(label:string,summary:string,open:OpenSchedule) {
+    super()
+    this.label=label
+    this.summary=summary
+    this.open=open
+  }
+  eq(other:ScheduleButton) {
+    return this.summary===other.summary && this.label===other.label && this.open===other.open
+  }
+  toDOM(view:EditorView) {
+    const button=document.createElement('button')
+    button.type='button'
+    button.className='note-schedule'+(this.summary ? ' scheduled' : '')
+    button.title=this.label
+    button.setAttribute('aria-label',this.label)
+    button.setAttribute('aria-haspopup','dialog')
+    button.textContent=this.summary
+    button.onmousedown=event=>event.preventDefault()
+    button.onclick=()=>this.open(view,view.posAtDOM(button))
+    return button
+  }
+}
 
 export function noteDecorations(view:Pick<EditorView,'state'|'viewport'|'hasFocus'>, context:FormatContext, previous:Colors=new Map()) {
   const colors:Colors=new Map()
@@ -195,6 +224,17 @@ export function noteDecorations(view:Pick<EditorView,'state'|'viewport'|'hasFocu
       const checked=raw()!=='[ ]'
       hide(from,to,new Checkbox(checked,context.tr('Complete action item')))
       if (checked) style(to,row.to,'done')
+      if (context.schedule && !state.readOnly) {
+        const item=actions(row.text)[0]
+        if (!item) return
+        const {plan,time,due,tags}=item.schedule ?? {}
+        const summary=[plan && [plan,time].filter(Boolean).join(' '),due && context.tr('Due')+' '+due,
+          ...tags?.map(tag=>'#'+tag) ?? []].filter(Boolean).join(' · ')
+        const label=[context.tr('Schedule'),item.text,summary].filter(Boolean).join(' · ')
+        const widget=new ScheduleButton(label,summary,context.schedule)
+        const end=item.schedule ? row.from+row.text.lastIndexOf(' <!--mw:') : row.to
+        ranges.push(Decoration.widget({widget,side:1}).range(end))
+      }
     } else if (name==='QuoteMark') {
       line(from,'quote')
       hide(from,to)
@@ -291,7 +331,7 @@ export function noteFormat(context:FormatContext) {
     decorations
     constructor(view:EditorView) { this.decorations=noteDecorations(view,context) }
     update(update:ViewUpdate) {
-      if (update.docChanged || update.viewportChanged || update.selectionSet || update.focusChanged ||
+      if (update.startState.readOnly!==update.state.readOnly || update.docChanged || update.viewportChanged || update.selectionSet || update.focusChanged ||
           syntaxTree(update.startState)!==syntaxTree(update.state)) this.decorations=noteDecorations(update.view,context,this.decorations.colors)
     }
   },{
