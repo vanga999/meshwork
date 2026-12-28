@@ -14,15 +14,15 @@ type Context = {targets:Target[]; save:Save; open:(id:string)=>void; locked:bool
 const identity = (l:TargetLink)=>l.kind+':'+l.path
 const status = (t:Target)=>t.state==='Active' ? t.reviews.find(r=>!r.historical)?.health ?? 'Not reviewed' : t.state
 
-export function Backlinks({resource,targets,open,save,locked}:Context & {resource:TargetLink}) {
+export function Backlinks({resource,targets,open,save,locked}:Context & {resource:{kind:'note';path:string}}) {
   const tr=useText()
   const [linking,setLinking] = useState(false)
   return <div className="target-row backlinks">
-    <button disabled={locked} onClick={()=>setLinking(true)}><Icon size={14}/> {tr(resource.kind==='folder'?'Link folder to target':'Link note to target')}</button>
+    <button disabled={locked} onClick={()=>setLinking(true)}><Icon size={14}/> {tr('Link note to target')}</button>
     {targets.map(t=>{
-      const links=t.links.filter(l=>identity(l)===identity(resource) || resource.kind==='note' && covers(l,resource.path))
+      const links=t.links.filter(l=>covers(l,resource.path))
       return links.length>0 && <button key={t.id} title={links.map(l=>l.path).join(', ')} onClick={()=>open(t.id)}>
-        {t.title}{links.every(l=>l.kind==='folder') && resource.kind==='note'?tr(' · via folder'):''}
+        {t.title}{links.every(l=>l.kind==='folder')?tr(' · via folder'):''}
       </button>
     })}
     {linking && <LinkTargetDialog resource={resource} targets={targets} save={save} close={()=>setLinking(false)}/>}

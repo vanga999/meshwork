@@ -760,8 +760,6 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
         <button className="icon-button" title={tr("Delete empty folder")} aria-label={tr("Delete empty folder")} disabled={locked} onClick={() => setOperation('remove')}><Trash2 size={15}/></button>
       </>}
       </div>
-      {activeFolder && !virtualCalendar && <Backlinks resource={{kind:'folder',path:activeFolder.slice(0,-1)}}
-        targets={library?.targets??[]} save={saveTarget} open={openTarget} locked={locked}/>}
       <div className="segment docs-filter">
         <button className={!openOnly ? 'selected' : ''} onClick={() => setOpenOnly(false)}>{tr("All")}</button>
         <button className={openOnly ? 'selected' : ''} onClick={() => setOpenOnly(true)}>{tr("Open items ·")} {index.reduce((count,n) => count+n.pending.length,0)}</button>
