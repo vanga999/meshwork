@@ -279,6 +279,18 @@ dialog::backdrop { background: light-dark(#17233852, #0b0d10be); }
 .form .checkbox-label { display: flex; align-items: center; }
 .checkbox-label input { width: auto; }
 input, select, textarea { width: 100%; min-width: 0; border: 1px solid light-dark(#b7c2d1, #485462); border-radius: 6px; padding: 7px 9px; background: light-dark(#ffffff, #15191e); color: var(--ink); outline: 0; }
+@media (forced-colors: none) {
+  select:not([multiple]):not([size]) {
+    appearance: none;
+    padding-inline-end: 34px;
+    text-overflow: ellipsis;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23848489' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-size: 15px 15px;
+    background-position: right 11px center;
+    background-repeat: no-repeat;
+  }
+  select:not([multiple]):not([size]):enabled { cursor: pointer; }
+}
 input:focus, select:focus, textarea:focus { border-color: var(--accent); }
 textarea { resize: vertical; }
 .input-group { display: flex; gap: 7px; }
