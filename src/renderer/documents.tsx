@@ -743,17 +743,20 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
       </div>
       <input type="search" placeholder={tr("Search titles and text")} aria-label={tr("Search documents")} value={search} onChange={e => setSearch(e.target.value)}/>
       <div className="folder-filter">
-      <select value={scope} aria-label={tr("Folder or tag")} disabled={locked} onChange={e => {
-        const next = e.target.value
-        setScope(next)
-        setSearch('')
-        setOpenOnly(false)
-        select(firstNote(next))
-      }}>
-        <option value="">{tr("All documents (")}{index.length + listedBoards.length})</option>
-        <optgroup label={tr("Folders")}>{folders.map(f => <option key={f}>{f}</option>)}</optgroup>
-        <optgroup label={tr("Tags")}>{counts.map(([tag,count]) => <option key={tag} value={tag}>{tag} ({count})</option>)}</optgroup>
-      </select>
+        <div className="folder-picker">
+          <select value={scope} aria-label={tr("Folder or tag")} disabled={locked} onChange={e => {
+            const next = e.target.value
+            setScope(next)
+            setSearch('')
+            setOpenOnly(false)
+            select(firstNote(next))
+          }}>
+            <option value="">{tr("All documents (")}{index.length + listedBoards.length})</option>
+            <optgroup label={tr("Folders")}>{folders.map(f => <option key={f}>{f}</option>)}</optgroup>
+            <optgroup label={tr("Tags")}>{counts.map(([tag,count]) => <option key={tag} value={tag}>{tag} ({count})</option>)}</optgroup>
+          </select>
+          <ChevronDown size={15} aria-hidden="true"/>
+        </div>
       <button className="icon-button" title={tr("New folder")} aria-label={tr("New folder")} disabled={!library || locked} onClick={() => setOperation('create')}><FolderPlus size={17}/></button>
       {activeFolder && !virtualCalendar && <>
         <button className="icon-button" title={tr("Rename folder")} aria-label={tr("Rename folder")} disabled={locked} onClick={() => setOperation('rename')}><FolderPen size={16}/></button>
