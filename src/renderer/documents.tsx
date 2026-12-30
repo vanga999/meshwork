@@ -11,7 +11,7 @@ import { FolderDialog, FolderPicker } from './folders.tsx'
 import { Drawing, exportDrawingPdf } from './drawing.tsx'
 import { boardLink, checkBoard, embeddedPath, emptyBoard, maxBoardBytes, nextBoardPath, type BoardInfo, type Board } from '../shared/boards.ts'
 import { lazy, memo, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ListChecks, ArrowUpRight, ListTree, FileDown, Maximize2, Minimize2, Forward, Pin, PinOff, Copy, Target, FolderInput, FolderPlus, FolderPen, ChevronDown, BookOpen, Ellipsis, PencilRuler, Upload, CalendarDays, FolderOpen, Plus, RefreshCw, Play, Trash2 } from 'lucide-react'
+import { ListChecks, ArrowUpRight, ListTree, PanelBottomClose, PanelBottomOpen, FileDown, Maximize2, Minimize2, Forward, Pin, PinOff, Copy, Target, FolderInput, FolderPlus, FolderPen, ChevronDown, BookOpen, Ellipsis, PencilRuler, Upload, CalendarDays, FolderOpen, Plus, RefreshCw, Play, Trash2 } from 'lucide-react'
 import { taskDocumentId, taskDocument, documentTask, isStandalone, plannerSources, withSavedSource, libraryFolders, editableTitle, noteBody, noteEdit, noteTitle, noteFolder, noteLabel, actions, toggleAction, type Library, type Note } from '../shared/library.ts'
 import { dayKey, reschedule, type Action, type ItemSource, type PlannerPage } from '../shared/planner.ts'
 import type { Bot, Task } from '../shared/workflow.ts'
@@ -24,6 +24,7 @@ import { NoteTagBar } from './note-tag-bar.tsx'
 import { tagCounts } from './note-tags.ts'
 import './documents.css'
 
+const actionItemsKey = 'meshwork.note-action-items'
 const outlineKey = 'meshwork.note-outline'
 const focusKey = 'meshwork.documents-focus'
 const NoteEditor = lazy(() => import('./note-editor.tsx'))
@@ -147,6 +148,9 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
   const [busy, setBusy] = useState(false)
   const [saving, setSaving] = useState(false)
   const [sharing,setSharing] = useState(false)
+  const [showItems,setShowItems] = useState(() => localStorage.getItem(actionItemsKey) !== 'false')
+  useEffect(()=>{ localStorage.setItem(actionItemsKey,String(showItems)) },[showItems])
+  const itemsToggleLabel = tr(showItems ? "Collapse action items" : "Expand action items")
   const [outline,setOutline] = useState(() => localStorage.getItem(outlineKey)==='true')
   useEffect(()=>{ localStorage.setItem(outlineKey,String(outline)) },[outline])
   const [focused,setFocused] = useState(() => localStorage.getItem(focusKey) === 'true')
@@ -824,6 +828,10 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
             </NoteDecoration>
           </div>
           <span role="status" className="docs-save-status">{autosaving ? tr('Saving…') : ''}</span>
+          {items.length > 0 && <button type="button" className="icon-button items-toggle" aria-expanded={showItems}
+            aria-controls="note-action-items" title={itemsToggleLabel} aria-label={itemsToggleLabel} onClick={()=>setShowItems(value=>!value)}>
+            {showItems ? <PanelBottomClose size={18}/> : <PanelBottomOpen size={18}/>}
+          </button>}
           <FavoriteButton path={note.path} prefs={prefs} save={savePreferences} disabled={busy || writingShortcuts || !!library?.shortcutsUnavailable}/>
           <button type="button" className="icon-button outline-toggle" aria-expanded={outline}
             title={tr("Table of contents")} aria-label={tr("Table of contents")} onClick={()=>setOutline(!outline)}>
@@ -854,7 +862,7 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
               drawing={{root:library!.root,path:note.path,boards:library!.boards,open:openDrawing}} imageBusy={setBusy} insertDrawing={insertDrawing} change={setBody} save={save}/>
           </Suspense>
         </div>
-        {items.length > 0 && <div className="docs-items">
+        {items.length > 0 && <div id="note-action-items" className="docs-items" hidden={!showItems}>
           <h3>{tr("Action items ·")} {items.filter(i => i.done).length}/{items.length}</h3>
           {items.map(item => <div key={item.index}>
             <label><input type="checkbox" disabled={busy} checked={item.done} onChange={() => setBody(toggleAction(body,item))}/>{item.text}</label>
