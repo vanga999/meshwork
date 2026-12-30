@@ -98,7 +98,7 @@
 .inbox-count[data-empty=true] { color:var(--muted); background:transparent; font-weight:400 }
 .plan-link.inbox-next { color:var(--accent); font-size:inherit }
 .plan-link.inbox-next:hover { text-decoration:underline }
-@container (max-width:380px) {
+@container (max-width:480px) {
   .planner .inbox-filters { flex-wrap:wrap; border-radius:14px }
   .planner .inbox-filters button { padding-inline:5px; gap:3px }
 }

@@ -8,7 +8,7 @@ import { monthItems, upcomingDays, type MonthItem } from '../shared/month.ts'
 import { useCalendarRange } from './calendar-range.ts'
 import { CalendarEditor, type CalendarDraft } from './calendar-editor.tsx'
 import { AppleAgenda, useAgenda } from './apple-agenda.tsx'
-import { deleteItemBody, inboxFilters, matchesInbox, openInboxCounts, type InboxFilter, movePlan, dayStripStart, pageDayStrip, shiftDay, weekGrid, taskCapture, dayKey, type ItemSource, monthGrid, onDate, outstanding, reschedule, reviewedBody, type Action, type PlannerPage } from '../shared/planner.ts'
+import { deleteItemBody, inboxFilters, matchesInbox, inboxCounts, type InboxFilter, movePlan, dayStripStart, pageDayStrip, shiftDay, weekGrid, taskCapture, dayKey, type ItemSource, monthGrid, onDate, outstanding, reschedule, reviewedBody, type Action, type PlannerPage } from '../shared/planner.ts'
 import { canReviewTask, type Task } from '../shared/workflow.ts'
 import { DialogForm, errorMessage } from './forms.tsx'
 import { ScheduleDialog } from './schedule-dialog.tsx'
@@ -208,14 +208,14 @@ export function Planner({ recentLimit, icons, syncing, calendarVersion, requestS
   },[rows])
   const inbox = page === 'inbox'
   const daily = page === 'today'
-  const unscheduled = rows.filter(r => !r.item.done && matchesInbox(r.item,'Unscheduled'))
+  const unscheduled = rows.filter(r => matchesInbox(r.item,'Unscheduled'))
   const recent = useMemo(()=>recentNotes(library?.notes ?? [],recentLimit),[library?.notes,recentLimit])
   const search = query.trim().toLowerCase()
   const results = inbox && !source && search ? rows.filter(({item,note}) => {
     const tags = item.schedule?.tags?.map(tag=>'#'+tag).join(' ') ?? ''
     return [item.text,noteLabel(note,debugMode),tags].join(' ').toLowerCase().includes(search)
   }) : rows
-  const counts = openInboxCounts(inbox && !source ? results : [])
+  const counts = inboxCounts(inbox && !source ? results : [])
   const filtered = results.filter(({item,note}) => {
     if (source) return library?.root === source.root && item.schedule?.id === source.id && (note.path === source.path || actionPaths.get(source.id) === note.path)
     if (inbox) return matchesInbox(item,filter)
@@ -223,6 +223,8 @@ export function Planner({ recentLimit, icons, syncing, calendarVersion, requestS
   }).sort((a,b) => (a.item.schedule?.time ?? '99').localeCompare(b.item.schedule?.time ?? '99'))
   const pending = filtered.filter(r => !r.item.done)
   const done = filtered.filter(r => r.item.done)
+  const completedInbox = inbox && !source && filter === 'Completed'
+  const visibleItems = completedInbox ? done : pending
   const linkedTasks = useMemo(() => {
     const byId = new Map<string,Task>()
     for (const task of tasks) {
@@ -247,6 +249,10 @@ export function Planner({ recentLimit, icons, syncing, calendarVersion, requestS
   function emptyPlan() {
     if (locked) return tr("Updating…")
     if (!inbox) return tr("No plans for this day.")
+    if (completedInbox) return search ? <>
+      {tr("No matching completed items.")}
+      <button className="plan-link inbox-next" onClick={() => setQuery('')}>{tr("Clear search")}</button>
+    </> : tr("No completed items.")
     if (counts.All > 0) {
       const otherFilter = filter === 'Scheduled' ? 'Unscheduled' : 'Scheduled'
       return <>
@@ -271,7 +277,7 @@ export function Planner({ recentLimit, icons, syncing, calendarVersion, requestS
       void run(async ()=>{
         await add(value,sidebar || inbox ? undefined : day)
         if (sidebar) { setQuick(''); return }
-        if (inbox && filter==='Scheduled') setFilter('Unscheduled')
+        if (inbox && (filter==='Scheduled' || filter==='Completed')) setFilter('Unscheduled')
         setDraft(''); setQuery('')
       })
     }}>
@@ -429,7 +435,7 @@ export function Planner({ recentLimit, icons, syncing, calendarVersion, requestS
           <small>{tr("Source ·")} {filtered[0] ? noteLabel(filtered[0].note,debugMode) : source.path}</small>
         </div> : captureForm()}
         {inbox && !source && <div className="actions">
-          <div className="segment inbox-filters" role="group" aria-label={tr("Open items")}>
+          <div className="segment inbox-filters" role="group" aria-label={tr("Filter actions")}>
             {inboxFilters.map(value => <button key={value} aria-pressed={filter===value}
               className={filter===value?'selected':''} onClick={() => setFilter(value)}>
               {tr(value)} <span className="inbox-count" data-empty={counts[value]===0}>{counts[value]}</span>
@@ -438,14 +444,14 @@ export function Planner({ recentLimit, icons, syncing, calendarVersion, requestS
           <input type="search" aria-label={tr("Filter actions")} placeholder={tr("Search items and documents")} value={query} onChange={e => setQuery(e.target.value)}/>
         </div>}
         <section className="plan-group">
-          {!daily && <h3>{source ? tr("Source item") : inbox ? tr("Open items") : tr("Agenda")} <small>{pending.length}</small></h3>}
-          {pending.map(row=>renderRow(row))}
+          {!daily && <h3>{source ? tr("Source item") : completedInbox ? tr("Completed") : inbox ? tr("Open items") : tr("Agenda")} <small>{visibleItems.length}</small></h3>}
+          {visibleItems.map(row=>renderRow(row))}
           {source && done.map(row=>renderRow(row))}
           {source && !filtered.length && !locked && <p className="muted">{tr("Source not found. Check the library, file path and item ID.")}</p>}
           {source && filtered.length > 0 && (filtered.length !== 1 || filtered[0].item.text !== source.text) && <p className="muted">{tr("The original item changed or has duplicate IDs. Automatic matching is disabled.")}</p>}
-          {!source && !pending.length && <p className="actions muted">{emptyPlan()}</p>}
+          {!source && !visibleItems.length && <p className="actions muted">{emptyPlan()}</p>}
         </section>
-        {!source && !!done.length && <section className="plan-group">
+        {!source && !inbox && !!done.length && <section className="plan-group">
           <button className="plan-link" onClick={() => setShowDone(!showDone)}>{showDone ? tr("Hide") : tr("Show")} {tr('completed')} · {done.length}</button>
           {showDone && done.map(row=>renderRow(row))}
         </section>}

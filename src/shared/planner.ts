@@ -17,18 +17,20 @@ const schedule = z.object({
 export type Schedule = z.infer<typeof schedule>
 export type Action = { index: number; offset: number; done: boolean; text: string; schedule?: Schedule }
 
-export const inboxFilters = ['Scheduled','Unscheduled','All'] as const
+export const inboxFilters = ['Scheduled','Unscheduled','All','Completed'] as const
 export type InboxFilter = typeof inboxFilters[number]
 
 export function matchesInbox(item:Action, filter:InboxFilter) {
+  if (filter === 'Completed') return item.done
+  if (item.done) return false
   const scheduled = !!(item.schedule?.plan || item.schedule?.due)
   return filter === 'All' || scheduled === (filter === 'Scheduled')
 }
 
-export function openInboxCounts(rows: readonly {item: Action}[]) {
-  const counts = { Scheduled: 0, Unscheduled: 0, All: 0 }
+export function inboxCounts(rows: readonly {item: Action}[]) {
+  const counts = { Scheduled: 0, Unscheduled: 0, All: 0, Completed: 0 }
   for (const {item} of rows) {
-    if (item.done) continue
+    if (item.done) { counts.Completed++; continue }
     counts[matchesInbox(item,'Scheduled') ? 'Scheduled' : 'Unscheduled']++
     counts.All++
   }

@@ -199,7 +199,7 @@ button[data-autosaving]:disabled { opacity:1 }
 .docs[data-autosaving] select:disabled { opacity:1; color:var(--ink) }
 .docs-save-status { flex:none; min-width:6em; text-align:right; white-space:nowrap }
 
-.outline-toggle { flex:none }
+.outline-toggle, .items-toggle { flex:none }
 .outline-toggle[aria-expanded=true] { color:var(--accent); background:var(--raised) }
 .note-workspace { flex:1; min-height:160px; display:flex; border-top:1px solid var(--line) }
 .note-workspace > .note-editor { min-width:0; min-height:0; border:0 }
