@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test, type TestContext } from 'node:test'
 import { changeLibrary, scanLibrary, writeNote } from '../src/runtime/library.ts'
-import { saveTarget } from '../src/runtime/targets.ts'
+import { saveTarget, trashSubtarget } from '../src/runtime/targets.ts'
 import { dayKey, shiftDay } from '../src/shared/planner.ts'
 import { targetView, needsReview, nextReview, relatedNotes, type TargetFields } from '../src/shared/targets.ts'
 
@@ -41,13 +41,26 @@ test('hierarchy, revisions and root isolation survive reload',async t=>{
   await assert.rejects(saveTarget(other,{...parent,root,edit}),/library changed/)
   const change={...child,root,edit:{kind:'details',value:{...details,state:'Achieved'}}}
   const done=await saveTarget(root,change)
-  assert.equal(done.changes[0].before.parentId,parent.id)
+  assert.equal(done.parentId,null)
+  assert.equal(done.state,'Achieved')
+  assert.deepEqual(done.changes,[])
   await assert.rejects(saveTarget(root,change),/changed/)
   const library=await scanLibrary(root)
   assert.equal(library.targets?.length,3)
   assert.equal(library.targets?.find(t=>t.id===parent.id)?.state,'Active')
   assert.deepEqual(library.folders,[])
   assert.deepEqual((await scanLibrary(other)).targets,[])
+})
+
+test('editing a legacy target preserves existing changes without appending more',async t=>{
+  const root=await setup(t)
+  const {revision,...data}=await create(root)
+  const changes=[{at:data.created,before:{...details,title:'Old'},after:details}]
+  await writeFile(join(root,'.meshwork','targets',data.id+'.json'),JSON.stringify({...data,changes}))
+  const [target]=(await scanLibrary(root)).targets!
+  const saved=await saveTarget(root,{root,...target,edit:{kind:'details',value:{...details,title:'New'}}})
+  assert.equal(saved.title,'New')
+  assert.deepEqual(saved.changes,changes)
 })
 
 test('same day reviews, historical entries and snapshots keep reminders independent',async t=>{
@@ -124,4 +137,39 @@ test('multiple subtargets stay under a standalone target across reload and revie
   assert.deepEqual(new Set(due.children.map(x=>x.id)),new Set([first.id,second.id]))
   assert.equal(targetView([first],first.id).t.id,first.id)
   await assert.rejects(saveTarget(root,{root,...parent,edit:{kind:'details',value:{...details,parentId:parent.id}}}),/parent/)
+})
+
+test('trashing a subtarget requires confirmation and preserves the parent and siblings',async t=>{
+  const root=await setup(t)
+  const parent=await create(root)
+  const child=await create(root,{...details,parentId:parent.id})
+  const sibling=await create(root,{...details,parentId:parent.id,state:'Achieved'})
+  const input={root,id:child.id,parentId:parent.id,revision:child.revision,language:'zh-CN'}
+  const trash=async (path:string)=>{
+    assert.equal(path,join(root,'.meshwork','targets',child.id+'.json'))
+    await rename(path,join(root,'trashed.json'))
+  }
+  assert.equal(await trashSubtarget(root,input,async()=>false,trash),false)
+  assert.equal(await trashSubtarget(root,input,async (title,zh)=>{
+    assert.equal(title,child.title)
+    assert.equal(zh,true)
+    return true
+  },trash),true)
+  const all=(await scanLibrary(root)).targets!
+  assert.equal(all.length,2)
+  assert.deepEqual(targetView(all,parent.id).children,[sibling])
+})
+
+test('subtarget trash rejects wrong libraries, top-level targets and edits during confirmation',async t=>{
+  const root=await setup(t)
+  const parent=await create(root)
+  const child=await create(root,{...details,parentId:parent.id})
+  const input={root,id:child.id,parentId:parent.id,revision:child.revision,language:'en'}
+  const trash=async()=>assert.fail('unexpected trash')
+  await assert.rejects(trashSubtarget(root,{...input,root:'other'},async()=>true,trash),/library changed/)
+  await assert.rejects(trashSubtarget(root,{...input,id:parent.id,revision:parent.revision},async()=>true,trash),/changed/)
+  await assert.rejects(trashSubtarget(root,input,async()=>{
+    await saveTarget(root,{...input,edit:{kind:'review',value:review}})
+    return true
+  },trash),/changed/)
 })

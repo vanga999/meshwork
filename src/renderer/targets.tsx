@@ -1,14 +1,15 @@
 import { embeddedPath } from '../shared/boards.ts'
 import { useText } from './language.ts'
 import { lazy, Suspense, useRef, useState } from 'react'
-import { FileText, Folder, Link2, Plus, RefreshCw, Target as Icon } from 'lucide-react'
+import { FileText, Folder, Link2, Plus, RefreshCw, Trash2, Target as Icon } from 'lucide-react'
 import { isAssetFolder, noteLabel, noteTitle, type Note, type Library } from '../shared/library.ts'
 import { dayKey } from '../shared/planner.ts'
 import { targetView, type TargetFilter, covers, fields, health, needsReview, nextReview, relatedNotes, states, uniqueLinks,
-  type Target, type TargetFields, type TargetLink, type TargetWrite, type ReviewFields } from '../shared/targets.ts'
+  type SubtargetTrash, type Target, type TargetFields, type TargetLink, type TargetWrite, type ReviewFields } from '../shared/targets.ts'
 import { DialogForm, errorMessage } from './forms.tsx'
 import './targets.css'
 
+type Trash = (child:Pick<SubtargetTrash,'id'|'revision'|'parentId'>)=>Promise<void>
 type Save = (id:string,revision:string|null,edit:TargetWrite['edit'])=>Promise<Target>
 type Context = {targets:Target[]; save:Save; open:(id:string)=>void; locked:boolean}
 const identity = (l:TargetLink)=>l.kind+':'+l.path
@@ -61,14 +62,22 @@ function Criteria({body,change}:{body:string;change?:(text:string)=>void}) {
   </div>
 }
 
-function Subtargets({target,items,save,open,locked}:{
-  target:Target; items:Target[]; save:Save; open:(id:string)=>void; locked:boolean
+function Subtargets({target,items,save,trash,open,locked}:{
+  target:Target; items:Target[]; save:Save; trash:Trash; open:(id:string)=>void; locked:boolean
 }) {
   const tr=useText()
   const input=useRef<HTMLInputElement>(null)
   const [title,setTitle]=useState('')
   const [busy,setBusy]=useState(false)
   const [error,setError]=useState('')
+  async function remove(child:Target) {
+    if (busy || locked) return
+    setBusy(true)
+    setError('')
+    try { await trash({id:child.id,revision:child.revision,parentId:target.id}) }
+    catch(e) { setError(errorMessage(e)) }
+    finally { setBusy(false) }
+  }
   async function write(child?:Target) {
     if (busy || locked || (!child && !title.trim())) return
     setBusy(true)
@@ -90,9 +99,11 @@ function Subtargets({target,items,save,open,locked}:{
     {items.map(c=><div className="target-row target-child" key={c.id}>
       {(c.state==='Active'||c.state==='Achieved') && <input type="checkbox" aria-label={c.title} disabled={busy||locked}
         checked={c.state==='Achieved'} onChange={()=>void write(c)}/>}
-      <button onClick={()=>open(c.id)}>{c.title}</button>
+      <button className="target-child-title" onClick={()=>open(c.id)}>{c.title}</button>
       {needsReview(c)?<small className="target-due">{tr('Review due')} · {c.next}</small>:
         (c.state!=='Active'||c.reviews.length>0) && <small>{tr(status(c))}</small>}
+      <button className="icon-button" title={tr('Move to Trash')} aria-label={tr('Delete subtarget “{}”',c.title)}
+        disabled={busy||locked} onClick={()=>void remove(c)}><Trash2 size={15}/></button>
     </div>)}
     <form className="target-row" onSubmit={e=>{e.preventDefault();void write()}}>
       <input ref={input} aria-label={tr('New subtarget')} placeholder={tr('New subtarget')} value={title}
@@ -196,8 +207,8 @@ function Links({target,library,close,submit}:{target:Target;library:Library;clos
   </DialogForm>
 }
 
-export function Targets({library,id,select,save,locked,refresh,openNote,openDrawing,error}:{
-  library:Library; id?:string; select:(id:string)=>void; save:Save; locked:boolean; refresh:()=>void;openNote:(n:Note)=>void;openDrawing:(path:string)=>void;error:string
+export function Targets({library,id,select,save,trash,locked,refresh,openNote,openDrawing,error}:{
+  library:Library; id?:string; select:(id:string)=>void; save:Save; trash:Trash; locked:boolean; refresh:()=>void;openNote:(n:Note)=>void;openDrawing:(path:string)=>void;error:string
 }) {
   const tr=useText()
   const all = library.targets??[]
@@ -245,7 +256,7 @@ export function Targets({library,id,select,save,locked,refresh,openNote,openDraw
           {t.next && <small className={needsReview(t)?'target-due':''}>{tr("Next review ·")} {t.state==='Active'?t.next:tr("Off")}</small>}
         </div>}
       </div>}
-      {!t.parentId && <Subtargets target={t} items={children} save={save} open={select} locked={locked}/>}
+      {!t.parentId && <Subtargets target={t} items={children} save={save} trash={trash} open={select} locked={locked}/>}
       <div className="target-row"><h3>{tr("Related documents ·")} {notes.length + boards.length}</h3>
         <button className="button secondary" disabled={locked} onClick={()=>show('links')}><Link2 size={15}/>{tr("Manage links")}</button></div>
       {t.links.filter(l=>l.kind==='folder'||!availableNotes.has(l.path)).map(l=>
@@ -268,11 +279,6 @@ export function Targets({library,id,select,save,locked,refresh,openNote,openDraw
         })}
         <details><summary>{tr("At review")}</summary>{r.criteria||tr('No criteria')} · {tr("Target date")} {r.due||tr('Unset')} · {tr("Next review")} {r.next||tr('Unset')}</details>
       </div>)}
-      {!!t.changes.length && <details><summary>{tr("Change history")}</summary>{t.changes.map((change,i)=><div key={i}>
-        <small>{new Date(change.at).toLocaleString(tr.language)}</small>
-        {(Object.keys(change.before) as (keyof TargetFields)[]).filter(k=>change.before[k]!==change.after[k]).map(k=>
-          <p key={k}>{k} · {change.before[k]||'—'} → {change.after[k]||'—'}</p>)}
-      </div>)}</details>}
     </section>:<div className="empty-state"><Icon size={30}/><h2>{all.length?tr("No targets in this view"):tr("Create your first target")}</h2></div>}
     {(creating||mode==='edit') && <Details target={creating?undefined:t} targets={all} close={close} submit={value=>submit({kind:'details',value})}/>}
     {mode==='links' && <Links target={t} library={library} close={close} submit={value=>submit({kind:'links',value})}/>}

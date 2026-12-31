@@ -3,7 +3,7 @@ import { constants } from 'node:fs'
 import { mkdir, open, readdir, realpath, rename, unlink, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { dayKey } from '../shared/planner.ts'
-import { fields, remapTarget, targetSchema, targetWrite, uniqueLinks, type Target, type TargetData } from '../shared/targets.ts'
+import { remapTarget, subtargetTrash, targetSchema, targetWrite, uniqueLinks, type Target, type TargetData } from '../shared/targets.ts'
 
 const limit = 4 * 1024 * 1024
 const hash = (body:string) => createHash('sha256').update(body).digest('hex')
@@ -80,8 +80,8 @@ export async function saveTarget(root:string,raw:unknown):Promise<Target> {
       if ((await readTargets(root,skipped)).some(t=>t.parentId===id) || skipped.length)
         throw new Error('Reassign children and resolve unreadable targets before choosing a parent.')
     }
+    // Keep existing v1 history for compatibility without recording new edits.
     const changes = current?.changes ?? []
-    if (current) changes.unshift({at:now,before:fields.parse(current),after:value})
     return persist(dir,{...value,schemaVersion:1,id,created:current?.created??now,updated:now,
       links:current?.links??[],reviews:current?.reviews??[],changes},revision)
   }
@@ -97,6 +97,25 @@ export async function saveTarget(root:string,raw:unknown):Promise<Target> {
     data.reviews.sort((a,b)=>b.day.localeCompare(a.day))
   }
   return persist(dir,{...data,updated:now},previous)
+}
+
+export async function trashSubtarget(root:string,raw:unknown,
+  confirm:(title:string,zh:boolean)=>Promise<boolean>,trash:(path:string)=>Promise<void>) {
+  const input=subtargetTrash.parse(raw)
+  if (root!==input.root) throw new Error('Document library changed. Refresh first.')
+  const name=input.id+'.json'
+  async function checkedTarget() {
+    const dir=await targetDir(root)
+    const target=await read(dir,name)
+    if (target.parentId!==input.parentId || target.revision!==input.revision)
+      throw new Error('Subtarget changed. Refresh before deleting.')
+    return {dir,title:target.title}
+  }
+  const {title}=await checkedTarget()
+  if (!await confirm(title,input.language==='zh-CN')) return false
+  const {dir}=await checkedTarget()
+  await trash(join(dir,name))
+  return true
 }
 
 export async function moveTargetLinks(root:string,from:string,to:string,folder:boolean) {

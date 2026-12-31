@@ -342,6 +342,30 @@ test('invalid tags cannot alter Markdown and metadata counts toward the size lim
   assert.equal((await writeNote(root,input)).body,input.body)
 })
 
+test('blank notes retain an empty title across reloads and can be named later',async t=>{
+  const root=await library(t)
+  for (const path of ['notes/Note-a.md','notes/Note-b.md']) {
+    await writeNote(root,{root,path,revision:null,...noteEdit({path,body:''},'',''),tags:['work']})
+  }
+  const {notes}=await scanLibrary(root)
+  assert.equal(notes.length,2)
+  for (const note of notes) {
+    assert.equal(editableTitle(note),'')
+    assert.equal(noteTitle(note),'Untitled')
+    assert.equal(noteBody(note),'')
+    assert.deepEqual(note.tags,['work'])
+  }
+  const [first,second]=notes
+  await writeNote(root,{root,...first,...noteEdit(first,'','正文')})
+  const loaded=(await scanLibrary(root)).notes.find(n=>n.path===first.path)!
+  assert.equal(editableTitle(loaded),'')
+  await writeNote(root,{root,...loaded,...noteEdit(loaded,'补写标题',noteBody(loaded))})
+  const again=(await scanLibrary(root)).notes
+  assert.equal(editableTitle(again.find(n=>n.path===first.path)!),'补写标题')
+  assert.equal(noteBody(again.find(n=>n.path===first.path)!),'正文')
+  assert.equal(editableTitle(again.find(n=>n.path===second.path)!), '')
+})
+
 test('note title is independent of section headings, tags and the linked path',async t=>{
   const root=await library(t)
   const path='training/BJJ动作整理.md'

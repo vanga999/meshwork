@@ -16,6 +16,7 @@ export const channels = {
   trashBoard: 'meshwork:trash-board',
   saveBoard: 'meshwork:save-board',
   boardPreview: 'meshwork:board-preview',
+  trashSubtarget: 'meshwork:trash-subtarget',
   saveTarget: 'meshwork:save-target',
   saveShortcuts: 'meshwork:save-shortcuts',
   loadLibrary: 'meshwork:load-library',
