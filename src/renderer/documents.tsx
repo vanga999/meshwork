@@ -170,7 +170,7 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
   }, [visible,drawing,creating,operation,linkPath])
   const focusLabel = focused ? tr("Exit focus mode") : tr("Enter focus mode")
   const focusToggle = <button type="button" className="icon-button docs-focus-toggle"
-    aria-label={focusLabel} aria-expanded={!focused} title={focusLabel + (window.meshwork.platform === 'darwin' ? ' (⌘\\)' : ' (Ctrl+\\)')}
+    aria-label={focusLabel} aria-pressed={focused} title={focusLabel + (window.meshwork.platform === 'darwin' ? ' (⌘\\)' : ' (Ctrl+\\)')}
     onClick={() => setFocused(value => !value)}>
     {focused ? <Minimize2 size={18}/> : <Maximize2 size={18}/>}
   </button>

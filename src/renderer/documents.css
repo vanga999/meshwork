@@ -200,7 +200,11 @@ button[data-autosaving]:disabled { opacity:1 }
 .docs-save-status { flex:none; min-width:6em; text-align:right; white-space:nowrap }
 
 .outline-toggle, .items-toggle { flex:none }
-.outline-toggle[aria-expanded=true] { color:var(--accent); background:var(--raised) }
+.docs-pane .icon-button:where(.docs-focus-toggle,.items-toggle,.outline-toggle):hover { background:transparent }
+.docs-pane .icon-button:is(.docs-focus-toggle[aria-pressed=true],.items-toggle[aria-expanded=false],.outline-toggle[aria-expanded=true]) {
+  color:var(--accent);
+  background:color-mix(in srgb,var(--accent) 12%,transparent);
+}
 .note-workspace { flex:1; min-height:160px; display:flex; border-top:1px solid var(--line) }
 .note-workspace > .note-editor { min-width:0; min-height:0; border:0 }
 .note-outline { flex:none; width:clamp(180px,24%,260px); border-left:1px solid var(--line); overflow:auto; padding:0 0 12px 12px; font-size:13px }
