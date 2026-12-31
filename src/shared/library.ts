@@ -1,6 +1,6 @@
 import { tagList as noteTags, tagName } from './tags.ts'
 import type { ShortcutSnapshot, shortcutWrite } from './shortcuts.ts'
-import type { Target, TargetWrite } from './targets.ts'
+import type { SubtargetTrash, Target, TargetWrite } from './targets.ts'
 import type { Board, BoardInfo, BoardTarget, BoardWrite } from './boards.ts'
 import { parseItem, type Action } from './planner.ts'
 import { z } from 'zod'
@@ -62,6 +62,7 @@ export interface LibraryApi {
   trashBoard(input: BoardTarget & BoardInfo & { language: string }): Promise<boolean>
   saveBoard(input: BoardWrite): Promise<Board>
   boardPreview(input: BoardTarget): Promise<string>
+  trashSubtarget(input:SubtargetTrash): Promise<boolean>
   saveTarget(input:TargetWrite): Promise<Target>
   saveShortcuts(input:z.infer<typeof shortcutWrite>):Promise<ShortcutSnapshot>
   loadLibrary(): Promise<Library>

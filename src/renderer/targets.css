@@ -36,7 +36,7 @@
 .subtargets form input { flex:1; min-width:120px }
 .target-child { padding:6px 12px; gap:10px }
 .target-child input { width:17px; height:17px; margin:0; accent-color:var(--accent); cursor:pointer }
-.target-child button { flex:1; min-width:0; padding:6px 0; border:0; text-align:left; background:none; color:inherit; overflow-wrap:anywhere }
+.target-child-title { flex:1; min-width:0; padding:6px 0; border:0; text-align:left; background:none; color:inherit; overflow-wrap:anywhere }
 .target-child input:checked + button { color:var(--muted); text-decoration:line-through }
 .criteria-field { min-width:0; font-size:13px }
 .criteria-edit { margin-top:5px; border:1px solid var(--line); border-radius:10px; padding:0 8px }

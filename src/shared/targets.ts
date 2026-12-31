@@ -37,6 +37,10 @@ export const targetWrite = z.object({
   ]),
 })
 export type TargetWrite = z.infer<typeof targetWrite>
+export const subtargetTrash = targetWrite.pick({root:true,id:true}).extend({
+  parentId:z.uuid(), revision:z.string().length(64), language:z.enum(['en','zh-CN']),
+})
+export type SubtargetTrash = z.infer<typeof subtargetTrash>
 export const archived = (t:TargetFields) => t.state === 'Achieved' || t.state === 'Stopped'
 export const needsReview = (t:TargetFields,today=dayKey()) => t.state === 'Active' && !!t.next && t.next <= today
 export type TargetFilter = 'Active'|'Due'|'Paused'|'Archive'

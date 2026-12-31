@@ -6,7 +6,7 @@ import { randomUUID } from 'node:crypto'
 import { realpath } from 'node:fs/promises'
 import { recordTaskRemoval, syncTaskCalendar } from '../runtime/task-calendar.ts'
 import { queryApple, writeApple } from '../runtime/apple.ts'
-import { saveTarget } from '../runtime/targets.ts'
+import { saveTarget, trashSubtarget } from '../runtime/targets.ts'
 import { isStandalone } from '../shared/library.ts'
 import { saveShortcuts, readNoteImage, saveNoteImage, cloudLibrary, defaultLibrary, changeLibrary, trashBoard, loadBoard, saveBoard, boardPreview, scanLibrary, trashNote, trashNoteDetails, writeNote } from '../runtime/library.ts'
 import { statSync } from 'node:fs'
@@ -153,6 +153,15 @@ else {
       return result
     }
     register(channels.saveShortcuts, input => queueLibraryChange(root => saveShortcuts(root,input)))
+    register(channels.trashSubtarget, input => queueLibraryChange(root => trashSubtarget(root,input,async (title,zh)=>{
+      const {response}=await dialog.showMessageBox(window!,{
+        type:'warning',message:zh?'将此子目标移到废纸篓？':'Move this subtarget to Trash?',
+        detail:title+'\n\n'+(zh?'复盘记录将一并移到废纸篓。删除会同步到共享资料库，关联文档会保留。':
+          'Reviews will move to Trash with this subtarget. Deletion syncs across the shared library. Linked documents will be kept.'),
+        buttons:zh?['取消','移到废纸篓']:['Cancel','Move to Trash'],defaultId:0,cancelId:0,
+      })
+      return response===1
+    },path=>shell.trashItem(path))))
     register(channels.saveTarget, input => queueLibraryChange(root => saveTarget(root,input)))
     register(channels.changeLibrary, input => queueLibraryChange(root => changeLibrary(root,input)))
     register(channels.useCloudLibrary, async () => {

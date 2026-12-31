@@ -5,7 +5,7 @@ import { relocateImages } from '../shared/note-image.ts'
 import { ShareNoteDialog } from './chat.tsx'
 import { useText } from './language.ts'
 import { Backlinks, LinkTargetDialog, Targets } from './targets.tsx'
-import type { TargetWrite } from '../shared/targets.ts'
+import type { SubtargetTrash, TargetWrite } from '../shared/targets.ts'
 import { createPortal, flushSync } from 'react-dom'
 import { FolderDialog, FolderPicker } from './folders.tsx'
 import { Drawing, exportDrawingPdf } from './drawing.tsx'
@@ -49,6 +49,12 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
   const tr=useText()
   const [targetId,setTargetId] = useState<string>()
   function openTarget(id:string) { setTargetId(id); showTargets() }
+  async function trashSubtarget(child:Pick<SubtargetTrash,'id'|'revision'|'parentId'>) {
+    if (!library) throw new Error(tr("Library unavailable."))
+    const root=library.root
+    const removed=await window.meshwork.trashSubtarget({...child,root,language:tr.language})
+    if (removed) setLibrary(prev=>prev?.root===root?{...prev,targets:(prev.targets??[]).filter(t=>t.id!==child.id)}:prev)
+  }
   async function saveTarget(id:string,revision:string|null,edit:TargetWrite['edit']) {
     if (!library) throw new Error(tr("Library unavailable."))
     const root = library.root
@@ -132,7 +138,7 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
   const [search, setSearch] = useState('')
   const [openOnly, setOpenOnly] = useState(false)
   const [scope, setScope] = useState('')
-  const [creating, setCreating] = useState<'new' | 'copy' | 'drawing'>()
+  const [creating, setCreating] = useState<'copy' | 'drawing'>()
   const [destination,setDestination] = useState('')
   const [operation,setOperation] = useState<'create'|'rename'|'remove'|'move'>()
   const defaultDrawing = creating === 'drawing'
@@ -564,11 +570,27 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
     finally { setBusy(false) }
   }
 
-  async function create(path: string, content: string, initialTags:string[] = []) {
+  const titleInput=useRef<HTMLInputElement>(null)
+  const focusTitlePath=useRef<string | null>(null)
+  useLayoutEffect(()=>{
+    if (busy || !focusTitlePath.current) return
+    if (note?.path===focusTitlePath.current) titleInput.current?.focus()
+    focusTitlePath.current=null
+  },[busy,note?.path])
+
+  function newNote() {
+    if (!library || locked) return
+    showDocuments()
+    const path=activeFolder+'Note-'+crypto.randomUUID()+'.md'
+    void create(path,'',isTag(scope)?[scope]:[],'').catch(e=>setError(errorMessage(e)))
+  }
+
+  async function create(path: string, content: string, initialTags:string[] = [], initialTitle=title(path)) {
     if (!library) return
     setBusy(true)
     try {
-      const saved = await window.meshwork.saveNote({ root: library.root, path, revision: null, ...noteEdit({path,body:''},title(path),content), tags:initialTags })
+      const saved = await window.meshwork.saveNote({ root: library.root, path, revision: null, ...noteEdit({path,body:''},initialTitle,content), tags:initialTags })
+      if (!initialTitle) focusTitlePath.current=saved.path
       update(saved,true)
       setCreating(undefined)
       setOpenOnly(false)
@@ -717,9 +739,9 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
     <LibraryTools root={library?.root ?? ''} shortcuts={library && <NoteShortcuts notes={library.notes} prefs={prefs}
       current={visible ? note?.path : undefined} locked={locked} open={openNote} debugMode={debugMode}/>}
       renameTag={renameTag} autosaving={autosaving} debugMode={debugMode} folders={folders} slots={focused ? {...slots,sidebar:null} : slots} entries={index} boards={standaloneBoards} openDrawing={path=>{showDocuments(); void openDrawing(path)}} counts={counts} tasks={tasks} locked={locked || !library} open={openNote} openTask={openTask}
-      create={() => { showDocuments(); setDestination(activeFolder); setName(''); setCreating('new') }}/>
+      create={newNote}/>
     {targetsVisible && (library ? <Targets key={library.root} library={library} id={targetId} select={setTargetId}
-      locked={locked} save={saveTarget} error={error} refresh={()=>void refresh()} openNote={openNote} openDrawing={path=>{showDocuments(); void openDrawing(path)}}/> :
+      locked={locked} save={saveTarget} trash={trashSubtarget} error={error} refresh={()=>void refresh()} openNote={openNote} openDrawing={path=>{showDocuments(); void openDrawing(path)}}/> :
       <div className="content-page">{error || tr('Opening library…')}<button className="button secondary" disabled={busy} onClick={()=>void refresh()}>{tr("Refresh")}</button></div>)}
     {planner ? <Planner recentLimit={prefs.recentLimit} icons={prefs.icons} syncing={syncing} calendarVersion={calendarVersion} requestSync={()=>setSyncRequest(n=>n+1)}
       syncError={syncError} debugMode={debugMode} trashNote={remove} openTarget={openTarget} quick={quick} setQuick={setQuick} openInbox={openInbox} page={planner} source={source} clearSource={clearSource} draft={draft} setDraft={setDraft} library={library} locked={locked} error={error}
@@ -727,9 +749,7 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
     delegate={hasProjects ? send : undefined} openNote={openNote}/> : visible && <div data-autosaving={autosaving || undefined} className={focused ? "task-layout docs docs-focused" : "task-layout docs"}>
     {!focused && <section className="docs-index">
       <div className="docs-toolbar">
-        <button className="button primary" aria-label={tr("New note")} title={tr("New note")} disabled={!library || locked} onClick={() => {
-          setDestination(activeFolder); setName(''); setCreating('new')
-        }}><Plus size={16}/><b>{tr("New note")}</b><b>{tr("Note")}</b></button>
+        <button className="button primary" aria-label={tr("New note")} title={tr("New note")} disabled={!library || locked} onClick={newNote}><Plus size={16}/><b>{tr("New note")}</b><b>{tr("Note")}</b></button>
         <button className="button secondary" aria-label={tr("New drawing")} title={tr("New drawing")} disabled={!library || locked} onClick={() => {
           setDestination(activeFolder); setName(''); setCreating('drawing')
         }}><PencilRuler size={15}/>{tr("Drawing")}</button>
@@ -819,7 +839,7 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
               {noteFolder(note.path) || tr('Library root')} <ChevronDown size={13}/>
             </button>}
             <NoteDecoration key={note.path} path={note.path} prefs={prefs} save={savePreferences} disabled={busy || writingShortcuts || !!library?.shortcutsUnavailable}>
-              <input className="note-title" maxLength={1024} aria-label={tr("Note title")} placeholder={tr("Untitled")} readOnly={busy}
+              <input ref={titleInput} className="note-title" maxLength={1024} aria-label={tr("Note title")} placeholder={tr("Untitled")} readOnly={busy}
                 value={currentTitle} onChange={e => setDraftTitle(e.target.value)}
                 onKeyDown={e => {
                   if (e.key === 'Enter' && !e.nativeEvent.isComposing) editor.current?.focus()
@@ -891,9 +911,9 @@ export function Documents({ taskCalendar, setLibraryRoot, bots, openChat, debugM
       <FolderPicker folders={folders} value={destination} change={setDestination}/>
       <label>{tr("Drawing name (optional)")}<input autoFocus pattern="[^/]+" value={name} onChange={e => setName(e.target.value)} placeholder={defaultDrawing}/></label>
       <small>{tr("Saved as an editable .excalidraw file in this library.")}</small>
-    </DialogForm> : creating && <DialogForm title={creating === 'copy' ? tr("Save a copy") : tr("New note")} action={tr("Create")} close={() => { if (!busy) setCreating(undefined) }} submit={async () => {
+    </DialogForm> : creating === 'copy' && <DialogForm title={tr("Save a copy")} action={tr("Create")} close={() => { if (!busy) setCreating(undefined) }} submit={async () => {
       const path = destination+name.trim().replace(/\.md$/i,'') + '.md'
-      await create(path, creating === 'copy' ? relocateImages(body,note!.path,path) : '', creating === 'copy' ? tags : isTag(scope) ? [scope] : [])
+      await create(path, relocateImages(body,note!.path,path), tags)
     }}>
       <FolderPicker folders={folders} value={destination} change={setDestination}/>
       <label>{tr("Note name")}<input autoFocus required value={name} onChange={e => setName(e.target.value)} placeholder={tr("Weekly review")}/></label>
