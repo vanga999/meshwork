@@ -299,10 +299,7 @@ export function Reading({root,visible,show}:{root:string;visible:boolean;show():
     if (!data.items.some(i=>i.id===article.id)) save({...data,items:[article,...data.items]})
   }
   const reader=item && <Reader root={root} key={item.id} item={item} back={()=>select(undefined)} fail={fail} clipped={clipped} clipFailed={setClipping}
-    patch={changes=>patch(item.id,changes)} deleteBook={()=>deleteBook(item)} archive={()=>{
-      patch(item.id,{archived:!item.archived})
-      select(undefined)
-    }}/>
+    patch={changes=>patch(item.id,changes)} deleteBook={()=>deleteBook(item)}/>
   function card(i:Entry) {
     const article=i.format==='WEB'||i.format==='RSS'
     const content=<button key={i.id} className="reading-card" aria-current={i.id===selected} onClick={()=>open(i)}>

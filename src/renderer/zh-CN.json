@@ -35,6 +35,8 @@
   "Books and progress are saved in the Books folder of your document library.": "书籍和进度保存在当前文档库的 Books 文件夹中。",
   "Download or repair book metadata in Finder.": "请在访达中下载或修复书籍信息文件。",
   "Restore": "恢复",
+  "Restore “{}” to your bookshelf?": "确定将《{}》恢复到书架吗？",
+  "Archive “{}”? You can still read or restore it under Books → Archived.": "确定归档《{}》吗？归档后仍可在「书架 → 已归档」中阅读或恢复。",
   "Archived": "已归档",
   "Books": "书架",
   "RSS": "订阅",
