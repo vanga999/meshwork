@@ -1,5 +1,5 @@
-import { useCallback,useEffect,useRef,useState } from 'react'
-import { Maximize2,Minimize2,Newspaper,ArrowLeft,Bookmark,ChevronLeft,ChevronRight,ExternalLink,Highlighter,NotebookPen,Star,Archive,Trash2 } from 'lucide-react'
+import { type WheelEvent,useCallback,useEffect,useRef,useState } from 'react'
+import { Maximize2,Minimize2,Newspaper,ArrowLeft,Bookmark,ChevronLeft,ChevronRight,ExternalLink,Highlighter,NotebookPen,Star,Archive,ArchiveRestore,Trash2 } from 'lucide-react'
 import { clipFeedArticle } from './web-clip.tsx'
 import { Book } from './reading-book.tsx'
 import { useText } from './language.ts'
@@ -28,7 +28,7 @@ function highlights(host:HTMLElement,clips:Clip[]) {
   CSS.highlights.set('reading',new Highlight(...ranges))
 }
 
-export function Reader({root,item,patch,back,archive,deleteBook,fail,clipped,clipFailed}:{clipped(article:Entry):void;clipFailed(url:string):void;root:string;item:Entry;patch(changes:Partial<Entry>):void;back():void;archive():void;deleteBook():void;fail(e:unknown):void}) {
+export function Reader({root,item,patch,back,deleteBook,fail,clipped,clipFailed}:{clipped(article:Entry):void;clipFailed(url:string):void;root:string;item:Entry;patch(changes:Partial<Entry>):void;back():void;deleteBook():void;fail(e:unknown):void}) {
   const tr=useText()
   const scroll=useRef<HTMLDivElement>(null)
   const host=useRef<HTMLDivElement>(null)
@@ -63,6 +63,12 @@ export function Reader({root,item,patch,back,archive,deleteBook,fail,clipped,cli
     area.addEventListener('scrollend',remember)
     return ()=>area.removeEventListener('scrollend',remember)
   },[book,item.page,item.position,version,patch])
+  function toggleArchive() {
+    const message=item.archived
+      ? tr('Restore “{}” to your bookshelf?',item.title)
+      : tr('Archive “{}”? You can still read or restore it under Books → Archived.',item.title)
+    if (window.confirm(message)) patch({archived:!item.archived})
+  }
   function capture() {
     const selection=window.getSelection()
     if (!selection?.rangeCount || selection.isCollapsed || !host.current?.contains(selection.getRangeAt(0).commonAncestorContainer)) return
@@ -99,6 +105,28 @@ export function Reader({root,item,patch,back,archive,deleteBook,fail,clipped,cli
     } catch(e) { fail(e) } finally {setBusy(false)}
   }
   const go=(page:number)=>patch({position:0,page:Math.max(1,Math.min(page,item.count)),opened:Date.now()})
+  // Keep the gesture across page renders so momentum can't turn another page.
+  const swipe=useRef({last:-Infinity,x:0,y:0,done:false})
+  function swipePage(event:WheelEvent<HTMLDivElement>) {
+    const area=event.currentTarget
+    if (event.defaultPrevented || event.deltaMode!==0 || event.ctrlKey || event.metaKey || event.altKey || event.shiftKey) return
+    if (event.timeStamp-swipe.current.last>160) swipe.current={last:event.timeStamp,x:0,y:0,done:false}
+    const gesture=swipe.current
+    gesture.last=event.timeStamp
+    if (gesture.done) return
+    if (draft || area.scrollWidth>area.clientWidth || document.querySelector('dialog[open]')) {
+      gesture.done=true
+      return
+    }
+    gesture.x+=event.deltaX
+    gesture.y+=Math.abs(event.deltaY)
+    const distance=Math.abs(gesture.x)
+    if (gesture.y>=24 && gesture.y>=distance) gesture.done=true
+    if (gesture.done || distance<60 || distance<gesture.y*1.5) return
+    gesture.done=true
+    const next=item.page+Math.sign(gesture.x)
+    if (next>=1 && next<=item.count) go(next)
+  }
   useEffect(()=>{
     if (!isPdf && !focused) return
     function turn(event:KeyboardEvent) {
@@ -134,11 +162,13 @@ export function Reader({root,item,patch,back,archive,deleteBook,fail,clipped,cli
       <button title={tr('Favorite')} aria-pressed={!!item.star} onClick={()=>patch({star:!item.star})}><Star/></button>
       <button title={tr('Reading note')} onClick={()=>note()}><NotebookPen/></button>
       <button title={tr('Highlights')} aria-pressed={panel} onClick={()=>setPanel(!panel)}><Highlighter/>{item.clips.length}</button>
-      {book && <button title={tr(item.archived?'Restore':'Archive')} onClick={archive}><Archive/></button>}
+      {book && <button title={tr(item.archived?'Restore':'Archive')} aria-label={tr('Archive')} aria-pressed={!!item.archived} onClick={toggleArchive}>
+        {item.archived?<ArchiveRestore/>:<Archive/>}
+      </button>}
       {book && <button title={tr('Delete book')} onClick={deleteBook}><Trash2/></button>}
     </div>
     <div className="reading-paper">
-      <div ref={scroll} className="reading-scroll">
+      <div ref={scroll} className="reading-scroll" onWheel={isPdf?swipePage:undefined}>
         {!book && <header><h1>{item.title}</h1><small>{item.author} {item.date?new Date(item.date).toLocaleString():''}</small></header>}
         <div ref={host} className={isPdf?'reading-pdf-stage':undefined} onMouseUp={capture} onKeyUp={capture}>
           {book?<Book format={item.format==='PDF'?'PDF':'EPUB'} root={root} id={item.id} page={item.page} zoom={zoom} ready={ready}/>:
